@@ -75,7 +75,35 @@ Before committing and opening a PR:
 5. **Reviewers:** Request the team's usual reviewers (`AlexJRichards`,
    `MattS1974`, `yoanaCh`, `mingletron` — excluding the PR author from
    `gh api user --jq '.login'`).
-6. **PR description:** Include summary, root cause, detailed per-file changes,
-   backwards-compatibility/blast-radius notes, verification commands + results,
-   and cross-links to any companion `Integration-Hub-Beta` /
-   `Integration-Hub-Terraform` PR.
+6. **PR description:** Use the PR Body Template in Section 4 below, including cross-links to any companion `Integration-Hub-Beta` / `Integration-Hub-Terraform` PR.
+
+## 4. PR Body Template
+
+*(Adapted from Matt Pocock's `pr` skill / Humanlayer `show-me`.)*
+
+Skip preambles and keep prose brief. Use domain terms from `GLOSSARY.md` if present.
+
+```markdown
+## Summary
+
+<smallest visual that makes the change clear: Mermaid flow/sequence diagram,
+focused diff-sketch, call tree, pseudocode, or shallow file tree — plus 1–3
+lines of root cause / context if needed>
+
+## Evidence
+
+- **Before:** <failing test / error output / screenshot>
+- **After:** <passing `check-app.sh` summary / test run / screenshot>
+
+## Merge Danger
+
+- **Door:** <one-way or two-way> — <brief rollback note>
+- **Blast Radius:** <one-word or short scope, e.g. dashboard-only, shared-lib, phw-flow>
+  <backwards-compatibility notes, config/env var impacts, or companion Terraform PR link>
+```
+
+### Visual & Evidence Guidance
+
+- **Summary visual:** Pick one (or at most two) views that carry the point — Mermaid `flowchart`/`sequenceDiagram` for message/service flow changes, a shallow file tree or `diff` for structural changes, pseudocode or call tree for logic changes.
+- **Evidence:** Screenshots for `dashboard/` or `dev_tools/ultra7` UI changes; concrete command + pass/fail output (including `check-app.sh` results) for backend and shared-lib changes.
+- **Merge Danger:** Call out one-way doors explicitly (Service Bus queue/topic renames, Cosmos/SQL schema changes, breaking `shared_libs/` interface changes, Terraform state moves). Two-way doors are cheap to revert.
