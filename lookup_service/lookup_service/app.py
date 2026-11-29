@@ -8,11 +8,12 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from lookup_service import __version__
 from lookup_service.api import health, lookup, tables
 from lookup_service.config import Settings
-from lookup_service.errors import LookupServiceError
+from lookup_service.errors import LookupServiceError, UploadTooLargeError
 from lookup_service.gui import pages
 from lookup_service.models import ErrorResponse
 from lookup_service.resolver import LookupResolver
@@ -27,6 +28,77 @@ logger = logging.getLogger(__name__)
 APPLICATION_NAME = "Integration Hub Lookup Service"
 VERSION = __version__
 STATIC_DIR = Path(__file__).resolve().parent / "gui" / "static"
+# Headroom above LOOKUP_MAX_UPLOAD_MB for multipart boundaries and JSON form fields (definition/mapping).
+MULTIPART_OVERHEAD_BYTES = 256 * 1024
+_BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
+
+
+class _UploadSizeLimitMiddleware:
+    """Reject oversized write bodies before Starlette buffers multipart uploads to disk."""
+
+    def __init__(self, app: ASGIApp, max_body_bytes: int, max_upload_mb: int) -> None:
+        self.app = app
+        self._max_body_bytes = max_body_bytes
+        self._max_upload_mb = max_upload_mb
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope.get("method") not in _BODY_METHODS:
+            await self.app(scope, receive, send)
+            return
+
+        if self._content_length_exceeds_limit(scope):
+            await self._send_too_large(scope, receive, send)
+            return
+
+        received = 0
+        exceeded = False
+        too_large_sent = False
+
+        async def limited_receive() -> Message:
+            nonlocal received, exceeded
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self._max_body_bytes:
+                    exceeded = True
+                    raise UploadTooLargeError(f"File exceeds the {self._max_upload_mb} MB upload limit")
+            return message
+
+        async def limited_send(message: Message) -> None:
+            nonlocal too_large_sent
+            if exceeded:
+                if not too_large_sent:
+                    too_large_sent = True
+                    await self._send_too_large(scope, receive, send)
+                return
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, limited_send)
+        except UploadTooLargeError:
+            if not too_large_sent:
+                too_large_sent = True
+                await self._send_too_large(scope, receive, send)
+
+    def _content_length_exceeds_limit(self, scope: Scope) -> bool:
+        for name, value in scope.get("headers", ()):
+            if name.lower() == b"content-length":
+                try:
+                    return int(value) > self._max_body_bytes
+                except ValueError:
+                    return False
+        return False
+
+    async def _send_too_large(self, scope: Scope, receive: Receive, send: Send) -> None:
+        response = JSONResponse(
+            status_code=UploadTooLargeError.status_code,
+            content={
+                "error": UploadTooLargeError.error_code,
+                "detail": f"File exceeds the {self._max_upload_mb} MB upload limit",
+                "table": None,
+            },
+        )
+        await response(scope, receive, send)
 
 
 def build_store(settings: Settings) -> TableStore:
@@ -109,4 +181,9 @@ def create_app(
     app.include_router(tables.router)
     app.include_router(pages.router)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.add_middleware(
+        _UploadSizeLimitMiddleware,
+        max_body_bytes=settings.max_upload_bytes + MULTIPART_OVERHEAD_BYTES,
+        max_upload_mb=settings.max_upload_mb,
+    )
     return app

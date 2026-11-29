@@ -97,12 +97,28 @@ class UploadPageTests(unittest.TestCase):
         self.client = self.enterContext(TestClient(create_app(make_settings(), self.store)))
         self.csrf = csrf_headers(self.client)
 
-    def test_form_rendered(self) -> None:
+    def test_form_rendered_and_prefills_existing_definition(self) -> None:
         response = self.client.get("/upload", params={"table": "ward_map"})
         self.assertEqual(response.status_code, 200)
         self.assertIn('enctype="multipart/form-data"', response.text)
         self.assertIn('value="ward_map"', response.text)
+        self.assertIn('value="sending_facility, ward_code"', response.text)
+        self.assertIn('value="national_ward_code, description"', response.text)
         self.assertIn(f'name="csrf_token" value="{self.csrf["X-CSRF-Token"]}"', response.text)
+
+    def test_key_case_applies_when_key_columns_left_blank(self) -> None:
+        response = self.client.post(
+            "/upload",
+            data={"table": "auto_key_case", "key_columns": "", "key_case": "upper"},
+            files={"file": ("codes.csv", b"code,label\nab,Alpha\n", "text/csv")},
+            headers=self.csrf,
+            follow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        definition = self.store.records["auto_key_case"].definition
+        self.assertEqual(definition.key_columns, ("code",))
+        self.assertEqual(definition.rule_for("code").case, "upper")
+        self.assertIn(("AB",), self.store.rows["auto_key_case"])
 
     def test_create_table_redirects_to_table_page(self) -> None:
         response = self.client.post(

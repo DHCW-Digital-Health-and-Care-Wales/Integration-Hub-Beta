@@ -6,7 +6,7 @@
     <h1 class="page-title">Lookup tables</h1>
     <p class="page-subtitle">
       Source: <span class="badge">{{ source }}</span>
-      {% if source == 'file' %}read-only tables from seed files in the image.{% else %}tables stored in Cosmos DB.{% endif %}
+      {% if source == 'file' %}read-only tables from seed files (<code>LOOKUP_SEED_DIR</code>).{% else %}tables stored in Cosmos DB.{% endif %}
     </p>
   </div>
   {% if not uploads_blocked %}

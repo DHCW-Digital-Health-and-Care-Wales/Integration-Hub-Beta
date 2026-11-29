@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -42,7 +42,8 @@ templates.env.globals["split_ttl"] = split_ttl
 templates.env.filters["ttl"] = format_ttl
 
 PAGE_SIZE = 50
-KEY_CASES = ("preserve", "upper", "lower")
+KeyCase = Literal["preserve", "upper", "lower"]
+KEY_CASES: tuple[KeyCase, ...] = ("preserve", "upper", "lower")
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; form-action 'self'",
     "X-Content-Type-Options": "nosniff",
@@ -187,7 +188,8 @@ async def upload_page(
     settings: Annotated[Settings, Depends(get_settings)],
     table: str | None = None,
 ) -> HTMLResponse:
-    return _render(request, "upload.html", _upload_context(principal, resolver, settings, {"table": table or ""}))
+    fields = _initial_upload_fields(resolver, table or "")
+    return _render(request, "upload.html", _upload_context(principal, resolver, settings, fields))
 
 
 @router.post("/upload", response_class=HTMLResponse, name="upload_submit")
@@ -206,13 +208,16 @@ async def upload_submit(
         upload = form.get("file")
         if not isinstance(upload, UploadFile) or not upload.filename:
             raise _form_error("Choose a CSV file to upload", table)
-        definition_settings = _definition_from_form(fields) if _wants_definition(fields, resolver, table) else None
+        wants_definition = _wants_definition(fields, resolver, table)
+        definition_settings = _definition_from_form(fields) if wants_definition else None
+        default_key_case = _key_case_from_form(fields) if wants_definition else None
         result = await replace_table_from_csv(settings, resolver, UploadRequest(
             table=table,
             data=await read_upload(upload, settings),
             file_name=upload.filename,
             actor=principal.name,
             definition_settings=definition_settings,
+            default_key_case=default_key_case,
         ))
     except LookupServiceError as exc:
         context = _upload_context(principal, resolver, settings, fields)
@@ -223,6 +228,28 @@ async def upload_submit(
 
     target = request.url_for("table_page", table=result.table).include_query_params(uploaded=result.row_count)
     return RedirectResponse(str(target), status_code=303)
+
+
+def _initial_upload_fields(resolver: LookupResolver, table: str) -> dict[str, Any]:
+    fields: dict[str, Any] = {"table": table}
+    if not table or not resolver.has_table(table):
+        return fields
+    definition = resolver.definition(table)
+    cases = {definition.rule_for(column).case for column in definition.key_columns}
+    fields.update({
+        "key_columns": ", ".join(definition.key_columns),
+        "value_columns": ", ".join(definition.value_columns),
+        "default_value_column": definition.default_value_column,
+        "key_case": next(iter(cases)) if len(cases) == 1 else "preserve",
+        "description": definition.description,
+    })
+    if definition.preload:
+        fields["preload"] = "on"
+    if definition.ttl_seconds is not None:
+        ttl_value, ttl_unit = split_ttl(definition.ttl_seconds)
+        fields["ttl_value"] = str(ttl_value)
+        fields["ttl_unit"] = ttl_unit
+    return fields
 
 
 def _upload_context(
@@ -244,11 +271,17 @@ def _wants_definition(fields: dict[str, str], resolver: LookupResolver, table: s
     return not resolver.has_table(table) or fields.get("redefine") == "on"
 
 
+def _key_case_from_form(fields: dict[str, str]) -> KeyCase:
+    raw = fields.get("key_case", "preserve")
+    for case in KEY_CASES:
+        if raw == case:
+            return case
+    raise _form_error("Key case must be one of " + ", ".join(KEY_CASES), fields.get("table"))
+
+
 def _definition_from_form(fields: dict[str, str]) -> dict[str, Any]:
     key_columns = _split_columns(fields.get("key_columns", ""))
-    case = fields.get("key_case", "preserve")
-    if case not in KEY_CASES:
-        raise _form_error("Key case must be one of " + ", ".join(KEY_CASES), fields.get("table"))
+    case = _key_case_from_form(fields)
     ttl_seconds = _ttl_from_form(fields, fields.get("table"))
     return {
         "description": fields.get("description", "").strip(),

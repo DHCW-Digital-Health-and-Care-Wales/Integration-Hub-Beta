@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from types import MappingProxyType
 from typing import Any, TypeVar
@@ -97,6 +97,7 @@ class CosmosTableStore:
                 self._rows = database.get_container_client(settings.rows_container)
                 self._config = database.get_container_client(settings.config_container)
                 await self._config.read()
+                await self._rows.read()
         except AzureError as exc:
             await self.close()
             raise BackendUnavailableError(f"Could not open Cosmos containers: {type(exc).__name__}") from exc
@@ -158,25 +159,24 @@ class CosmosTableStore:
         table = definition.name
         try:
             existing_ids = set(await self._query(self._rows_container, "SELECT VALUE c.id FROM c", [], table))
-            docs = [_row_doc(definition, row) for row in rows]
-            new_ids = {doc["id"] for doc in docs}
+            upsert_batches, new_ids = await asyncio.to_thread(_build_upsert_batches, definition, rows)
 
             # Upsert before deleting, so keys present in both the old and new data never disappear mid-replace.
             # All rows share one partition (the table), so they go in transactional batches of up to 100.
-            upsert_batches = _batches([("upsert", (doc,)) for doc in docs])
             await _run_bounded(upsert_batches, lambda batch: self._execute_batch(table, batch),
                                self._settings.upload_concurrency)
             stale_ids = existing_ids - new_ids
-            delete_batches = _batches([("delete", (row_id,)) for row_id in sorted(stale_ids)])
+            delete_batches = await asyncio.to_thread(_build_delete_batches, stale_ids)
             await _run_bounded(delete_batches, lambda batch: self._execute_batch(table, batch),
                                self._settings.upload_concurrency)
 
-            stats = TableStats(row_count=len(docs), last_upload_at=datetime.now(UTC),
+            stats = TableStats(row_count=len(new_ids), last_upload_at=datetime.now(UTC),
                                last_upload_file=upload.file_name, last_upload_by=upload.actor)
             await self._config_container.upsert_item(_config_doc(definition, stats))
-        except AzureError as exc:
-            raise _unavailable(exc, table) from exc
-        return ReplaceResult(upserted=len(docs), removed=len(stale_ids))
+        except* AzureError as exc_group:
+            # asyncio.TaskGroup wraps batch failures in an ExceptionGroup; except* catches both bare and grouped errors.
+            raise _unavailable(_first_leaf(exc_group), table) from exc_group
+        return ReplaceResult(upserted=len(new_ids), removed=len(stale_ids))
 
     async def update_definition(self, definition: TableDefinition) -> None:
         table = definition.name
@@ -215,8 +215,10 @@ class CosmosTableStore:
         return self._config
 
 
-async def _run_bounded(items: Iterable[T], worker: Callable[[T], Awaitable[Any]], concurrency: int) -> None:
+async def _run_bounded(items: Sequence[T], worker: Callable[[T], Awaitable[Any]], concurrency: int) -> None:
     """Run `worker` over `items` with at most `concurrency` calls in flight; the first failure cancels the rest."""
+    if not items:
+        return
     iterator = iter(items)
 
     async def drain() -> None:
@@ -224,8 +226,24 @@ async def _run_bounded(items: Iterable[T], worker: Callable[[T], Awaitable[Any]]
             await worker(item)
 
     async with asyncio.TaskGroup() as group:
-        for _ in range(concurrency):
+        for _ in range(min(concurrency, len(items))):
             group.create_task(drain())
+
+
+def _build_upsert_batches(
+    definition: TableDefinition, rows: Sequence[Row]
+) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], set[str]]:
+    docs = [_row_doc(definition, row) for row in rows]
+    return _batches([("upsert", (doc,)) for doc in docs]), {doc["id"] for doc in docs}
+
+
+def _build_delete_batches(stale_ids: set[str]) -> list[list[tuple[str, tuple[Any, ...]]]]:
+    return _batches([("delete", (row_id,)) for row_id in sorted(stale_ids)])
+
+
+def _first_leaf(exc_group: BaseExceptionGroup[AzureError]) -> AzureError:
+    first = exc_group.exceptions[0]
+    return _first_leaf(first) if isinstance(first, BaseExceptionGroup) else first
 
 
 def _batches(operations: list[tuple[str, tuple[Any, ...]]]) -> list[list[tuple[str, tuple[Any, ...]]]]:

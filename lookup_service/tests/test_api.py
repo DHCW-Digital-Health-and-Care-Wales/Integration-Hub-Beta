@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import unittest
 from typing import Any
@@ -7,6 +8,8 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from lookup_service.app import create_app
+from lookup_service.resolver import LookupResolver
+from lookup_service.table_admin import UploadRequest, replace_table_from_csv, update_table_settings
 from tests.helpers import MemoryTableStore, make_settings
 
 HEALTH_BOARD_CSV = b"msh3,health_board\n224,VCC-NEW\n999,TEST\n"
@@ -180,6 +183,68 @@ class UploadApiTests(unittest.TestCase):
     def test_too_large(self) -> None:
         response = self.upload("health_board_mapping", b"msh3,health_board\n" + b"1,x\n" * 300_000)
         self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.json()["error"], "upload_too_large")
+
+    def test_oversized_content_length_rejected_before_reading_body(self) -> None:
+        response = self.client.post(
+            "/api/v1/tables/health_board_mapping/uploads",
+            content=b"",
+            headers={"Content-Length": str(5 * 1024 * 1024)},
+        )
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.json()["error"], "upload_too_large")
+
+    def test_oversized_chunked_upload_rejected(self) -> None:
+        boundary = "----lookup-test-boundary"
+
+        def chunks() -> Any:
+            yield (
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="file"; filename="big.csv"\r\n'
+                "Content-Type: text/csv\r\n\r\n"
+                "msh3,health_board\n"
+            ).encode()
+            for _ in range(15):
+                yield b"1,x\n" * 30_000
+            yield f"\r\n--{boundary}--\r\n".encode()
+
+        response = self.client.post(
+            "/api/v1/tables/health_board_mapping/uploads",
+            content=chunks(),
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.json()["error"], "upload_too_large")
+
+    def test_concurrent_patch_is_not_overwritten_by_inflight_upload(self) -> None:
+        async def run() -> None:
+            settings = make_settings()
+            resolver = LookupResolver(self.store, settings.default_ttl_seconds, settings.cache_max_entries)
+            await resolver.start()
+
+            # Hold upload_lock while an upload finishes parsing, then update ttl/preload via PATCH before releasing.
+            async with resolver.upload_lock:
+                upload_task = asyncio.create_task(
+                    replace_table_from_csv(
+                        settings,
+                        resolver,
+                        UploadRequest(table="ward_map", data=b"sending_facility,ward_code,national_ward_code,"
+                                      b"description\nFAC1,W1,NEW,d\n", file_name="w.csv", actor="uploader"),
+                    )
+                )
+                # Let the upload parse CSV off-thread and reach the lock wait.
+                await asyncio.sleep(0.05)
+                current = resolver.definition("ward_map")
+                updated = current.model_copy(update={"ttl_seconds": 900, "preload": True})
+                await self.store.update_definition(updated)
+                await resolver.refresh_table("ward_map")
+
+            await upload_task
+            final_def = self.store.records["ward_map"].definition
+            self.assertEqual((final_def.ttl_seconds, final_def.preload), (900, True))
+            self.assertEqual(self.store.rows["ward_map"][("FAC1", "W1")].values["national_ward_code"], "NEW")
+
+        asyncio.run(run())
 
 
 class SettingsApiTests(unittest.TestCase):
@@ -201,6 +266,21 @@ class SettingsApiTests(unittest.TestCase):
         self.assertEqual((definition.ttl_seconds, definition.preload), (60, True))
         self.client.patch("/api/v1/tables/health_board_mapping", json={"ttl_seconds": None})
         self.assertIsNone(self.store.records["health_board_mapping"].definition.ttl_seconds)
+
+    def test_empty_patch_is_a_noop_and_keeps_cache(self) -> None:
+        self.assertFalse(self.client.get("/api/v1/lookup/ward_map?k=FAC1&k=W1").json()["cached"])
+        response = self.client.patch("/api/v1/tables/ward_map", json={})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(self.client.get("/api/v1/lookup/ward_map?k=FAC1&k=W1").json()["cached"])
+        self.assertEqual(self.store.get_row_calls, 1)
+
+    def test_update_table_settings_empty_dict_still_checks_table_exists(self) -> None:
+        async def run() -> None:
+            resolver = LookupResolver(self.store, 300, 100)
+            await resolver.start()
+            await update_table_settings(resolver, "ward_map", {}, "tester")
+
+        asyncio.run(run())
 
     def test_patch_validation(self) -> None:
         for body in ({"ttl_seconds": 0}, {"ttl_seconds": 8 * 86400}, {"key_columns": ["x"]}):

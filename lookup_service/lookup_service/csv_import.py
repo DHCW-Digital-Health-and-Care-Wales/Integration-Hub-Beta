@@ -11,7 +11,7 @@ import csv
 import io
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from lookup_service.errors import InvalidUploadError
 from lookup_service.mapping.engine import DEFAULT_MAX_ERRORS, MappingResult, RecordError, map_records
@@ -86,7 +86,13 @@ def import_rows(
     return map_records(definition, mapping, document.records)
 
 
-def build_definition(name: str, header: list[str], settings: Mapping[str, Any]) -> TableDefinition:
+def build_definition(
+    name: str,
+    header: list[str],
+    settings: Mapping[str, Any],
+    *,
+    default_key_case: Literal["preserve", "upper", "lower"] | None = None,
+) -> TableDefinition:
     """Create a definition from a CSV header plus optional overrides.
 
     Without overrides, the first column is the key and the remaining columns are values.
@@ -98,6 +104,8 @@ def build_definition(name: str, header: list[str], settings: Mapping[str, Any]) 
         column: rule if isinstance(rule, KeyPartRule) else KeyPartRule.model_validate(rule)
         for column, rule in (settings.get("key_normalisation") or {}).items()
     }
+    if not normalisation and default_key_case and default_key_case != "preserve":
+        normalisation = {column: KeyPartRule(case=default_key_case) for column in key_columns}
     return TableDefinition(
         name=name,
         description=settings.get("description") or "",

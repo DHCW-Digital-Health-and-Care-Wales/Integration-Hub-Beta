@@ -409,6 +409,11 @@ class CsrfTests(unittest.TestCase):
         response = self.client.patch("/api/v1/tables/ward_map", json={"preload": True}, headers=headers)
         self.assertEqual(response.status_code, 200, response.text)
 
+    def test_empty_bearer_header_does_not_bypass_csrf(self) -> None:
+        headers = {**self.editor, "Authorization": "Bearer   "}
+        response = self.client.patch("/api/v1/tables/ward_map", json={"preload": True}, headers=headers)
+        self.assertEqual((response.status_code, response.json()["error"]), (403, "csrf_failed"))
+
     def test_bearer_exemption_still_needs_an_authenticated_principal(self) -> None:
         response = self.client.patch("/api/v1/tables/ward_map", json={"preload": True},
                                      headers=bearer(make_token(roles=(ROLE_ADMIN,))))

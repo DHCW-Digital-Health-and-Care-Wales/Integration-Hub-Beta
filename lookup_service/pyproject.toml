@@ -1,6 +1,10 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "lookup-service"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reference-data lookup service for Integration Hub transformers"
 requires-python = ">=3.13"
 
@@ -56,3 +60,10 @@ select = [
 
 [tool.bandit.assert_used]
 skips = ["*/test_*.py", "*/*_test.py"]  # Stops asserts in tests being flagged.
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["lookup_service*"]
+
+[tool.setuptools.package-data]
+lookup_service = ["gui/templates/**/*.html", "gui/static/**/*"]
