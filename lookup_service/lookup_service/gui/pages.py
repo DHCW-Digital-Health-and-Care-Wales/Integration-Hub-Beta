@@ -14,7 +14,7 @@ from lookup_service.api.dependencies import get_resolver, get_settings
 from lookup_service.api.tables import read_upload
 from lookup_service.config import Settings
 from lookup_service.errors import InvalidSettingsError, InvalidUploadError, LookupServiceError
-from lookup_service.models import LookupResult
+from lookup_service.models import KeyPartRule, LookupResult, TableDefinition
 from lookup_service.resolver import NAMED_KEY_PREFIX, LookupResolver, named_key_params
 from lookup_service.security import (
     CSRF_FIELD_NAME,
@@ -44,6 +44,7 @@ templates.env.filters["ttl"] = format_ttl
 PAGE_SIZE = 50
 KeyCase = Literal["preserve", "upper", "lower"]
 KEY_CASES: tuple[KeyCase, ...] = ("preserve", "upper", "lower")
+KEEP_KEY_NORMALISATION = "keep"
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; form-action 'self'",
     "X-Content-Type-Options": "nosniff",
@@ -209,8 +210,13 @@ async def upload_submit(
         if not isinstance(upload, UploadFile) or not upload.filename:
             raise _form_error("Choose a CSV file to upload", table)
         wants_definition = _wants_definition(fields, resolver, table)
-        definition_settings = _definition_from_form(fields) if wants_definition else None
-        default_key_case = _key_case_from_form(fields) if wants_definition else None
+        definition_settings: dict[str, Any] | None = None
+        default_key_case: KeyCase | None = None
+        preserve_normalisation: dict[str, KeyPartRule] | None = None
+        if wants_definition:
+            definition_settings, default_key_case, preserve_normalisation = _definition_from_form(
+                fields, resolver, table
+            )
         result = await replace_table_from_csv(settings, resolver, UploadRequest(
             table=table,
             data=await read_upload(upload, settings),
@@ -218,6 +224,7 @@ async def upload_submit(
             actor=principal.name,
             definition_settings=definition_settings,
             default_key_case=default_key_case,
+            preserve_key_normalisation=preserve_normalisation,
         ))
     except LookupServiceError as exc:
         context = _upload_context(principal, resolver, settings, fields)
@@ -230,17 +237,27 @@ async def upload_submit(
     return RedirectResponse(str(target), status_code=303)
 
 
+def _has_custom_normalisation(definition: TableDefinition) -> bool:
+    """True when the table's key normalisation cannot be represented by one uniform trimmed case rule."""
+    rules = [definition.rule_for(column) for column in definition.key_columns]
+    return any(not rule.trim for rule in rules) or len({rule.case for rule in rules}) > 1
+
+
 def _initial_upload_fields(resolver: LookupResolver, table: str) -> dict[str, Any]:
     fields: dict[str, Any] = {"table": table}
     if not table or not resolver.has_table(table):
         return fields
     definition = resolver.definition(table)
-    cases = {definition.rule_for(column).case for column in definition.key_columns}
+    key_case = (
+        KEEP_KEY_NORMALISATION
+        if _has_custom_normalisation(definition)
+        else definition.rule_for(definition.key_columns[0]).case
+    )
     fields.update({
         "key_columns": ", ".join(definition.key_columns),
         "value_columns": ", ".join(definition.value_columns),
         "default_value_column": definition.default_value_column,
-        "key_case": next(iter(cases)) if len(cases) == 1 else "preserve",
+        "key_case": key_case,
         "description": definition.description,
     })
     if definition.preload:
@@ -255,10 +272,17 @@ def _initial_upload_fields(resolver: LookupResolver, table: str) -> dict[str, An
 def _upload_context(
     principal: Principal, resolver: LookupResolver, settings: Settings, fields: dict[str, Any]
 ) -> dict[str, Any]:
+    table_name = str(fields.get("table", "")).strip()
+    can_keep = fields.get("key_case") == KEEP_KEY_NORMALISATION or (
+        bool(table_name)
+        and resolver.has_table(table_name)
+        and _has_custom_normalisation(resolver.definition(table_name))
+    )
     return {
         "tables": resolver.summaries(),
         "fields": fields,
         "key_cases": KEY_CASES,
+        "can_keep_normalisation": can_keep,
         "ttl_units": tuple(reversed(TTL_UNITS)),
         "max_upload_mb": settings.max_upload_mb,
         "default_ttl_seconds": settings.default_ttl_seconds,
@@ -279,19 +303,39 @@ def _key_case_from_form(fields: dict[str, str]) -> KeyCase:
     raise _form_error("Key case must be one of " + ", ".join(KEY_CASES), fields.get("table"))
 
 
-def _definition_from_form(fields: dict[str, str]) -> dict[str, Any]:
+def _definition_from_form(
+    fields: dict[str, str], resolver: LookupResolver, table: str
+) -> tuple[dict[str, Any], KeyCase | None, dict[str, KeyPartRule] | None]:
     key_columns = _split_columns(fields.get("key_columns", ""))
-    case = _key_case_from_form(fields)
-    ttl_seconds = _ttl_from_form(fields, fields.get("table"))
-    return {
-        "description": fields.get("description", "").strip(),
-        "key_columns": key_columns,
-        "value_columns": _split_columns(fields.get("value_columns", "")),
-        "default_value_column": fields.get("default_value_column", "").strip() or None,
-        "key_normalisation": {column: {"case": case} for column in key_columns} if case != "preserve" else {},
-        "ttl_seconds": ttl_seconds,
-        "preload": fields.get("preload") == "on",
-    }
+    ttl_seconds = _ttl_from_form(fields, table)
+    raw_case = fields.get("key_case", "preserve")
+    key_normalisation: dict[str, Any] = {}
+    default_key_case: KeyCase | None = None
+    preserve_normalisation: dict[str, KeyPartRule] | None = None
+
+    if raw_case == KEEP_KEY_NORMALISATION:
+        if not resolver.has_table(table):
+            raise _form_error("Choose a key case normalisation when creating a new table", table)
+        preserve_normalisation = dict(resolver.definition(table).key_normalisation)
+    else:
+        case = _key_case_from_form(fields)
+        default_key_case = case
+        if case != "preserve":
+            key_normalisation = {column: {"case": case} for column in key_columns}
+
+    return (
+        {
+            "description": fields.get("description", "").strip(),
+            "key_columns": key_columns,
+            "value_columns": _split_columns(fields.get("value_columns", "")),
+            "default_value_column": fields.get("default_value_column", "").strip() or None,
+            "key_normalisation": key_normalisation,
+            "ttl_seconds": ttl_seconds,
+            "preload": fields.get("preload") == "on",
+        },
+        default_key_case,
+        preserve_normalisation,
+    )
 
 
 def _ttl_from_form(fields: dict[str, str], table: str | None) -> int | None:

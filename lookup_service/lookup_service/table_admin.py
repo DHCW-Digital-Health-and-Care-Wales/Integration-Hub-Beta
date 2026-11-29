@@ -23,7 +23,7 @@ from lookup_service.errors import (
 )
 from lookup_service.mapping.engine import MappingResult, RecordError
 from lookup_service.mapping.model import RecordMapping
-from lookup_service.models import TABLE_NAME_PATTERN, TableDefinition, UploadInfo, UploadResult
+from lookup_service.models import TABLE_NAME_PATTERN, KeyPartRule, TableDefinition, UploadInfo, UploadResult
 from lookup_service.resolver import LookupResolver
 
 logger = logging.getLogger(__name__)
@@ -45,6 +45,8 @@ class UploadRequest:
     mapping: RecordMapping | None = None
     # Applied to resolved key_columns when definition_settings supplies no per-column key_normalisation.
     default_key_case: Literal["preserve", "upper", "lower"] | None = None
+    # Existing per-column rules preserved across a GUI redefine when the user keeps custom normalisation.
+    preserve_key_normalisation: Mapping[str, KeyPartRule] | None = None
 
 
 def ensure_store_writable(resolver: LookupResolver) -> None:
@@ -68,7 +70,11 @@ async def replace_table_from_csv(settings: Settings, resolver: LookupResolver, r
     if request.definition_settings is not None:
         try:
             definition = build_definition(
-                table, document.header, request.definition_settings, default_key_case=request.default_key_case
+                table,
+                document.header,
+                request.definition_settings,
+                default_key_case=request.default_key_case,
+                fallback_key_normalisation=request.preserve_key_normalisation,
             )
         except ValidationError as exc:
             raise InvalidUploadError("The table definition is invalid; nothing was changed", table,

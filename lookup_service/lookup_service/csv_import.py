@@ -92,6 +92,7 @@ def build_definition(
     settings: Mapping[str, Any],
     *,
     default_key_case: Literal["preserve", "upper", "lower"] | None = None,
+    fallback_key_normalisation: Mapping[str, KeyPartRule] | None = None,
 ) -> TableDefinition:
     """Create a definition from a CSV header plus optional overrides.
 
@@ -104,8 +105,15 @@ def build_definition(
         column: rule if isinstance(rule, KeyPartRule) else KeyPartRule.model_validate(rule)
         for column, rule in (settings.get("key_normalisation") or {}).items()
     }
-    if not normalisation and default_key_case and default_key_case != "preserve":
-        normalisation = {column: KeyPartRule(case=default_key_case) for column in key_columns}
+    if not normalisation:
+        if fallback_key_normalisation:
+            normalisation = {
+                column: fallback_key_normalisation[column]
+                for column in key_columns
+                if column in fallback_key_normalisation
+            }
+        elif default_key_case and default_key_case != "preserve":
+            normalisation = {column: KeyPartRule(case=default_key_case) for column in key_columns}
     return TableDefinition(
         name=name,
         description=settings.get("description") or "",
