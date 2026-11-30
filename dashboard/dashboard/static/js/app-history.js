@@ -21,8 +21,9 @@
   function drawLineChart(canvas, points, opts) {
     opts = opts || {};
     var dpr = window.devicePixelRatio || 1;
-    var cssW = canvas.clientWidth || canvas.parentElement.clientWidth || 300;
+    var cssW = canvas.clientWidth || (canvas.parentElement ? canvas.parentElement.clientWidth : 0) || 300;
     var cssH = parseInt(canvas.dataset.cssHeight || canvas.style.height || canvas.getAttribute('height'), 10) || 90;
+    if (cssW <= 0 || cssH <= 0) return;
     if (!canvas.dataset.cssHeight) {
       canvas.dataset.cssHeight = String(cssH);
     }
@@ -161,22 +162,37 @@
       status.textContent = n ? (n + ' points') : 'no data';
     }
 
+    var reqId = (card._historyReqId || 0) + 1;
+    card._historyReqId = reqId;
+    if (card._historyAbortController) {
+      card._historyAbortController.abort();
+      card._historyAbortController = null;
+    }
+
     if (card._historyCache[cacheKey]) {
       show(card._historyCache[cacheKey]);
       return;
     }
 
-    status.textContent = 'Loading…';
-    fetch('/api/container-app/' + encodeURIComponent(name) + '/history?hours=' + hours, {
+    var fetchOpts = {
       headers: { 'Accept': 'application/json' },
       credentials: 'same-origin',
-    })
+    };
+    if (typeof AbortController === 'function') {
+      card._historyAbortController = new AbortController();
+      fetchOpts.signal = card._historyAbortController.signal;
+    }
+
+    status.textContent = 'Loading…';
+    fetch('/api/container-app/' + encodeURIComponent(name) + '/history?hours=' + hours, fetchOpts)
       .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
       .then(function (data) {
         card._historyCache[cacheKey] = data;
+        if (card._historyReqId !== reqId) return;
         show(data);
       })
       .catch(function (err) {
+        if (card._historyReqId !== reqId || (err && err.name === 'AbortError')) return;
         console.error('history fetch failed', err);
         status.textContent = 'error';
         renderCharts(panel, hours, { timestamps: [], cpu: [], memory_mb: [] });

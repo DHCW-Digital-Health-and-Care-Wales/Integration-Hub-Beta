@@ -104,7 +104,8 @@
 
   function updateFlowCards(flows) {
     for (const flow of flows) {
-      const card = document.querySelector(`[data-flow-id="${flow.id}"]`);
+      const escapedId = CSS.escape(String(flow.id));
+      const card = document.querySelector(`[data-flow-id="${escapedId}"]`);
       if (!card) continue;
 
       // Health class on card (works for both table rows and detail cards)
@@ -136,7 +137,7 @@
       }
 
       // Compact table — update active/dlq totals
-      const rowActive = card.querySelector(`[data-flow-active="${flow.id}"]`);
+      const rowActive = card.querySelector(`[data-flow-active="${escapedId}"]`);
       if (rowActive) {
         const pre = flow.pre_queue || {};
         const post = flow.post_queue || {};
@@ -146,9 +147,9 @@
         const total = (pre.active || 0) + (post.active || 0) + (topic.active || 0) + (postTopic.active || 0) + subActive;
         animateCounter(rowActive, total);
         rowActive.className = "text-end count-cell " +
-          (total >= 50 ? "critical" : total >= 10 ? "warning" : "zero");
+          (total >= CRIT_THRESHOLD ? "critical" : total >= WARN_THRESHOLD ? "warning" : "zero");
       }
-      const rowDlq = card.querySelector(`[data-flow-dlq="${flow.id}"]`);
+      const rowDlq = card.querySelector(`[data-flow-dlq="${escapedId}"]`);
       if (rowDlq) {
         const pre = flow.pre_queue || {};
         const post = flow.post_queue || {};
@@ -457,28 +458,31 @@
       return;
     }
 
+    const ALLOWED_STATUS = new Set(["healthy", "warning", "critical", "unknown", "suppressed", "paused"]);
     const rowsHtml = retryRows
       .filter((row) => row && row.workflow_id)
       .map((row) => {
-        const wid = row.workflow_id;
+        const wid = String(row.workflow_id);
+        const safeWid = escapeHtml(wid);
+        const safeLabel = escapeHtml(row.flow_label || wid);
         const delayClass = row.over_1m ? "critical" : (row.delay_seconds != null ? "warning" : "zero");
-        const delayDisplay = row.delay_display || t("metricUnavailable", "Metric unavailable");
-        const attemptDisplay = row.attempt != null ? String(row.attempt) : "—";
-        const queueDisplay = row.queue || "—";
-        const seenDisplay = row.timestamp ? String(row.timestamp).replace("T", " ").slice(0, 19) : "—";
-        const statusClass = row.status || "unknown";
-        const statusText = row.over_1m
+        const delayDisplay = escapeHtml(row.delay_display || t("metricUnavailable", "Metric unavailable"));
+        const attemptDisplay = escapeHtml(row.attempt != null ? String(row.attempt) : "—");
+        const queueDisplay = escapeHtml(row.queue || "—");
+        const seenDisplay = escapeHtml(row.timestamp ? String(row.timestamp).replace("T", " ").slice(0, 19) : "—");
+        const statusClass = ALLOWED_STATUS.has(row.status) ? row.status : "unknown";
+        const statusText = escapeHtml(row.over_1m
           ? t("retryOver1m", "1 min +")
-          : (row.delay_seconds != null ? t("retryObserved", "Observed") : t("retryUnavailable", "Unavailable"));
+          : (row.delay_seconds != null ? t("retryObserved", "Observed") : t("retryUnavailable", "Unavailable")));
 
         return `
-          <tr data-retry-workflow-id="${wid}">
-            <td style="font-weight:600;">${row.flow_label || wid}</td>
-            <td class="text-end count-cell ${delayClass}" id="retry-delay-${wid}">${delayDisplay}</td>
-            <td class="text-end" id="retry-attempt-${wid}">${attemptDisplay}</td>
-            <td class="font-mono" style="font-size:0.68rem;" id="retry-queue-${wid}">${queueDisplay}</td>
-            <td class="font-mono" style="font-size:0.68rem;" id="retry-seen-${wid}">${seenDisplay}</td>
-            <td><span class="status-badge ${statusClass}" id="retry-status-${wid}">${statusText}</span></td>
+          <tr data-retry-workflow-id="${safeWid}">
+            <td style="font-weight:600;">${safeLabel}</td>
+            <td class="text-end count-cell ${delayClass}" id="retry-delay-${safeWid}">${delayDisplay}</td>
+            <td class="text-end" id="retry-attempt-${safeWid}">${attemptDisplay}</td>
+            <td class="font-mono" style="font-size:0.68rem;" id="retry-queue-${safeWid}">${queueDisplay}</td>
+            <td class="font-mono" style="font-size:0.68rem;" id="retry-seen-${safeWid}">${seenDisplay}</td>
+            <td><span class="status-badge ${statusClass}" id="retry-status-${safeWid}">${statusText}</span></td>
           </tr>
         `;
       })
@@ -588,30 +592,46 @@
   /* Sortable table                                                        */
   /* ------------------------------------------------------------------ */
   function initSortableTable(tableId) {
+    if (typeof window.initSortableTable === "function") {
+      window.initSortableTable(tableId);
+      return;
+    }
     const table = document.getElementById(tableId);
     if (!table) return;
     const headers = table.querySelectorAll("thead th[data-sort]");
     let currentCol = null;
     let asc = true;
 
+    function activate(th) {
+      const col = th.dataset.sort;
+      if (currentCol === col) {
+        asc = !asc;
+      } else {
+        asc = true;
+        currentCol = col;
+      }
+      headers.forEach((h) => {
+        h.classList.remove("sorted");
+        h.setAttribute("aria-sort", "none");
+        const icon = h.querySelector(".sort-icon");
+        if (icon) icon.textContent = "";
+      });
+      th.classList.add("sorted");
+      th.setAttribute("aria-sort", asc ? "ascending" : "descending");
+      const icon = th.querySelector(".sort-icon");
+      if (icon) icon.textContent = asc ? " ↑" : " ↓";
+      sortTable(table, col, asc);
+    }
+
     headers.forEach((th) => {
-      th.addEventListener("click", () => {
-        const col = th.dataset.sort;
-        if (currentCol === col) {
-          asc = !asc;
-        } else {
-          asc = true;
-          currentCol = col;
+      th.tabIndex = 0;
+      th.setAttribute("aria-sort", "none");
+      th.addEventListener("click", () => activate(th));
+      th.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          activate(th);
         }
-        headers.forEach((h) => {
-          h.classList.remove("sorted");
-          const icon = h.querySelector(".sort-icon");
-          if (icon) icon.textContent = "";
-        });
-        th.classList.add("sorted");
-        const icon = th.querySelector(".sort-icon");
-        if (icon) icon.textContent = asc ? " ↑" : " ↓";
-        sortTable(table, col, asc);
       });
     });
   }
@@ -650,14 +670,17 @@
     const panel = card ? card.querySelector(".flow-linked-contacts") : null;
     if (!panel) return;
     const isOpen = !panel.hasAttribute("hidden");
+    const icon = document.createElement("i");
     if (isOpen) {
       panel.setAttribute("hidden", "");
       btn.setAttribute("aria-expanded", "false");
-      btn.innerHTML = '<i class="bi bi-eye me-1"></i> ' + (btn.dataset.showLabel || "Show contacts");
+      icon.className = "bi bi-eye me-1";
+      btn.replaceChildren(icon, document.createTextNode(" " + (btn.dataset.showLabel || "Show contacts")));
     } else {
       panel.removeAttribute("hidden");
       btn.setAttribute("aria-expanded", "true");
-      btn.innerHTML = '<i class="bi bi-eye-slash me-1"></i> ' + (btn.dataset.hideLabel || "Hide contacts");
+      icon.className = "bi bi-eye-slash me-1";
+      btn.replaceChildren(icon, document.createTextNode(" " + (btn.dataset.hideLabel || "Hide contacts")));
     }
   };
   window.filterFlows = function () {

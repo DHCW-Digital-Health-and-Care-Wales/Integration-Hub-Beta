@@ -399,3 +399,22 @@ class TestImportSources:
             "errors": ["Source persistence is not configured."],
             "persistence_failed": True,
         }
+
+    def test_delete_source_raises_on_cosmos_read_failure_instead_of_silent_noop(self) -> None:
+        with (
+            patch.object(
+                flow_sources.cosmos_store,
+                "query_documents",
+                side_effect=flow_sources.cosmos_store.CosmosUnavailableError("down"),
+            ),
+            pytest.raises(flow_sources.SourcePersistenceError),
+        ):
+            flow_sources.delete_source("src-1")
+
+    def test_parse_csv_enforces_max_rows_cap(self) -> None:
+        header = "description,url,port\n"
+        body = "".join(f"Server {i},10.0.0.{i + 1},2575\n" for i in range(5))
+        with patch.object(flow_sources, "MAX_CSV_ROWS", 3):
+            valid_rows, errors = flow_sources.parse_csv(header + body)
+        assert len(valid_rows) == 3
+        assert any("maximum of 3 rows" in err for err in errors)

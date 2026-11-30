@@ -260,3 +260,62 @@ class TestClientCachingAndAsyncDispatch:
         with caplog.at_level("ERROR", logger="dashboard.services.email_service"):
             email_service.dispatch_email(_boom).result(timeout=2.0)
         assert any("Background alert email task failed" in r.message for r in caplog.records)
+
+    def test_stale_key_vault_secret_reused_when_refresh_fails(self) -> None:
+        email_service._secret_cache = "endpoint=cached-valid"
+        email_service._secret_cache_expiry = 0.0
+        with (
+            patch.object(email_service.config, "AZURE_KEY_VAULT_URL", "https://kv.vault.azure.net/"),
+            patch.object(email_service.config, "ACS_CONNECTION_STRING", ""),
+            patch.object(email_service, "_fetch_from_key_vault", return_value=None),
+        ):
+            assert email_service.get_acs_connection_string() == "endpoint=cached-valid"
+        email_service._secret_cache = None
+
+    def test_retry_after_caps_huge_values_and_parses_http_date(self) -> None:
+        huge = Exception("429")
+        huge.response = MagicMock(headers={"Retry-After": "99999"})  # type: ignore[attr-defined]
+        assert email_service._retry_after_seconds(huge, 0) == email_service._MAX_RETRY_WAIT_SECONDS
+
+        nan_exc = Exception("429")
+        nan_exc.response = MagicMock(headers={"Retry-After": "nan"})  # type: ignore[attr-defined]
+        assert email_service._retry_after_seconds(nan_exc, 0) <= email_service._MAX_RETRY_WAIT_SECONDS
+
+        http_date = Exception("429")
+        http_date.response = MagicMock(headers={"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"})  # type: ignore[attr-defined]
+        assert email_service._retry_after_seconds(http_date, 0) == 0.0
+
+    def test_get_secret_client_passes_bounded_timeouts(self) -> None:
+        email_service._reset_clients_for_tests()
+        with (
+            patch.object(email_service, "get_azure_credential", return_value="cred"),
+            patch("azure.keyvault.secrets.SecretClient") as mock_cls,
+        ):
+            email_service._get_secret_client("https://kv-timeout.vault.azure.net/")
+        mock_cls.assert_called_once_with(
+            vault_url="https://kv-timeout.vault.azure.net/",
+            credential="cred",
+            connection_timeout=email_service._AZURE_SDK_CONNECTION_TIMEOUT,
+            read_timeout=email_service._AZURE_SDK_READ_TIMEOUT,
+        )
+        email_service._reset_clients_for_tests()
+
+    def test_send_alert_email_returns_false_when_poller_not_done_after_timeout(self, caplog: Any) -> None:
+        mock_poller = MagicMock()
+        mock_poller.result.return_value = None
+        mock_poller.done.return_value = False
+        mock_client = MagicMock()
+        mock_client.begin_send.return_value = mock_poller
+
+        with (
+            patch.object(email_service.config, "ALERT_EMAIL_ENABLED", True),
+            patch.object(email_service.config, "ALERT_EMAIL_TO", "to@example.com"),
+            patch.object(email_service.config, "ALERT_EMAIL_FROM", "from@example.com"),
+            patch.object(email_service, "get_acs_connection_string", return_value="endpoint=x"),
+            patch("azure.communication.email.EmailClient.from_connection_string", return_value=mock_client),
+            caplog.at_level("ERROR", logger="dashboard.services.email_service"),
+        ):
+            result = email_service.send_alert_email("Timeout Subject", "<p>Body</p>")
+
+        assert result is False
+        assert any("did not complete within" in r.message for r in caplog.records)

@@ -27,6 +27,7 @@ _DOC_TYPE = "flow_source_server"
 
 _MAX_DESCRIPTION_LENGTH = 200
 _CSV_REQUIRED_FIELDS = ("description", "url", "port")
+MAX_CSV_ROWS = 1000
 
 
 class InvalidSourceError(ValueError):
@@ -104,16 +105,20 @@ def _public_source(source: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in source.items() if k != "_storage_id"}
 
 
-def _list_source_documents() -> list[dict[str, Any]]:
+def _list_source_documents(*, strict: bool = False) -> list[dict[str, Any]]:
     """Return every configured source including internal persistence metadata."""
-    sources = [_with_internal_ids(document) for document in cosmos_store.query_documents(_PK)]
+    try:
+        documents = cosmos_store.query_documents(_PK, strict=strict) if strict else cosmos_store.query_documents(_PK)
+    except cosmos_store.CosmosUnavailableError as exc:
+        raise SourcePersistenceError(_PERSISTENCE_UNAVAILABLE_MESSAGE) from exc
+    sources = [_with_internal_ids(document) for document in documents]
     sources.sort(key=lambda source: str(source.get("description", "")).lower())
     return sources
 
 
-def _find_source_document(source_id: str) -> dict[str, Any] | None:
+def _find_source_document(source_id: str, *, strict: bool = False) -> dict[str, Any] | None:
     """Return one configured source by its public id."""
-    for source in _list_source_documents():
+    for source in _list_source_documents(strict=strict):
         if source["id"] == source_id:
             return source
     return None
@@ -210,7 +215,7 @@ def update_source(source_id: str, description: str, url: str, port: Any) -> dict
     """
     source = _validate_source(description, url, port)
     _ensure_persistence_configured()
-    existing = _find_source_document(source_id)
+    existing = _find_source_document(source_id, strict=True)
     if existing is None:
         raise InvalidSourceError("Source not found.")
     existing_key = _duplicate_key(existing["url"], existing["port"])
@@ -233,7 +238,8 @@ def update_source(source_id: str, description: str, url: str, port: Any) -> dict
 
 def delete_source(source_id: str) -> None:
     """Permanently remove a flow source server. A no-op if it's already gone."""
-    source = _find_source_document(source_id)
+    _ensure_persistence_configured()
+    source = _find_source_document(source_id, strict=True)
     if source is None:
         return
     storage_id = str(source["_storage_id"])
@@ -264,6 +270,9 @@ def parse_csv(file_content: str) -> tuple[list[dict[str, Any]], list[str]]:
     errors: list[str] = []
     seen_at_row: dict[tuple[str, int], int] = {}  # duplicate key -> first row number seen
     for row_number, row in enumerate(reader, start=2):  # row 1 is the header
+        if row_number - 1 > MAX_CSV_ROWS:
+            errors.append(f"CSV exceeds the maximum of {MAX_CSV_ROWS} rows; remaining rows were skipped.")
+            break
         try:
             source = _validate_source(
                 row.get(normalized_fields["description"], ""),

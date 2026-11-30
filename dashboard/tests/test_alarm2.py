@@ -373,3 +373,32 @@ class TestGetLastSentTimesKql:
         query = mock_client.query_workspace.call_args.kwargs["query"]
         assert 'Properties has_any ("phw-to-mpi", "chemo-to-mpi")' in query
         assert query.index("Properties has_any") < query.index('tostring(Properties["workflow_id"])')
+
+    def test_two_stage_lookback_falls_back_to_30d_for_silent_workflows(self) -> None:
+        from datetime import timedelta  # noqa: PLC0415
+        from types import SimpleNamespace  # noqa: PLC0415
+        from unittest.mock import MagicMock  # noqa: PLC0415
+
+        from azure.monitor.query import LogsQueryStatus  # noqa: PLC0415
+
+        from dashboard.services import alarm2  # noqa: PLC0415
+
+        older = datetime(2026, 6, 10, 9, 0, tzinfo=timezone.utc)
+        t_fast = SimpleNamespace(columns=["workflow_id", "last_message"], rows=[["phw-to-mpi", LAST_MSG_30_AGO]])
+        t_full = SimpleNamespace(columns=["workflow_id", "last_message"], rows=[["quiet-flow", older]])
+        mock_client = MagicMock()
+        mock_client.query_workspace.side_effect = [
+            SimpleNamespace(status=LogsQueryStatus.SUCCESS, tables=[t_fast]),
+            SimpleNamespace(status=LogsQueryStatus.SUCCESS, tables=[t_full]),
+        ]
+
+        with (
+            patch.object(alarm2.config, "AZURE_LOG_ANALYTICS_WORKSPACE_ID", "ws-1"),
+            patch("dashboard.services.alarm2._get_logs_client", return_value=mock_client),
+        ):
+            result = alarm2.get_last_sent_times_by_workflow(["phw-to-mpi", "quiet-flow"])
+
+        assert result == {"phw-to-mpi": LAST_MSG_30_AGO, "quiet-flow": older}
+        assert mock_client.query_workspace.call_count == 2
+        assert mock_client.query_workspace.call_args_list[0].kwargs["timespan"] == timedelta(days=2)
+        assert mock_client.query_workspace.call_args_list[1].kwargs["timespan"] == timedelta(days=30)

@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import zlib
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
@@ -48,19 +49,14 @@ cache_data: dict[str, dict[str, Any]] = _initial_cache_data()
 _bg_refresh_in_flight: set[str] = set()
 _bg_refresh_lock = Lock()
 
-# Per-key locks prevent cold-cache stampedes: when several concurrent requests
-# miss the same key at once, only one runs builder() and the rest reuse its result.
-_key_locks_guard = Lock()
-_key_locks: dict[str, Lock] = {}
+# Fixed striped lock table prevents cold-cache stampedes without leaking
+# a new Lock object per dynamic cache key.
+_KEY_LOCK_STRIPES = 64
+_key_lock_stripes: tuple[Lock, ...] = tuple(Lock() for _ in range(_KEY_LOCK_STRIPES))
 
 
 def _get_key_lock(key: str) -> Lock:
-    with _key_locks_guard:
-        lock = _key_locks.get(key)
-        if lock is None:
-            lock = Lock()
-            _key_locks[key] = lock
-        return lock
+    return _key_lock_stripes[zlib.crc32(key.encode("utf-8")) % _KEY_LOCK_STRIPES]
 
 
 def _evict_dynamic_entries_locked() -> None:
@@ -121,8 +117,6 @@ def reset_for_tests() -> None:
         cache_data.update(_initial_cache_data())
     with _bg_refresh_lock:
         _bg_refresh_in_flight.clear()
-    with _key_locks_guard:
-        _key_locks.clear()
 
 
 def cached(key: str, builder: Callable[[], Any], ttl: float | None = None, force: bool = False) -> Any:
@@ -247,9 +241,10 @@ def multi_cached_nowait(
                         threading.Thread(target=_refresh, args=(key, builder, _ttl), daemon=True).start()
 
     if cold:
-        # Fetch all cold entries concurrently — one thread per entry.
+        # Fetch all cold entries concurrently — pass force=False so concurrent
+        # cold callers coalesce via singleflight instead of running builders N times.
         with ThreadPoolExecutor(max_workers=len(cold)) as pool:
-            futures = {pool.submit(cached, k, b, t, True): k for k, b, t in cold}
+            futures = {pool.submit(cached, k, b, t, False): k for k, b, t in cold}
             for future in as_completed(futures):
                 k = futures[future]
                 try:

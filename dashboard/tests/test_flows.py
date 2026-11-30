@@ -355,6 +355,9 @@ class TestOverallHealth:
     def test_unknown_with_mixed_unknown(self) -> None:
         assert overall_health(["healthy", "unknown"]) == "unknown"
 
+    def test_unknown_when_empty(self) -> None:
+        assert overall_health([]) == "unknown"
+
 
 class TestBuildFlowData:
     def test_subscription_consumer_metadata_is_retained(self) -> None:

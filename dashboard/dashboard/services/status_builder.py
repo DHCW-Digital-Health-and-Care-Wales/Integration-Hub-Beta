@@ -142,15 +142,51 @@ def build_status() -> dict:
     }
 
 
+_ALARM_STATUS_PRIORITY = {
+    "critical": 0,
+    "suppressed": 1,
+    "paused": 2,
+    "unknown": 3,
+    "healthy": 4,
+}
+
+
+def _index_config_by_workflow(rules: list[dict]) -> dict[str, dict]:
+    """Map workflow_id → config entry, preferring an enabled rule when multiple rules exist."""
+    indexed: dict[str, dict] = {}
+    for rule in rules:
+        wid = rule.get("workflow_id")
+        if not wid:
+            continue
+        existing = indexed.get(wid)
+        if existing is None or (rule.get("alarm_enabled") and not existing.get("alarm_enabled")):
+            indexed[wid] = rule
+    return indexed
+
+
+def _worst_status_by_workflow(rows: list[dict] | None) -> dict[str, str]:
+    """Map workflow_id → highest-severity status when a flow has multiple rules of one alarm type."""
+    statuses: dict[str, str] = {}
+    for row in rows or []:
+        wid = row.get("workflow_id")
+        status = row.get("status")
+        if not wid or not status:
+            continue
+        current = statuses.get(wid)
+        if current is None or _ALARM_STATUS_PRIORITY.get(status, 9) < _ALARM_STATUS_PRIORITY.get(current, 9):
+            statuses[wid] = status
+    return statuses
+
+
 def build_alarm_map() -> dict[str, dict]:
     """Build a {workflow_id: {alarm1, alarm2, alarm3}} map for the Flows page.
 
     Config is read directly from JSON (fast).
     Live status is pulled from cache — non-blocking, may be absent on first load.
     """
-    a1_cfg = {r["workflow_id"]: r for r in get_config_page_data() if r.get("workflow_id")}
-    a2_cfg = {r["workflow_id"]: r for r in get_alarm2_config_page_data() if r.get("workflow_id")}
-    a3_cfg = {r["workflow_id"]: r for r in get_alarm3_config_page_data() if r.get("workflow_id")}
+    a1_cfg = _index_config_by_workflow(get_config_page_data())
+    a2_cfg = _index_config_by_workflow(get_alarm2_config_page_data())
+    a3_cfg = _index_config_by_workflow(get_alarm3_config_page_data())
 
     a1_rows, a2_rows, a3_rows = cache.multi_cached_nowait(
         [
@@ -159,9 +195,9 @@ def build_alarm_map() -> dict[str, dict]:
             ("alarm3", get_alarm3_status, config.API_CACHE_TTL),
         ]
     )
-    a1_status = {r["workflow_id"]: r["status"] for r in (a1_rows or [])}
-    a2_status = {r["workflow_id"]: r["status"] for r in (a2_rows or [])}
-    a3_status = {r["workflow_id"]: r["status"] for r in (a3_rows or [])}
+    a1_status = _worst_status_by_workflow(a1_rows)
+    a2_status = _worst_status_by_workflow(a2_rows)
+    a3_status = _worst_status_by_workflow(a3_rows)
 
     result: dict[str, dict] = {}
     for wid in set(a1_cfg) | set(a2_cfg) | set(a3_cfg):

@@ -21,6 +21,7 @@ timestamp is cleared so the next inactivity event fires immediately.
 
 from __future__ import annotations
 
+import html
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -58,14 +59,14 @@ _FULL_LOOKBACK_DAYS = 30
 # ---------------------------------------------------------------------------
 
 
-def load_alarm_config() -> dict:
+def load_alarm_config(*, strict: bool = False) -> dict:
     """Load alarm config from Cosmos DB. Returns empty config when none is stored."""
-    return alarm_base.load_config(COSMOS_PK, CONFIG_DOC_ID)
+    return alarm_base.load_config(COSMOS_PK, CONFIG_DOC_ID, strict=strict)
 
 
-def save_alarm_config(cfg: dict) -> None:
+def save_alarm_config(cfg: dict) -> bool:
     """Persist alarm config to Cosmos DB."""
-    alarm_base.save_config(COSMOS_PK, cfg, CONFIG_DOC_ID)
+    return alarm_base.save_config(COSMOS_PK, cfg, CONFIG_DOC_ID)
 
 
 def _load_alarm_state() -> dict:
@@ -163,8 +164,11 @@ def _query_last_message_times(safe_ids: list[str], lookback_days: int) -> dict[s
     | where Message == "Integration Hub Event"
     | where Properties has "MESSAGE_RECEIVED"
     | where Properties has_any ({ids_kql})
-    | extend workflow_id = tostring(parse_json(Properties)["workflow_id"])
+    | extend props = parse_json(Properties)
+    | extend workflow_id = tostring(props["workflow_id"]),
+             event_type  = tostring(props["event_type"])
     | where workflow_id in ({ids_kql})
+    | where event_type == "MESSAGE_RECEIVED"
     | summarize last_message = max(TimeGenerated) by workflow_id
     """
     try:
@@ -173,6 +177,7 @@ def _query_last_message_times(safe_ids: list[str], lookback_days: int) -> dict[s
             workspace_id=config.AZURE_LOG_ANALYTICS_WORKSPACE_ID,
             query=query,
             timespan=timedelta(days=lookback_days),
+            server_timeout=20,
         )
         if response.status != LogsQueryStatus.SUCCESS:
             log.warning("get_last_message_times_by_workflow: partial/failed query (lookback=%dd)", lookback_days)
@@ -240,16 +245,17 @@ def _send_alarm_email(
     if not email_alerts_enabled:
         return
 
+    from dashboard.services.alarm_time_utils import PERIOD_LABELS  # noqa: PLC0415
+
     period = get_current_period(now)
-    period_label = {
-        "day": "Day (Mon–Fri 09:00–17:00)",
-        "evening": "Evening (Mon–Fri 17:00–09:00)",
-        "weekend": "Weekend (Fri 17:00–Mon 09:00)",
-    }.get(period, period.title())
+    period_label = PERIOD_LABELS.get(period, period.title())
     last_msg_str = last_msg.strftime("%d %b %Y  %H:%M:%S UTC") if last_msg else "Never / unknown"
     duration_str = _format_duration(minutes_since)
 
-    subject = f"[Integration Hub] Alarm 1 — {display_name} inactivity ({duration_str})"
+    safe_subject_name = re.sub(r"[\r\n]+", " ", display_name).strip()
+    escaped_name = html.escape(display_name, quote=True)
+    escaped_wf = html.escape(workflow_id, quote=True)
+    subject = f"[Integration Hub] Alarm 1 — {safe_subject_name} inactivity ({duration_str})"
     body = f"""<html><body style="font-family:Arial,sans-serif;color:#333;max-width:600px;">
 <h2 style="color:#c0392b;border-bottom:2px solid #c0392b;padding-bottom:8px;">
   &#x26A0; Integration Hub — Alarm 1: Message Inactivity
@@ -262,11 +268,11 @@ def _send_alarm_email(
               background:#f9f9f9;border:1px solid #ddd;border-radius:4px;">
   <tr style="background:#fff;">
     <td style="font-weight:bold;width:180px;border-bottom:1px solid #eee;">Rule</td>
-    <td style="border-bottom:1px solid #eee;">{display_name}</td>
+    <td style="border-bottom:1px solid #eee;">{escaped_name}</td>
   </tr>
   <tr style="background:#fff;">
     <td style="font-weight:bold;border-bottom:1px solid #eee;">Workflow ID</td>
-    <td style="border-bottom:1px solid #eee;font-family:monospace;">{workflow_id}</td>
+    <td style="border-bottom:1px solid #eee;font-family:monospace;">{escaped_wf}</td>
   </tr>
   <tr>
     <td style="font-weight:bold;border-bottom:1px solid #eee;">Last Message (UTC)</td>
@@ -454,7 +460,7 @@ def get_alarm_status() -> list[dict]:
                     "period_threshold": period_threshold,
                     "last_msg": last_msg,
                     "now": now,
-                    "email_alerts_enabled": rule_cfg.get("email_alerts_enabled", False),
+                    "email_alerts_enabled": alarm_base.should_send_email(rule_cfg, now),
                 }
             )
         else:
@@ -473,7 +479,7 @@ def get_alarm_status() -> list[dict]:
                         "period_threshold": period_threshold,
                         "last_msg": last_msg,
                         "now": now,
-                        "email_alerts_enabled": rule_cfg.get("email_alerts_enabled", False),
+                        "email_alerts_enabled": alarm_base.should_send_email(rule_cfg, now),
                     }
                 )
             else:

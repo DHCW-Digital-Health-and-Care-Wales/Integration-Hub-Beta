@@ -12,6 +12,7 @@ from pathlib import Path
 
 from flask import Flask, session
 from flask_babel import Babel  # type: ignore[import-untyped]
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import dashboard.config as config
 import dashboard.http_performance as http_performance
@@ -26,6 +27,12 @@ from dashboard.services.status_builder import (
     email_alerts_configured,
     get_cached_status,
 )
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s  %(levelname)-8s  %(name)s  %(message)s",
+)
+log = logging.getLogger(__name__)
 
 
 def _read_extra_ca_file(cert_path: Path) -> str | None:
@@ -103,14 +110,16 @@ def _configure_ssl_trust() -> None:
 
 _configure_ssl_trust()
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s  %(levelname)-8s  %(name)s  %(message)s",
-)
-log = logging.getLogger(__name__)
-
 app = Flask(__name__)
 app.secret_key = config.FLASK_SECRET_KEY
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # 2 MiB request body cap
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # type: ignore[method-assign]
+
+if not config.FLASK_DEBUG and config.FLASK_SECRET_KEY == "dev-secret-key-change-in-production":
+    log.warning("FLASK_SECRET_KEY is using the insecure default value — set a strong random key in production")
+
 pages_routes.register(app)
 api_routes.register(app)
 alarms_routes.register(app)

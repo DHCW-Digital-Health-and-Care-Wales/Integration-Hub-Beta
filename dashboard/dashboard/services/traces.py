@@ -17,7 +17,8 @@ from dashboard.services.azure_monitor import _get_logs_client
 
 log = logging.getLogger(__name__)
 
-_OPERATION_ID_RE = re.compile(r"^[a-zA-Z0-9\-_|]+$")
+_OPERATION_ID_RE = re.compile(r"\A[a-zA-Z0-9\-_|]{1,128}\Z")
+_RESOURCE_ID_RE = re.compile(r"\A/[a-zA-Z0-9/_\-.]{1,512}\Z")
 
 
 def _empty() -> dict:
@@ -37,12 +38,12 @@ def get_trace(operation_id: str) -> dict:
     Returns a dict with keys: spans, exceptions, logs, duration_ms, start_time, ok.
     Falls back gracefully (returns empty structure) on any error.
     """
-    if not _OPERATION_ID_RE.match(operation_id):
+    if not _OPERATION_ID_RE.fullmatch(operation_id):
         log.warning("Invalid operation_id rejected: %r", operation_id)
         return _empty()
 
     # Reject the all-zeros null trace ID — it matches everything and returns GB of data
-    if re.match(r"^0+$", operation_id):
+    if re.fullmatch(r"0+", operation_id):
         log.warning("Null operation_id rejected: %r", operation_id)
         return _empty()
 
@@ -51,7 +52,7 @@ def get_trace(operation_id: str) -> dict:
         return _empty()
 
     resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
+    if config.AZURE_APP_INSIGHTS_RESOURCE_ID and _RESOURCE_ID_RE.fullmatch(config.AZURE_APP_INSIGHTS_RESOURCE_ID):
         resource_filter = f"\n| where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
 
     query = f"""union
@@ -82,6 +83,7 @@ def get_trace(operation_id: str) -> dict:
             workspace_id=config.AZURE_LOG_ANALYTICS_WORKSPACE_ID,
             query=query,
             timespan=timedelta(hours=24),
+            server_timeout=20,
         )
     except Exception as exc:
         log.error("Failed to fetch trace %s: %s", operation_id, exc)

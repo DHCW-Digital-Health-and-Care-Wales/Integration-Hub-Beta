@@ -29,10 +29,12 @@ import logging
 import threading
 import time
 from typing import Any
+from urllib.parse import urlparse
 
 from azure.core.exceptions import AzureError, ServiceRequestError, ServiceResponseError
 from azure.cosmos import CosmosClient, PartitionKey
 from azure.cosmos.exceptions import (
+    CosmosHttpResponseError,
     CosmosResourceExistsError,
     CosmosResourceNotFoundError,
 )
@@ -72,9 +74,16 @@ def _start_backoff() -> None:
     _unavailable_until["t"] = time.monotonic() + _UNAVAILABLE_BACKOFF_SECONDS
 
 
+_LOCAL_EMULATOR_HOSTS = frozenset({"localhost", "127.0.0.1", "cosmos-emulator"})
+_TRANSIENT_HTTP_STATUSES = frozenset({429, 500, 503})
+_COSMOS_CONNECTION_TIMEOUT_SECONDS = 10
+
+
 def _note_operation_failure(exc: AzureError) -> None:
-    """Start back-off for connectivity failures only; HTTP error responses mean Cosmos is reachable."""
+    """Start back-off for connectivity failures and transient 429/500/503 responses."""
     if isinstance(exc, (ServiceRequestError, ServiceResponseError)):
+        _start_backoff()
+    elif isinstance(exc, CosmosHttpResponseError) and getattr(exc, "status_code", None) in _TRANSIENT_HTTP_STATUSES:
         _start_backoff()
 
 
@@ -100,10 +109,10 @@ def _get_client() -> CosmosClient | None:
 
         # The emulator uses a self-signed certificate; verification must be disabled
         # locally. Never disable verification against a real Cosmos account.
-        client_kwargs: dict[str, Any] = {}
+        client_kwargs: dict[str, Any] = {"connection_timeout": _COSMOS_CONNECTION_TIMEOUT_SECONDS}
         if config.COSMOS_DISABLE_SSL_VERIFY:
-            endpoint = config.COSMOS_ENDPOINT.lower()
-            if "localhost" not in endpoint and "127.0.0.1" not in endpoint and "cosmos-emulator" not in endpoint:
+            hostname = (urlparse(config.COSMOS_ENDPOINT).hostname or "").lower()
+            if hostname not in _LOCAL_EMULATOR_HOSTS:
                 log.error(
                     "Refusing to disable Cosmos TLS verification for non-local endpoint: %s",
                     config.COSMOS_ENDPOINT,
@@ -178,15 +187,19 @@ def _resolve_container() -> Any | None:
         return None
 
 
-def get_document(pk: str, doc_id: str) -> dict | None:
+def get_document(pk: str, doc_id: str, *, strict: bool = False) -> dict | None:
     """Read a single document by partition key and id.
 
     Returns the stored payload (Cosmos system fields and routing keys stripped) or
-    ``None`` when the document is missing, Cosmos is not configured, or a read error
-    occurs. Errors are logged and swallowed so callers can fall back to defaults.
+    ``None`` when the document is missing (404), Cosmos is not configured, or a read
+    error occurs. With ``strict=True``, unavailable/error cases raise
+    :class:`CosmosUnavailableError` instead (while 404 still returns ``None``), so
+    write paths can distinguish a missing document from a transient Cosmos outage.
     """
     container = _get_container()
     if container is None:
+        if strict and is_configured():
+            raise CosmosUnavailableError(f"Cosmos container unavailable while reading {pk}/{doc_id}.")
         return None
 
     try:
@@ -194,10 +207,10 @@ def get_document(pk: str, doc_id: str) -> dict | None:
     except CosmosResourceNotFoundError:
         return None
     except AzureError as exc:
-        # Broad catch so an unreachable Cosmos account (not just an HTTP error
-        # response) still degrades gracefully instead of raising.
         log.warning("Failed to read Cosmos document %s/%s: %s", pk, doc_id, exc)
         _note_operation_failure(exc)
+        if strict:
+            raise CosmosUnavailableError(f"Failed to read Cosmos document {pk}/{doc_id}.") from exc
         return None
 
     return {k: v for k, v in item.items() if k not in _RESERVED_KEYS and not k.startswith("_")}

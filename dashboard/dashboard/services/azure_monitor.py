@@ -10,7 +10,7 @@ import math
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from threading import Lock
+from threading import Lock, local
 from typing import Any
 
 import requests
@@ -26,11 +26,13 @@ log = logging.getLogger(__name__)
 # Azure Container App naming rules: lowercase letters, digits, hyphens;
 # 1–32 characters; must start and end with a letter or digit.
 _CONTAINER_APP_NAME_RE = re.compile(r"[a-z0-9]([a-z0-9\-]{0,30}[a-z0-9])?$")
+_RESOURCE_ID_RE = re.compile(r"\A/[a-zA-Z0-9/_\-.]{1,512}\Z")
 
 _CONTAINER_METRICS_MAX_WORKERS = 8
+_AZURE_SDK_CONNECTION_TIMEOUT = 10
+_AZURE_SDK_READ_TIMEOUT = 20
 
-_http_session_lock = Lock()
-_http_session: requests.Session | None = None
+_http_thread_local = local()
 
 _logs_client_lock = Lock()
 _logs_client: LogsQueryClient | None = None
@@ -40,18 +42,14 @@ _apps_clients: dict[str, ContainerAppsAPIClient] = {}
 
 
 def _get_http_session() -> requests.Session:
-    """Return a shared requests.Session configured for concurrent Azure Monitor calls."""
-    global _http_session  # noqa: PLW0603
-    if _http_session is not None:
-        return _http_session
-    with _http_session_lock:
-        if _http_session is None:
-            session = requests.Session()
-            adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
-            session.mount("https://", adapter)
-            session.mount("http://", adapter)
-            _http_session = session
-        return _http_session
+    """Return a thread-local requests.Session configured for HTTPS Azure Monitor calls."""
+    session: requests.Session | None = getattr(_http_thread_local, "session", None)
+    if session is None:
+        session = requests.Session()
+        adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
+        session.mount("https://", adapter)
+        _http_thread_local.session = session
+    return session
 
 
 def _get_logs_client() -> Any:
@@ -61,7 +59,11 @@ def _get_logs_client() -> Any:
         return _logs_client
     with _logs_client_lock:
         if _logs_client is None:
-            _logs_client = LogsQueryClient(get_azure_credential())
+            _logs_client = LogsQueryClient(
+                get_azure_credential(),
+                connection_timeout=_AZURE_SDK_CONNECTION_TIMEOUT,
+                read_timeout=_AZURE_SDK_READ_TIMEOUT,
+            )
         return _logs_client
 
 
@@ -74,7 +76,12 @@ def _get_container_apps_client() -> ContainerAppsAPIClient:
     with _apps_client_lock:
         cached = _apps_clients.get(sub_id)
         if cached is None:
-            cached = ContainerAppsAPIClient(get_azure_credential(), sub_id)
+            cached = ContainerAppsAPIClient(
+                get_azure_credential(),
+                sub_id,
+                connection_timeout=_AZURE_SDK_CONNECTION_TIMEOUT,
+                read_timeout=_AZURE_SDK_READ_TIMEOUT,
+            )
             _apps_clients[sub_id] = cached
         return cached
 
@@ -90,6 +97,16 @@ def _reset_clients_for_tests() -> None:
 
 def _credentials_configured() -> bool:
     return bool(config.AZURE_LOG_ANALYTICS_WORKSPACE_ID)
+
+
+def _app_insights_resource_filter() -> str:
+    rid = config.AZURE_APP_INSIGHTS_RESOURCE_ID
+    if not rid:
+        return ""
+    if not _RESOURCE_ID_RE.fullmatch(rid):
+        log.warning("Ignoring invalid AZURE_APP_INSIGHTS_RESOURCE_ID: %r", rid)
+        return ""
+    return f"\n    | where _ResourceId =~ '{rid}'"
 
 
 def _parse_dimensions(raw_dimensions: object) -> dict:
@@ -120,9 +137,7 @@ def get_exceptions(hours: int = 24) -> list[dict]:
         log.warning("Log Analytics workspace not configured — returning empty list")
         return []
 
-    resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
-        resource_filter = f"\n    | where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
+    resource_filter = _app_insights_resource_filter()
 
     query = f"""
     AppExceptions
@@ -180,6 +195,9 @@ def get_messages_today(
     custom dimension matches one of the values are returned.
     Falls back to *workflow_id* filtering if *microservice_ids* is empty.
     """
+    if config.DEMO_MODE:
+        return []
+
     if not _credentials_configured():
         log.warning("Log Analytics credentials not configured — returning empty list")
         return []
@@ -191,16 +209,17 @@ def get_messages_today(
         # Sanitise each id — only allow alphanumeric, hyphens, underscores
         safe_ids = [re.sub(r"[^a-zA-Z0-9\-_]", "", mid) for mid in microservice_ids]
         safe_ids = [s for s in safe_ids if s]
-        if safe_ids:
-            conditions = " or ".join(f'Properties has "{sid}"' for sid in safe_ids)
-            wf_filter = f"\n    | where {conditions}"
+        if not safe_ids:
+            return []
+        conditions = " or ".join(f'Properties has "{sid}"' for sid in safe_ids)
+        wf_filter = f"\n    | where {conditions}"
     elif workflow_id:
         safe_wf = re.sub(r"[^a-zA-Z0-9\-_]", "", workflow_id)
+        if not safe_wf:
+            return []
         wf_filter = f'\n    | where Properties has "{safe_wf}"'
 
-    resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
-        resource_filter = f"\n    | where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
+    resource_filter = _app_insights_resource_filter()
 
     query = f"""
     AppTraces
@@ -286,7 +305,7 @@ def _zero_fill_series(points: list[dict], hours: int, bin_minutes: int) -> list[
 
     filled: list[dict] = []
     epoch = aligned_start_epoch
-    end_epoch = int(now.timestamp()) + bin_secs
+    end_epoch = (int(now.timestamp()) // bin_secs) * bin_secs
     while epoch <= end_epoch:
         ts = datetime.fromtimestamp(epoch, tz=timezone.utc)
         filled.append({"time": ts.isoformat(), "value": real.get(epoch, 0)})
@@ -327,6 +346,9 @@ def get_hl7_throughput_metrics(
     bin_size, bin_minutes = _resolve_throughput_bin(hours)
     empty: dict = {"incoming": [], "outgoing": [], "timespan": f"{hours}h", "bin_minutes": bin_minutes}
 
+    if config.DEMO_MODE:
+        return empty
+
     workspace_id = config.AZURE_LOG_ANALYTICS_WORKSPACE_ID
     if not workspace_id:
         log.warning("Log Analytics workspace not configured — skipping HL7 throughput metrics")
@@ -344,9 +366,7 @@ def get_hl7_throughput_metrics(
         if safe_svc:
             filters += f'\n    | where tostring(Properties["workflow_id"]) == "{safe_svc}"'
 
-    resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
-        resource_filter = f"\n    | where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
+    resource_filter = _app_insights_resource_filter()
 
     query = f"""
     AppMetrics
@@ -418,13 +438,14 @@ def get_throughput_filter_options() -> dict:
     """
     empty: dict = {"health_boards": [], "services": []}
 
+    if config.DEMO_MODE:
+        return empty
+
     workspace_id = config.AZURE_LOG_ANALYTICS_WORKSPACE_ID
     if not workspace_id:
         return empty
 
-    resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
-        resource_filter = f"\n    | where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
+    resource_filter = _app_insights_resource_filter()
 
     query = f"""
     AppMetrics
@@ -471,6 +492,9 @@ def get_retry_delay_metrics_by_flow(hours: int = 1, min_delay_seconds: float = 6
     receiver when exponential backoff is scheduled after a failed processing
     attempt.
     """
+    if config.DEMO_MODE:
+        return []
+
     if not _credentials_configured():
         log.warning("Log Analytics workspace not configured — returning empty retry-delay list")
         return []
@@ -490,9 +514,7 @@ def get_retry_delay_metrics_by_flow(hours: int = 1, min_delay_seconds: float = 6
     if not math.isfinite(query_min_delay) or query_min_delay < 0:
         query_min_delay = 60.0
 
-    resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
-        resource_filter = f"\n    | where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
+    resource_filter = _app_insights_resource_filter()
 
     query = f"""
     AppMetrics
@@ -503,8 +525,14 @@ def get_retry_delay_metrics_by_flow(hours: int = 1, min_delay_seconds: float = 6
     | extend queue = tostring(Properties["queue"])
     | extend attempt = tostring(Properties["attempt"])
     | where isnotempty(workflow_id)
-    | summarize arg_max(TimeGenerated, Sum, microservice_id, queue, attempt) by workflow_id
-    | project workflow_id, timestamp=TimeGenerated, delay_seconds=todouble(Sum), microservice_id, queue, attempt
+    | summarize arg_max(TimeGenerated, Max, Sum, microservice_id, queue, attempt) by workflow_id
+    | project
+        workflow_id,
+        timestamp=TimeGenerated,
+        delay_seconds=todouble(coalesce(Max, Sum)),
+        microservice_id,
+        queue,
+        attempt
     | where delay_seconds > {query_min_delay}
     | order by workflow_id asc
     """
@@ -514,6 +542,7 @@ def get_retry_delay_metrics_by_flow(hours: int = 1, min_delay_seconds: float = 6
             workspace_id=config.AZURE_LOG_ANALYTICS_WORKSPACE_ID,
             query=query,
             timespan=timedelta(hours=query_hours),
+            server_timeout=20,
         )
         if response.status != LogsQueryStatus.SUCCESS:
             log.error("Retry-delay query failed: %s", response.partial_error)
@@ -645,10 +674,11 @@ def get_container_app_metrics() -> list[dict]:
         start = (now - timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ")
         end = now.strftime("%Y-%m-%dT%H:%M:%SZ")
 
-        session = _get_http_session()
         max_workers = min(_CONTAINER_METRICS_MAX_WORKERS, len(apps))
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            return list(pool.map(lambda app: _fetch_single_app_metrics(session, app, headers, start, end), apps))
+            return list(
+                pool.map(lambda app: _fetch_single_app_metrics(_get_http_session(), app, headers, start, end), apps)
+            )
     except Exception as exc:
         log.error("Failed to fetch Container App metrics: %s", exc)
         return []

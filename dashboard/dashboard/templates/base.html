@@ -24,6 +24,8 @@
 </head>
 <body>
 
+<a href="#main-content" class="skip-to-main">{{ _("Skip to main content") }}</a>
+
 <!-- Page navigation loading bar -->
 <div id="page-load-bar"></div>
 
@@ -50,56 +52,64 @@
 
         <li class="nav-item">
           <a class="nav-link {% if request.endpoint == 'index' %}active{% endif %}"
-             href="{{ url_for('index') }}">
+             href="{{ url_for('index') }}"
+             {% if request.endpoint == 'index' %}aria-current="page"{% endif %}>
             <i class="bi bi-grid-1x2-fill"></i> {{ _("Overview") }}
           </a>
         </li>
 
         <li class="nav-item">
           <a class="nav-link {% if request.endpoint == 'flows_page' %}active{% endif %}"
-             href="{{ url_for('flows_page') }}">
+             href="{{ url_for('flows_page') }}"
+             {% if request.endpoint == 'flows_page' %}aria-current="page"{% endif %}>
             <i class="bi bi-diagram-3-fill"></i> {{ _("Flows") }}
           </a>
         </li>
 
         <li class="nav-item">
           <a class="nav-link {% if request.endpoint == 'service_bus_page' %}active{% endif %}"
-             href="{{ url_for('service_bus_page') }}">
+             href="{{ url_for('service_bus_page') }}"
+             {% if request.endpoint == 'service_bus_page' %}aria-current="page"{% endif %}>
             <i class="bi bi-stack"></i> {{ _("Service Bus") }}
           </a>
         </li>
 
         <li class="nav-item">
           <a class="nav-link {% if request.endpoint == 'exceptions_page' %}active{% endif %}"
-             href="{{ url_for('exceptions_page') }}">
+             href="{{ url_for('exceptions_page') }}"
+             {% if request.endpoint == 'exceptions_page' %}aria-current="page"{% endif %}>
             <i class="bi bi-exclamation-triangle-fill"></i> {{ _("Exceptions") }}
           </a>
         </li>
 
         <li class="nav-item">
           <a class="nav-link {% if request.endpoint == 'messages_page' %}active{% endif %}"
-             href="{{ url_for('messages_page') }}">
+             href="{{ url_for('messages_page') }}"
+             {% if request.endpoint == 'messages_page' %}aria-current="page"{% endif %}>
             <i class="bi bi-chat-square-text-fill"></i> {{ _("Messages") }}
           </a>
         </li>
 
         <li class="nav-item">
           <a class="nav-link {% if request.endpoint in ['network_test_page', 'network_test_config_page'] %}active{% endif %}"
-             href="{{ url_for('network_test_page') }}">
+             href="{{ url_for('network_test_page') }}"
+             {% if request.endpoint in ['network_test_page', 'network_test_config_page'] %}aria-current="page"{% endif %}>
             <i class="bi bi-ethernet"></i> {{ _("Network Test") }}
           </a>
         </li>
 
         <li class="nav-item">
           <a class="nav-link {% if request.endpoint == 'contacts_page' %}active{% endif %}"
-             href="{{ url_for('contacts_page') }}">
+             href="{{ url_for('contacts_page') }}"
+             {% if request.endpoint == 'contacts_page' %}aria-current="page"{% endif %}>
             <i class="bi bi-person-lines-fill"></i> {{ _("Contacts") }}
           </a>
         </li>
 
         <li class="nav-item">
           <a class="nav-link {% if request.endpoint in ['alarms_overview_page', 'alarms_by_flow_page', 'alarm_flow_config_page', 'alarm_pauses_page', 'alarm_page', 'alarm2_page', 'alarm3_page'] %}active{% endif %}"
-             href="{{ url_for('alarms_overview_page') }}" role="link">
+             href="{{ url_for('alarms_overview_page') }}"
+             {% if request.endpoint in ['alarms_overview_page', 'alarms_by_flow_page', 'alarm_flow_config_page', 'alarm_pauses_page', 'alarm_page', 'alarm2_page', 'alarm3_page'] %}aria-current="page"{% endif %}>
             <i class="bi bi-bell-fill"></i> {{ _("Alarms") }}
           </a>
         </li>
@@ -126,7 +136,9 @@
         </span>
         {% endif %}
         <!-- Theme toggle -->
-        <button id="theme-toggle" class="nav-util-btn" title="{{ _('Toggle light/dark theme') }}">
+        <button type="button" id="theme-toggle" class="nav-util-btn"
+                aria-label="{{ _('Toggle light/dark theme') }}"
+                title="{{ _('Toggle light/dark theme') }}">
           <i class="bi bi-moon-stars-fill" id="theme-icon"></i>
         </button>
         <!-- Language toggle -->
@@ -149,7 +161,7 @@
 </div>
 
 <!-- Page content -->
-<main>
+<main id="main-content" tabindex="-1">
   {% block content %}{% endblock %}
 </main>
 
@@ -231,7 +243,72 @@
           e.ctrlKey || e.metaKey || e.shiftKey) return;
       bar.classList.add('loading');
     });
+    // Clear the bar when returning via browser Back/Forward cache (bfcache).
+    window.addEventListener('pageshow', function () {
+      bar.classList.remove('loading');
+    });
   })();
+
+  // Shared keyboard-accessible table sorting (used on Overview & Service Bus pages)
+  window.initSortableTable = function (tableId) {
+    const table = document.getElementById(tableId);
+    if (!table || table.dataset.sortInit === '1') return;
+    table.dataset.sortInit = '1';
+    const headers = table.querySelectorAll('thead th[data-sort]');
+    let currentCol = null;
+    let asc = true;
+
+    function sortRows(col, ascending) {
+      const tbody = table.querySelector('tbody');
+      if (!tbody) return;
+      const rows = Array.from(tbody.querySelectorAll('tr'));
+      rows.sort(function (a, b) {
+        const aCell = a.querySelector('td[data-col="' + CSS.escape(col) + '"]');
+        const bCell = b.querySelector('td[data-col="' + CSS.escape(col) + '"]');
+        if (!aCell || !bCell) return 0;
+        const aVal = parseInt(aCell.textContent, 10);
+        const bVal = parseInt(bCell.textContent, 10);
+        if (!isNaN(aVal) && !isNaN(bVal)) return ascending ? aVal - bVal : bVal - aVal;
+        return ascending
+          ? aCell.textContent.localeCompare(bCell.textContent)
+          : bCell.textContent.localeCompare(aCell.textContent);
+      });
+      rows.forEach(function (r) { tbody.appendChild(r); });
+    }
+
+    function activate(th) {
+      const col = th.dataset.sort;
+      if (currentCol === col) {
+        asc = !asc;
+      } else {
+        asc = true;
+        currentCol = col;
+      }
+      headers.forEach(function (h) {
+        h.classList.remove('sorted');
+        h.setAttribute('aria-sort', 'none');
+        const icon = h.querySelector('.sort-icon');
+        if (icon) icon.textContent = '';
+      });
+      th.classList.add('sorted');
+      th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
+      const icon = th.querySelector('.sort-icon');
+      if (icon) icon.textContent = asc ? ' ↑' : ' ↓';
+      sortRows(col, asc);
+    }
+
+    headers.forEach(function (th) {
+      th.tabIndex = 0;
+      th.setAttribute('aria-sort', 'none');
+      th.addEventListener('click', function () { activate(th); });
+      th.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          activate(th);
+        }
+      });
+    });
+  };
 
   // Stale toast removed — pages use their own refresh-bar pattern
 

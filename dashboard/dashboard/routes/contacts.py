@@ -93,7 +93,7 @@ def api_contacts() -> tuple[Response, int] | Response:
     except ValueError:
         page = 1
     try:
-        per_page = max(1, int(request.args.get("per_page", contacts_store.DEFAULT_PAGE_SIZE)))
+        per_page = min(200, max(1, int(request.args.get("per_page", contacts_store.DEFAULT_PAGE_SIZE))))
     except ValueError:
         per_page = contacts_store.DEFAULT_PAGE_SIZE
 

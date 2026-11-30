@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -95,11 +96,14 @@ _color_map_overrides: dict[str, str] = {
 }
 
 
+_HEX_COLOUR_RE = re.compile(r"^#[0-9a-f]{3}(?:[0-9a-f]{3})?$")
+
+
 def _resolve_colour(name: str) -> str:
-    """Convert a colour name or raw hex string to a hex colour value."""
+    """Convert a colour name or validated hex string to a safe CSS hex colour value."""
     stripped = name.strip().lower()
     if stripped.startswith("#"):
-        return stripped
+        return stripped if _HEX_COLOUR_RE.fullmatch(stripped) else "#94a3b8"
     return _COLOUR_NAMES.get(stripped, "#94a3b8")  # fallback: muted grey
 
 

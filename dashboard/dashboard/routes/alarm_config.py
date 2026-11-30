@@ -94,6 +94,7 @@ def _apply_deletions(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: str
             rid = key[len("delete_") :]
             if _owned_by_flow(rules_cfg, rid, workflow_id):
                 rules_cfg[rid]["deleted"] = True
+                rules_cfg[rid]["alarm_enabled"] = False
 
 
 def _submitted_rule_ids(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: str) -> list[str]:
@@ -108,11 +109,21 @@ def _add_requested(form: ImmutableMultiDict) -> bool:
     return bool((form.get("new_workflow_id") or "").strip())
 
 
+_MAX_DISPLAY_NAME_LEN = 120
+_MAX_THRESHOLD_MINUTES = 43200  # 30 days (matches Log Analytics lookback window)
+_MAX_ALERTING_GAP_MINUTES = 10080  # 7 days
+
+
+def _clean_display_name(raw: str | None, fallback: str = "") -> str:
+    cleaned = re.sub(r"[\r\n\t]+", " ", (raw or "")).strip()[:_MAX_DISPLAY_NAME_LEN]
+    return cleaned or fallback
+
+
 def _apply_common_fields(entry: dict, form: ImmutableMultiDict, rid: str) -> None:
     entry["alarm_enabled"] = f"enabled_{rid}" in form
     entry["email_alerts_enabled"] = f"email_{rid}" in form
     entry["email_ooh_enabled"] = f"email_ooh_{rid}" in form and entry["email_alerts_enabled"]
-    entry["display_name"] = (form.get(f"display_name_{rid}") or "").strip()
+    entry["display_name"] = _clean_display_name(form.get(f"display_name_{rid}"))
 
 
 def _apply_alarm1_form(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: str) -> str | None:
@@ -121,22 +132,36 @@ def _apply_alarm1_form(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: s
     for rid in _submitted_rule_ids(form, rules_cfg, workflow_id):
         entry = rules_cfg[rid]
         _apply_common_fields(entry, form, rid)
-        entry["alerting_gap_minutes"] = parse_int_form_field(form, f"alerting_gap_{rid}", 60)
-        entry["day_threshold_minutes"] = parse_int_form_field(form, f"day_threshold_{rid}", 60)
-        entry["evening_threshold_minutes"] = parse_int_form_field(form, f"evening_threshold_{rid}", 120)
-        entry["weekend_threshold_minutes"] = parse_int_form_field(form, f"weekend_threshold_{rid}", 240)
+        entry["alerting_gap_minutes"] = parse_int_form_field(
+            form, f"alerting_gap_{rid}", 60, maximum=_MAX_ALERTING_GAP_MINUTES
+        )
+        entry["day_threshold_minutes"] = parse_int_form_field(
+            form, f"day_threshold_{rid}", 60, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["evening_threshold_minutes"] = parse_int_form_field(
+            form, f"evening_threshold_{rid}", 120, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["weekend_threshold_minutes"] = parse_int_form_field(
+            form, f"weekend_threshold_{rid}", 240, maximum=_MAX_THRESHOLD_MINUTES
+        )
 
     if not _add_requested(form):
         return None
     new_rid = generate_alarm1_rule_id(workflow_id, set(rules_cfg))
     rules_cfg[new_rid] = {
-        "display_name": (form.get("new_display_name") or "").strip(),
+        "display_name": _clean_display_name(form.get("new_display_name")),
         "alarm_enabled": "new_enabled" in form,
         "workflow_id": workflow_id,
-        "day_threshold_minutes": parse_int_form_field(form, "new_day_threshold", 60),
-        "evening_threshold_minutes": parse_int_form_field(form, "new_evening_threshold", 120),
-        "weekend_threshold_minutes": parse_int_form_field(form, "new_weekend_threshold", 240),
-        "alerting_gap_minutes": parse_int_form_field(form, "new_alerting_gap", 60),
+        "day_threshold_minutes": parse_int_form_field(form, "new_day_threshold", 60, maximum=_MAX_THRESHOLD_MINUTES),
+        "evening_threshold_minutes": parse_int_form_field(
+            form, "new_evening_threshold", 120, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "weekend_threshold_minutes": parse_int_form_field(
+            form, "new_weekend_threshold", 240, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "alerting_gap_minutes": parse_int_form_field(
+            form, "new_alerting_gap", 60, maximum=_MAX_ALERTING_GAP_MINUTES
+        ),
         "email_alerts_enabled": False,
         "email_ooh_enabled": False,
     }
@@ -144,27 +169,43 @@ def _apply_alarm1_form(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: s
 
 
 def _apply_alarm2_form(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: str) -> str | None:
-    """Apply Alarm 2 (outgoing volume) deletions/updates/addition; return the new rule id, if any."""
+    """Apply Alarm 2 (outgoing inactivity) deletions/updates/addition; return the new rule id, if any."""
     _apply_deletions(form, rules_cfg, workflow_id)
     for rid in _submitted_rule_ids(form, rules_cfg, workflow_id):
         entry = rules_cfg[rid]
         _apply_common_fields(entry, form, rid)
-        entry["day_threshold_minutes"] = parse_int_form_field(form, f"day_threshold_{rid}", 60, minimum=0)
-        entry["evening_threshold_minutes"] = parse_int_form_field(form, f"evening_threshold_{rid}", 120, minimum=0)
-        entry["weekend_threshold_minutes"] = parse_int_form_field(form, f"weekend_threshold_{rid}", 240, minimum=0)
-        entry["alerting_gap_minutes"] = parse_int_form_field(form, f"alerting_gap_{rid}", 60, minimum=1)
+        entry["day_threshold_minutes"] = parse_int_form_field(
+            form, f"day_threshold_{rid}", 60, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["evening_threshold_minutes"] = parse_int_form_field(
+            form, f"evening_threshold_{rid}", 120, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["weekend_threshold_minutes"] = parse_int_form_field(
+            form, f"weekend_threshold_{rid}", 240, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["alerting_gap_minutes"] = parse_int_form_field(
+            form, f"alerting_gap_{rid}", 60, minimum=1, maximum=_MAX_ALERTING_GAP_MINUTES
+        )
 
     if not _add_requested(form):
         return None
     new_rid = generate_rule_id(workflow_id, set(rules_cfg))
     rules_cfg[new_rid] = {
-        "display_name": (form.get("new_display_name") or "").strip() or workflow_id,
+        "display_name": _clean_display_name(form.get("new_display_name"), fallback=workflow_id),
         "alarm_enabled": "new_enabled" in form,
         "workflow_id": workflow_id,
-        "day_threshold_minutes": parse_int_form_field(form, "new_day_threshold", 60, minimum=0),
-        "evening_threshold_minutes": parse_int_form_field(form, "new_evening_threshold", 120, minimum=0),
-        "weekend_threshold_minutes": parse_int_form_field(form, "new_weekend_threshold", 240, minimum=0),
-        "alerting_gap_minutes": parse_int_form_field(form, "new_alerting_gap", 60, minimum=1),
+        "day_threshold_minutes": parse_int_form_field(
+            form, "new_day_threshold", 60, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "evening_threshold_minutes": parse_int_form_field(
+            form, "new_evening_threshold", 120, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "weekend_threshold_minutes": parse_int_form_field(
+            form, "new_weekend_threshold", 240, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "alerting_gap_minutes": parse_int_form_field(
+            form, "new_alerting_gap", 60, minimum=1, maximum=_MAX_ALERTING_GAP_MINUTES
+        ),
         "email_alerts_enabled": False,
         "email_ooh_enabled": False,
     }
@@ -177,27 +218,39 @@ def _apply_alarm3_form(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: s
     for rid in _submitted_rule_ids(form, rules_cfg, workflow_id):
         entry = rules_cfg[rid]
         _apply_common_fields(entry, form, rid)
-        entry["window_duration_minutes"] = parse_int_form_field(form, f"window_duration_{rid}", 15, minimum=1)
-        entry["threshold"] = parse_int_form_field(form, f"threshold_{rid}", 1, minimum=1)
-        entry["alerting_gap_minutes"] = parse_int_form_field(form, f"alerting_gap_{rid}", 60, minimum=1)
+        entry["window_duration_minutes"] = parse_int_form_field(
+            form, f"window_duration_{rid}", 15, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["threshold"] = parse_int_form_field(form, f"threshold_{rid}", 1, minimum=1, maximum=1_000_000)
+        entry["alerting_gap_minutes"] = parse_int_form_field(
+            form, f"alerting_gap_{rid}", 60, minimum=1, maximum=_MAX_ALERTING_GAP_MINUTES
+        )
 
     if not _add_requested(form):
         return None
     new_rid = generate_alarm3_rule_id(workflow_id, set(rules_cfg))
     rules_cfg[new_rid] = {
-        "display_name": (form.get("new_display_name") or "").strip() or f"{workflow_id} Failures",
+        "display_name": _clean_display_name(form.get("new_display_name"), fallback=f"{workflow_id} Failures"),
         "alarm_enabled": "new_enabled" in form,
         "workflow_id": workflow_id,
-        "window_duration_minutes": parse_int_form_field(form, "new_window_duration", 15, minimum=1),
-        "threshold": parse_int_form_field(form, "new_threshold", 1, minimum=1),
-        "alerting_gap_minutes": parse_int_form_field(form, "new_alerting_gap", 60, minimum=1),
+        "window_duration_minutes": parse_int_form_field(
+            form, "new_window_duration", 15, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "threshold": parse_int_form_field(form, "new_threshold", 1, minimum=1, maximum=1_000_000),
+        "alerting_gap_minutes": parse_int_form_field(
+            form, "new_alerting_gap", 60, minimum=1, maximum=_MAX_ALERTING_GAP_MINUTES
+        ),
         "email_alerts_enabled": False,
         "email_ooh_enabled": False,
     }
     return new_rid
 
 
-def _alarm_handlers() -> dict[int, tuple[str, Callable[[], dict], Callable[[dict], None], ApplyFn, list[dict]]]:
+class AlarmConfigPersistenceError(RuntimeError):
+    """Raised when alarm config cannot be safely read from or persisted to Cosmos DB."""
+
+
+def _alarm_handlers() -> dict[int, tuple[str, Callable[..., dict], Callable[[dict], bool | None], ApplyFn, list[dict]]]:
     # Built per call (not at import) so tests can patch the module-level load/save names.
     return {
         1: ("alarms", load_alarm_config, save_alarm_config, _apply_alarm1_form, []),
@@ -206,21 +259,39 @@ def _alarm_handlers() -> dict[int, tuple[str, Callable[[], dict], Callable[[dict
     }
 
 
+def _load_config_strict(load: Callable[..., dict]) -> dict:
+    """Load config with ``strict=True`` (falling back to 0-arg call for test lambdas)."""
+    try:
+        return load(strict=True)
+    except TypeError:
+        return load()
+
+
 def save_flow_alarm_form(form: MultiDict, workflow_id: str) -> dict[int, str | None]:
     """Apply each alarm type's namespaced fields to ``workflow_id``'s rules; only alarm types in the form are saved.
 
     Returns ``{alarm_no: new_rule_id_or_None}`` for every alarm type that was saved.
+    Raises :class:`AlarmConfigPersistenceError` if Cosmos cannot be read or written so
+    a transient read outage never overwrites other flows' rules with an empty config.
     """
+    from dashboard.services.cosmos_store import CosmosUnavailableError  # noqa: PLC0415
+
     new_ids: dict[int, str | None] = {}
     for alarm_no, (cache_key, load, save, apply, known_rules) in _alarm_handlers().items():
         scoped = _scoped_form(form, ALARM_PREFIXES[alarm_no])
         if not scoped:
             continue
-        cfg = load()
+        try:
+            cfg = _load_config_strict(load)
+        except CosmosUnavailableError as exc:
+            raise AlarmConfigPersistenceError(
+                "Could not load existing alarm configuration from storage — save aborted to prevent data loss."
+            ) from exc
         rules_cfg = cfg.setdefault("rules", {})
         _seed_known_rules(rules_cfg, known_rules, workflow_id)
         new_ids[alarm_no] = apply(scoped, rules_cfg, workflow_id)
-        save(cfg)
+        if save(cfg) is False:
+            raise AlarmConfigPersistenceError("Could not persist alarm configuration to storage. Please retry.")
         with cache.cache_lock:
             cache.cache_data[cache_key]["ts"] = 0.0
             cache.cache_data[cache_key]["data"] = None
@@ -252,7 +323,7 @@ def _rules_for_flow(rules: list[dict], workflow_id: str) -> list[dict]:
     return [r for r in rules if (r.get("workflow_id") or "").strip() == workflow_id]
 
 
-def alarm_flow_config_page() -> str:
+def alarm_flow_config_page() -> str | tuple[str, int]:
     """Render and process the per-flow alarm configuration screen (Alarms 1, 2 and 3).
 
     GET  – ``?flow=<workflow_id>`` shows that flow's rules for all three alarm types.
@@ -267,24 +338,30 @@ def alarm_flow_config_page() -> str:
     selected_flow, flow_invalid = _resolve_flow(requested, flow_options)
 
     saved = False
+    save_error: str | None = None
     new_rule_anchor: str | None = None
+    status_code = 200
     if request.method == "POST":
         if selected_flow is None:
             return abort(400)
-        new_ids = save_flow_alarm_form(request.form, selected_flow["id"])
-        saved = True
-        new_rule_anchor = next(
-            (f"{ALARM_PREFIXES[n]}rule-{rid}" for n, rid in sorted(new_ids.items()) if rid), None
-        )
-        alarm1_rules = get_config_page_data()
-        alarm2_rules = get_alarm2_config_page_data()
-        alarm3_rules = get_alarm3_config_page_data()
-        flow_options = build_flow_options(flows, alarm1_rules + alarm2_rules + alarm3_rules)
-        # Re-resolve so a newly added custom flow is no longer flagged as new.
-        selected_flow, _ = _resolve_flow(selected_flow["id"], flow_options)
+        try:
+            new_ids = save_flow_alarm_form(request.form, selected_flow["id"])
+            saved = True
+            new_rule_anchor = next(
+                (f"{ALARM_PREFIXES[n]}rule-{rid}" for n, rid in sorted(new_ids.items()) if rid), None
+            )
+            alarm1_rules = get_config_page_data()
+            alarm2_rules = get_alarm2_config_page_data()
+            alarm3_rules = get_alarm3_config_page_data()
+            flow_options = build_flow_options(flows, alarm1_rules + alarm2_rules + alarm3_rules)
+            # Re-resolve so a newly added custom flow is no longer flagged as new.
+            selected_flow, _ = _resolve_flow(selected_flow["id"], flow_options)
+        except AlarmConfigPersistenceError as exc:
+            save_error = str(exc)
+            status_code = 503
 
     flow_id = selected_flow["id"] if selected_flow else ""
-    return render_template(
+    rendered = render_template(
         "alarm_flow_config.html",
         flow_options=flow_options,
         selected_flow=selected_flow,
@@ -293,10 +370,12 @@ def alarm_flow_config_page() -> str:
         alarm2_rules=_rules_for_flow(alarm2_rules, flow_id) if flow_id else [],
         alarm3_rules=_rules_for_flow(alarm3_rules, flow_id) if flow_id else [],
         saved=saved,
+        save_error=save_error,
         new_rule_anchor=new_rule_anchor,
         config_ok=bool(config.AZURE_LOG_ANALYTICS_WORKSPACE_ID),
         smtp_configured=email_alerts_configured(),
     )
+    return (rendered, status_code) if status_code != 200 else rendered
 
 
 def legacy_alarm_config_redirect() -> Response:

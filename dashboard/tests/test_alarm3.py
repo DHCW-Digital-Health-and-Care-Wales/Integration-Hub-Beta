@@ -97,3 +97,66 @@ class TestGetFailureCounts:
             counts = get_failure_counts(rules)
 
         assert counts == {"r1": 2, "r2": 7}
+
+    def test_get_alarm3_status_passes_configured_window_duration_and_enforces_ooh(self) -> None:
+        table = SimpleNamespace(columns=["workflow_id", "Total"], rows=[["phw-to-mpi", 5]])
+        mock_client = MagicMock()
+        mock_client.query_workspace.return_value = SimpleNamespace(status=LogsQueryStatus.SUCCESS, tables=[table])
+        cfg = {
+            "rules": {
+                "custom-60m": {
+                    "alarm_enabled": True,
+                    "display_name": "PHW 60m",
+                    "workflow_id": "phw-to-mpi",
+                    "window_duration_minutes": 60,
+                    "threshold": 2,
+                    "alerting_gap_minutes": 60,
+                    "email_alerts_enabled": True,
+                    "email_ooh_enabled": False,
+                }
+            }
+        }
+        # Saturday 12:00 UTC → UK weekend (out of hours).
+        sat_now = datetime(2026, 6, 27, 12, 0, tzinfo=timezone.utc)
+
+        with (
+            patch.object(alarm3.config, "AZURE_LOG_ANALYTICS_WORKSPACE_ID", "ws-1"),
+            patch("dashboard.services.alarm3._get_logs_client", return_value=mock_client),
+            patch.object(alarm3, "load_alarm3_config", return_value=cfg),
+            patch.object(alarm3, "_load_alarm3_state", return_value={"rules": {}}),
+            patch.object(alarm3, "_save_alarm3_state"),
+            patch.object(alarm3.alarm_pauses, "list_pauses", return_value=[]),
+            patch("dashboard.services.alarm3.send_alert_email") as mock_send,
+            patch("dashboard.services.alarm3.datetime") as mock_dt,
+        ):
+            mock_dt.now.return_value = sat_now
+            rows = alarm3.get_alarm3_status()
+
+        assert len(rows) == 1
+        assert rows[0]["status"] == "critical"
+        assert rows[0]["window_duration_minutes"] == 60
+        query = mock_client.query_workspace.call_args.kwargs["query"]
+        assert "ago(60m)" in query
+        # Out-of-hours email was suppressed because email_ooh_enabled=False.
+        mock_send.assert_not_called()
+
+
+class TestAlarm3EmailSanitisation:
+    def test_escapes_html_and_strips_crlf_from_subject(self) -> None:
+        with patch("dashboard.services.alarm3.send_alert_email", return_value=True) as mock_send:
+            alarm3._send_alarm3_email(
+                "r3",
+                "<img src=x onerror=alert(1)>\r\nHeader",
+                5,
+                3,
+                15,
+                "wf-<svg>",
+                datetime(2026, 6, 27, 12, 0, tzinfo=timezone.utc),
+                email_alerts_enabled=True,
+            )
+        subject, html_body = mock_send.call_args.args
+        assert "\r" not in subject
+        assert "\n" not in subject
+        assert "<img" not in html_body
+        assert "&lt;img" in html_body
+        assert "&lt;svg&gt;" in html_body

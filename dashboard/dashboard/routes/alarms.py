@@ -135,8 +135,10 @@ def _patch_cached_rows(resumed: tuple[str, str] | None = None) -> None:
             entry = cache.cache_data.get(key)
             if not entry or not isinstance(entry.get("data"), list):
                 continue
-            rows: list[dict] = entry["data"]
-            for row in rows:
+            # Copy-on-write: never mutate or sort live cached lists/dicts in-place
+            # while concurrent Gunicorn threads may be iterating them.
+            patched: list[dict] = [dict(row) for row in entry["data"]]
+            for row in patched:
                 wid = (row.get("workflow_id") or "").strip()
                 pause = alarm_pauses.active_pause_for(pauses, alarm_type, row.get("id", ""), wid, now)
                 if pause is not None:
@@ -145,8 +147,9 @@ def _patch_cached_rows(resumed: tuple[str, str] | None = None) -> None:
                     row.get("pause_id") or resumed == (alarm_type, row.get("id"))
                 ):
                     row.update(status="unknown", **alarm_base.EMPTY_PAUSE_FIELDS)
-            alarm_pauses.annotate_scheduled(rows, alarm_type, pauses, now)
-            rows.sort(key=lambda r: _PAUSE_ORDER.get(r.get("status", ""), 9))
+            alarm_pauses.annotate_scheduled(patched, alarm_type, pauses, now)
+            patched.sort(key=lambda r: _PAUSE_ORDER.get(r.get("status", ""), 9))
+            entry["data"] = patched
             entry["ts"] = 0.0
 
 
@@ -196,12 +199,19 @@ def _pause_now(pause_fn: Callable[[str, int | None, str, str], dict], rule_id: s
         return jsonify({"ok": False, "error": "Expected a JSON object."}), 400
     duration: int | None = None
     if not data.get("indefinite"):
+        raw_duration = data.get("duration_minutes", 60)
+        if isinstance(raw_duration, bool):
+            return jsonify({"ok": False, "error": "Invalid duration_minutes value."}), 400
         try:
-            duration = int(data.get("duration_minutes", 60))
+            duration = int(raw_duration)
         except (TypeError, ValueError):
             return jsonify({"ok": False, "error": "Invalid duration_minutes value."}), 400
+    raw_reason = data.get("reason")
+    raw_requested_by = data.get("requested_by")
+    reason = raw_reason if isinstance(raw_reason, str) else ""
+    requested_by = raw_requested_by if isinstance(raw_requested_by, str) else ""
     try:
-        pause = pause_fn(rule_id, duration, str(data.get("reason", "")), str(data.get("requested_by", "")))
+        pause = pause_fn(rule_id, duration, reason, requested_by)
     except _PAUSE_EXCEPTIONS as exc:
         return _pause_error_response(exc)
     _patch_cached_rows()

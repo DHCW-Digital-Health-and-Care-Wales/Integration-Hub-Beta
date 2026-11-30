@@ -17,6 +17,7 @@ import ipaddress
 import logging
 import re
 import socket
+import threading
 import time
 from typing import Any
 
@@ -34,6 +35,14 @@ DEFAULT_DNS_TIMEOUT_SECONDS = 3.0
 # thread itself isn't cancellable and is simply abandoned on timeout.
 _DNS_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="network-test-dns")
 
+# Limit concurrent connectivity tests so slow/unresponsive endpoints cannot tie up
+# all Gunicorn worker threads and starve /healthz or other dashboard routes.
+_TEST_CONCURRENCY_SEMAPHORE = threading.BoundedSemaphore(4)
+
+# Azure WireServer metadata/host endpoint — must never be probed from user input.
+_BLOCKED_IPS = frozenset({ipaddress.ip_address("168.63.129.16")})
+_BLOCKED_HOSTNAMES = frozenset({"localhost", "localhost.localdomain"})
+
 # Cosmos partition + history sizing for latency graphing. This reuses the generic
 # document store already used for alarm config/state (see cosmos_store.py) rather
 # than introducing a new container.
@@ -47,12 +56,25 @@ class InvalidTargetError(ValueError):
     """Raised when a supplied host or port fails validation."""
 
 
-def validate_host(host: str) -> str:
-    """Validate a hostname or IP address, raising InvalidTargetError if malformed.
+def _is_blocked_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Return True for loopback, link-local (Azure IMDS), multicast, unspecified, or WireServer IPs."""
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    return (
+        ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_unspecified
+        or ip_obj in _BLOCKED_IPS
+    )
 
-    Only checks syntactic validity (not reachability) — this is the boundary
-    check that keeps the arbitrary-target field from being used to smuggle shell
-    metacharacters or absurdly long input through to socket calls.
+
+def validate_host(host: str) -> str:
+    """Validate a hostname or IP address, raising InvalidTargetError if malformed or blocked.
+
+    Blocks loopback, link-local (Azure IMDS 169.254.169.254), Azure WireServer
+    (168.63.129.16), multicast, and unspecified addresses while permitting normal
+    VNet RFC1918 targets and hostnames.
     """
     if not isinstance(host, str):
         raise InvalidTargetError("Host must be a string")
@@ -63,23 +85,30 @@ def validate_host(host: str) -> str:
         raise InvalidTargetError("Host is too long")
 
     try:
-        ipaddress.ip_address(host)
+        ip_obj = ipaddress.ip_address(host)
     except ValueError:
         if not _HOSTNAME_RE.match(host):
-            raise InvalidTargetError(f"'{host}' is not a valid hostname or IP address") from None
+            raise InvalidTargetError("Invalid hostname or IP address") from None
+        if host.lower() in _BLOCKED_HOSTNAMES:
+            raise InvalidTargetError("Target host is not permitted") from None
+    else:
+        if _is_blocked_ip(ip_obj):
+            raise InvalidTargetError("Target IP address is not permitted")
 
     return host
 
 
 def validate_port(port: Any) -> int:
     """Validate a port number, raising InvalidTargetError if out of range."""
+    if isinstance(port, bool):
+        raise InvalidTargetError("Port must be a number")
     try:
         port_int = int(port)
     except (TypeError, ValueError) as exc:
-        raise InvalidTargetError(f"'{port}' is not a valid port number") from exc
+        raise InvalidTargetError("Invalid port number") from exc
 
     if not 1 <= port_int <= 65535:
-        raise InvalidTargetError(f"Port {port_int} is out of range (1-65535)")
+        raise InvalidTargetError("Port is out of range (1-65535)")
 
     return port_int
 
@@ -125,8 +154,11 @@ def _tcp_connect_once(host: str, port: int, timeout: float) -> dict[str, Any]:
             return {"success": True, "latency_ms": round((time.monotonic() - started) * 1000, 2), "error": None}
     except TimeoutError:
         return {"success": False, "latency_ms": None, "error": "Connection timed out"}
+    except ConnectionRefusedError:
+        return {"success": False, "latency_ms": None, "error": "Connection refused"}
     except OSError as exc:
-        return {"success": False, "latency_ms": None, "error": str(exc)}
+        log.debug("TCP connect failed for %s:%d: %s", host, port, exc)
+        return {"success": False, "latency_ms": None, "error": "Connection failed"}
 
 
 def run_latency_test(
@@ -138,30 +170,50 @@ def run_latency_test(
 ) -> dict[str, Any]:
     """Run repeated TCP connect attempts against host:port and summarise latency/loss.
 
-    Raises InvalidTargetError if host/port fail validation — callers should catch
-    this and return a 400 rather than letting a malformed target reach socket calls.
+    Raises InvalidTargetError if host/port fail validation or resolve to a blocked
+    address (loopback, link-local / IMDS, WireServer) — callers should catch this
+    and return a 400 rather than letting a malformed/blocked target reach socket calls.
     """
     validated_host = validate_host(host)
     validated_port = validate_port(port)
 
-    dns = resolve_host(validated_host, timeout=dns_timeout)
+    # Reject immediately instead of waiting so excess probes never tie up Gunicorn threads.
+    if not _TEST_CONCURRENCY_SEMAPHORE.acquire(blocking=False):
+        raise InvalidTargetError("Too many concurrent network tests in progress — please retry shortly")
 
-    if dns["resolved"] and dns["addresses"]:
-        # Connect using the already-resolved address so create_connection doesn't
-        # repeat (and potentially hang on) DNS resolution for every attempt.
-        connect_host = dns["addresses"][0]
-        attempt_results = [_tcp_connect_once(connect_host, validated_port, timeout) for _ in range(max(1, attempts))]
-    elif dns["resolved"]:
-        # getaddrinfo succeeded but returned no addresses at all — extremely unusual,
-        # fall back to letting create_connection resolve the hostname itself.
-        attempt_results = [
-            _tcp_connect_once(validated_host, validated_port, timeout) for _ in range(max(1, attempts))
-        ]
-    else:
-        # DNS resolution failed or timed out — every connect attempt would just repeat
-        # the same (possibly slow) failure, so report it directly instead of retrying.
-        dns_error = dns.get("error", "DNS resolution failed")
-        attempt_results = [{"success": False, "latency_ms": None, "error": dns_error} for _ in range(max(1, attempts))]
+    try:
+        dns = resolve_host(validated_host, timeout=dns_timeout)
+
+        if dns["resolved"] and dns["addresses"]:
+            # Re-validate resolved IP addresses to prevent DNS-rebinding SSRF to IMDS/loopback.
+            for addr in dns["addresses"]:
+                try:
+                    ip_obj = ipaddress.ip_address(addr)
+                except ValueError:
+                    continue
+                if _is_blocked_ip(ip_obj):
+                    raise InvalidTargetError("Target resolved to a non-permitted IP address")
+            # Connect using the already-resolved address so create_connection doesn't
+            # repeat (and potentially hang on) DNS resolution for every attempt.
+            connect_host = dns["addresses"][0]
+            attempt_results = [
+                _tcp_connect_once(connect_host, validated_port, timeout) for _ in range(max(1, attempts))
+            ]
+        elif dns["resolved"]:
+            # getaddrinfo succeeded but returned no addresses at all — extremely unusual,
+            # fall back to letting create_connection resolve the hostname itself.
+            attempt_results = [
+                _tcp_connect_once(validated_host, validated_port, timeout) for _ in range(max(1, attempts))
+            ]
+        else:
+            # DNS resolution failed or timed out — every connect attempt would just repeat
+            # the same (possibly slow) failure, so report it directly instead of retrying.
+            dns_error = dns.get("error", "DNS resolution failed")
+            attempt_results = [
+                {"success": False, "latency_ms": None, "error": dns_error} for _ in range(max(1, attempts))
+            ]
+    finally:
+        _TEST_CONCURRENCY_SEMAPHORE.release()
 
     latencies = [a["latency_ms"] for a in attempt_results if a["success"]]
     failures = [a for a in attempt_results if not a["success"]]

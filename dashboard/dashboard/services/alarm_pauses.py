@@ -38,7 +38,7 @@ log = logging.getLogger(__name__)
 # Short-TTL cache for non-strict pause reads (invalidated immediately on writes).
 # Eliminates live Cosmos partition scans on every page load and 30s status poll.
 _pauses_cache_lock = Lock()
-_pauses_cache: dict[str, Any] = {"data": None, "ts": 0.0}
+_pauses_cache: dict[str, Any] = {"data": None, "ts": 0.0, "gen": 0}
 
 
 def invalidate_pauses_cache() -> None:
@@ -46,6 +46,7 @@ def invalidate_pauses_cache() -> None:
     with _pauses_cache_lock:
         _pauses_cache["data"] = None
         _pauses_cache["ts"] = 0.0
+        _pauses_cache["gen"] += 1
 
 PARTITION_KEY = "alarm-pause"
 _DOC_TYPE = "alarm_pause"
@@ -308,6 +309,7 @@ def to_view(pause: Mapping[str, Any], now: datetime) -> dict[str, Any]:
         "targets": list(pause.get("targets") or []),
         "start_at": pause.get("start_at"),
         "end_at": pause.get("end_at"),
+        "cancelled_at": pause.get("cancelled_at"),
         "start_display": format_london(start),
         "end_display": format_london(end),
         "indefinite": end is None,
@@ -423,8 +425,11 @@ def _resolve_end(payload: Mapping[str, Any], start: datetime) -> datetime | None
             raise PauseError("End time must be after the start time.")
         return end
     if end_mode == END_DURATION:
+        raw_minutes = payload.get("duration_minutes", 0)
+        if isinstance(raw_minutes, bool):
+            raise PauseError("Duration must be a whole number of minutes.")
         try:
-            minutes = int(payload.get("duration_minutes", 0))
+            minutes = int(raw_minutes)
         except (TypeError, ValueError) as exc:
             raise PauseError("Duration must be a whole number of minutes.") from exc
         if minutes < 1 or minutes > MAX_DURATION_MINUTES:
@@ -480,26 +485,34 @@ def list_pauses(strict: bool = False) -> list[dict]:
     """Return every stored pause.
 
     Non-strict reads are cached in memory for ``config.API_CACHE_TTL`` seconds
-    (invalidated immediately on create/cancel/purge). Fails open (``[]``) when
-    Cosmos is unavailable. With ``strict=True``, always reads live from Cosmos
-    and raises ``PausePersistenceError`` on failure so write paths never act on
-    stale data or a failed read.
+    (invalidated immediately on create/cancel/purge). On a transient Cosmos
+    outage, non-strict reads return the last-known cached pauses (or ``[]``)
+    without poisoning the cache. With ``strict=True``, always reads live from
+    Cosmos and raises ``PausePersistenceError`` on failure so write paths never
+    act on stale data or a failed read.
     """
-    if not strict:
-        now = time.monotonic()
-        with _pauses_cache_lock:
-            cached = _pauses_cache["data"]
-            if cached is not None and (now - _pauses_cache["ts"]) <= config.API_CACHE_TTL:
-                return copy.deepcopy(cached)
+    stale_fallback: list[dict] | None = None
+    with _pauses_cache_lock:
+        cached = _pauses_cache["data"]
+        if not strict and cached is not None and (time.monotonic() - _pauses_cache["ts"]) <= config.API_CACHE_TTL:
+            return copy.deepcopy(cached)
+        if cached is not None:
+            stale_fallback = copy.deepcopy(cached)
+        read_gen = _pauses_cache["gen"]
 
+    use_strict = strict or cosmos_store.is_configured()
     try:
-        documents = cosmos_store.query_documents(PARTITION_KEY, strict=strict)
+        documents = cosmos_store.query_documents(PARTITION_KEY, strict=use_strict)
     except cosmos_store.CosmosUnavailableError as exc:
-        raise PausePersistenceError("Pause persistence is currently unavailable.") from exc
+        if strict:
+            raise PausePersistenceError("Pause persistence is currently unavailable.") from exc
+        return stale_fallback if stale_fallback is not None else []
+
     pauses = [p for p in documents if p.get("pause_id")]
     with _pauses_cache_lock:
-        _pauses_cache["data"] = copy.deepcopy(pauses)
-        _pauses_cache["ts"] = time.monotonic()
+        if _pauses_cache["gen"] == read_gen:
+            _pauses_cache["data"] = copy.deepcopy(pauses)
+            _pauses_cache["ts"] = time.monotonic()
     return pauses
 
 
@@ -539,7 +552,10 @@ def create_pause(
         pause["end_at"] or "indefinite",
         pause["reason"],
     )
-    purge_old(list_pauses(), now)
+    try:
+        purge_old(list_pauses(strict=True), now)
+    except PausePersistenceError:
+        log.warning("Skipping best-effort old-pause purge after create — Cosmos read failed")
     return to_view(pause, now)
 
 
@@ -567,20 +583,27 @@ def cancel_pause(pause_id: str, now: datetime | None = None) -> dict[str, Any]:
 
 
 def cancel_rule_pause(alarm_type: str, rule_id: str, workflow_id: str, now: datetime | None = None) -> None:
-    """Resume a single rule by cancelling the active single-rule pause covering it.
+    """Resume a single rule by cancelling every active single-rule pause covering it.
 
-    Raises :class:`PauseConflictError` when the covering pause spans more than this rule
-    (flow/all scope or several rules) — cancelling it would resume other alarms too.
-    Raises :class:`PausePersistenceError` when pauses cannot be read.
-    A no-op when no pause record covers the rule.
+    Raises :class:`PauseConflictError` when any active covering pause spans more
+    than this rule (flow/all scope or several rules) — cancelling it would resume
+    other alarms too. Raises :class:`PausePersistenceError` when pauses cannot be
+    read. A no-op when no pause record covers the rule.
     """
     now = now or _utcnow()
-    pause = active_pause_for(list_pauses(strict=True), alarm_type, rule_id, workflow_id, now)
-    if pause is None:
+    all_pauses = list_pauses(strict=True)
+    covering = [
+        p for p in all_pauses if pause_status(p, now) == STATUS_ACTIVE and covers(p, alarm_type, rule_id, workflow_id)
+    ]
+    if not covering:
         return
-    if pause.get("scope_type") != SCOPE_RULE or len(pause.get("targets") or []) != 1:
+
+    wider = next((p for p in covering if p.get("scope_type") != SCOPE_RULE or len(p.get("targets") or []) != 1), None)
+    if wider is not None:
         raise PauseConflictError(
             "This alarm is paused as part of a wider pause. Manage it from the Alarm Pauses page.",
-            str(pause.get("pause_id")),
+            str(wider.get("pause_id")),
         )
-    cancel_pause(str(pause["pause_id"]), now)
+
+    for pause in covering:
+        cancel_pause(str(pause["pause_id"]), now)

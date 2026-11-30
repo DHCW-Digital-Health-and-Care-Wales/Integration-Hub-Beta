@@ -171,7 +171,7 @@ class TestUpdateContact:
         assert updated["last_name"] == "Smith"
         assert updated["created_at"] == "2024-01-01T00:00:00+00:00"
         assert updated["updated_at"] != "2024-01-01T00:00:00+00:00"
-        get_doc.assert_called_once_with("contacts", "abc-123")
+        get_doc.assert_called_once_with("contacts", "abc-123", strict=True)
         upsert.assert_called_once()
 
     def test_rejects_updating_unknown_contact(self) -> None:
@@ -573,7 +573,7 @@ class TestImportContacts:
         )
         store: dict[str, dict] = {}
 
-        def fake_query_documents(_pk: str) -> list[dict]:
+        def fake_query_documents(_pk: str, *, strict: bool = False) -> list[dict]:
             return list(store.values())
 
         def fake_upsert(_pk: str, contact_id: str, payload: dict, **_kwargs: object) -> bool:
@@ -619,3 +619,44 @@ class TestImportContacts:
         assert mock_query.call_count == 1
         mock_get.assert_not_called()
         assert mock_upsert.call_count == 3
+
+    def test_import_aborts_on_cosmos_read_error_instead_of_duplicating(self) -> None:
+        csv_text = (
+            "first_name,last_name,email,phone_number,organisation_type,organisation_name,flow_ids,notes\n"
+            "Jane,Doe,jane@example.nhs.uk,,Team,Hub Team,,Notes\n"
+        )
+        with (
+            patch.object(
+                contacts_store.cosmos_store,
+                "query_documents",
+                side_effect=contacts_store.cosmos_store.CosmosUnavailableError("down"),
+            ),
+            patch.object(contacts_store.cosmos_store, "upsert_document") as mock_upsert,
+        ):
+            result = contacts_store.import_contacts(csv_text)
+
+        assert result["persistence_failed"] is True
+        assert result["created"] == 0
+        mock_upsert.assert_not_called()
+
+    def test_delete_raises_persistence_error_when_cosmos_read_fails(self) -> None:
+        with (
+            patch.object(
+                contacts_store.cosmos_store,
+                "get_document",
+                side_effect=contacts_store.cosmos_store.CosmosUnavailableError("down"),
+            ),
+            pytest.raises(contacts_store.ContactPersistenceError),
+        ):
+            contacts_store.delete_contact("abc-123")
+
+    def test_parse_csv_enforces_max_rows_cap(self) -> None:
+        header = "first_name,last_name,email,phone_number,organisation_type,organisation_name,flow_ids,notes\n"
+        body = "".join(f"User{i},Test,u{i}@example.nhs.uk,,Team,Hub,,\n" for i in range(5))
+        with (
+            patch.object(contacts_store, "MAX_CSV_ROWS", 3),
+            patch.object(contacts_store, "get_flows", return_value={}),
+        ):
+            valid_rows, errors = contacts_store.parse_csv(header + body)
+        assert len(valid_rows) == 3
+        assert any("maximum of 3 rows" in err for err in errors)

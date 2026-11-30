@@ -36,7 +36,12 @@ def _get_client() -> Any:
     with _sb_client_lock:
         cached = _sb_clients.get(sub_id)
         if cached is None:
-            cached = ServiceBusManagementClient(get_azure_credential(), sub_id)
+            cached = ServiceBusManagementClient(
+                get_azure_credential(),
+                sub_id,
+                connection_timeout=10,
+                read_timeout=20,
+            )
             _sb_clients[sub_id] = cached
         return cached
 
@@ -375,10 +380,10 @@ def _zero_fill(points: list[dict], timespan_hours: int, bin_minutes: int) -> lis
     if not real:
         return points
 
-    # Generate every bin from aligned_start to now+1bin, inserting 0 for gaps
+    # Generate every bin from aligned_start to the current bin, inserting 0 for gaps
     filled: list[dict] = []
     epoch = aligned_start_epoch
-    end_epoch = int(now.timestamp()) + bin_secs
+    end_epoch = (int(now.timestamp()) // bin_secs) * bin_secs
     while epoch <= end_epoch:
         ts = datetime.fromtimestamp(epoch, tz=timezone.utc)
         filled.append({"time": ts.isoformat(), "value": real.get(epoch, 0)})
@@ -409,6 +414,9 @@ def get_message_metrics(
     """
     empty: dict = {"incoming": [], "outgoing": [], "timespan": f"{timespan_hours}h"}
 
+    if config.DEMO_MODE:
+        return empty
+
     workspace_id = config.AZURE_LOG_ANALYTICS_WORKSPACE_ID
     if not workspace_id:
         log.warning("Log Analytics workspace not configured — skipping message metrics")
@@ -431,17 +439,25 @@ def get_message_metrics(
         safe_entity_type = entity_type.lower()
         if safe_entity_type == "queue":
             safe_queue = re.sub(r"[^a-zA-Z0-9\-_]", "", entity_name)
+            if not safe_queue:
+                return empty
             entity_filter_kql = f"| where ResourceId contains '/queues/{safe_queue}'\n"
         elif safe_entity_type == "topic":
             safe_topic = re.sub(r"[^a-zA-Z0-9\-_]", "", entity_name)
+            if not safe_topic:
+                return empty
             entity_filter_kql = (
                 f"| where ResourceId contains '/topics/{safe_topic}'\n"
                 "| where ResourceId !contains '/subscriptions/'\n"
             )
-        elif safe_entity_type == "subscription" and "/" in entity_name:
+        elif safe_entity_type == "subscription":
+            if "/" not in entity_name:
+                return empty
             topic_name, subscription_name = entity_name.split("/", maxsplit=1)
             safe_topic = re.sub(r"[^a-zA-Z0-9\-_]", "", topic_name)
             safe_subscription = re.sub(r"[^a-zA-Z0-9\-_]", "", subscription_name)
+            if not safe_topic or not safe_subscription:
+                return empty
             entity_filter_kql = (
                 f"| where ResourceId contains '/topics/{safe_topic}/'\n"
                 f"| where ResourceId contains '/subscriptions/{safe_subscription}'\n"
@@ -483,26 +499,27 @@ def get_message_metrics(
         series: dict[str, Any] = {"incoming": [], "outgoing": []}
         key_map = {"IncomingMessages": "incoming", "OutgoingMessages": "outgoing"}
 
-        for row in response.tables[0].rows:
-            time_generated = row[0]  # datetime
-            metric_name = row[1]  # str
-            value = row[2]  # float/int
+        for table in response.tables:
+            for row in table.rows:
+                time_generated = row[0]  # datetime
+                metric_name = row[1]  # str
+                value = row[2]  # float/int
 
-            key = key_map.get(metric_name)
-            if not key:
-                continue
+                key = key_map.get(metric_name)
+                if not key:
+                    continue
 
-            if isinstance(time_generated, datetime):
-                time_str = time_generated.astimezone(timezone.utc).isoformat()
-            else:
-                time_str = str(time_generated)
+                if isinstance(time_generated, datetime):
+                    time_str = time_generated.astimezone(timezone.utc).isoformat()
+                else:
+                    time_str = str(time_generated)
 
-            series[key].append(
-                {
-                    "time": time_str,
-                    "value": int(value) if value is not None else 0,
-                }
-            )
+                series[key].append(
+                    {
+                        "time": time_str,
+                        "value": int(value) if value is not None else 0,
+                    }
+                )
 
         series["timespan"] = f"{timespan_hours}h"
         log.info(

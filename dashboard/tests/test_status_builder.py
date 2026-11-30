@@ -203,3 +203,27 @@ def test_build_status_runs_retry_delay_concurrently_and_warms_servicebus_cache()
         build_status()
 
     assert cache.get_fresh("servicebus") == namespace_snapshot
+
+
+def test_build_alarm_map_keeps_worst_severity_and_enabled_rule_for_multi_rule_flows() -> None:
+    from dashboard.services.status_builder import build_alarm_map  # noqa: PLC0415
+
+    a1_cfg = [
+        {"id": "r1", "workflow_id": "phw-to-mpi", "alarm_enabled": True},
+        {"id": "r2", "workflow_id": "phw-to-mpi", "alarm_enabled": False},
+    ]
+    # Sorted most-severe first, healthy last — exactly as alarm1.get_alarm_status() returns.
+    a1_rows = [
+        {"id": "r1", "workflow_id": "phw-to-mpi", "status": "critical"},
+        {"id": "r2", "workflow_id": "phw-to-mpi", "status": "healthy"},
+    ]
+    with (
+        patch("dashboard.services.status_builder.get_config_page_data", return_value=a1_cfg),
+        patch("dashboard.services.status_builder.get_alarm2_config_page_data", return_value=[]),
+        patch("dashboard.services.status_builder.get_alarm3_config_page_data", return_value=[]),
+        patch("dashboard.services.status_builder.cache.multi_cached_nowait", return_value=[a1_rows, [], []]),
+    ):
+        alarm_map = build_alarm_map()
+
+    assert alarm_map["phw-to-mpi"]["alarm1"]["alarm_enabled"] is True
+    assert alarm_map["phw-to-mpi"]["alarm1"]["status"] == "critical"

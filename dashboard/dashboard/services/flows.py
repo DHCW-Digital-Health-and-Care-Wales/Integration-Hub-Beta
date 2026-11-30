@@ -391,12 +391,12 @@ def get_flows() -> dict[str, dict]:
         return FLOWS
     with _flows_lock:
         if not FLOWS:
-            refresh_flows()
+            _refresh_flows_unlocked()
         return FLOWS
 
 
-def refresh_flows() -> dict[str, dict]:
-    """Re-discover flows from Azure and update the cached FLOWS."""
+def _refresh_flows_unlocked() -> dict[str, dict]:
+    """Re-discover flows and atomically replace ``FLOWS`` (caller holds ``_flows_lock``)."""
     global FLOWS  # noqa: PLW0603
 
     # --- Demo mode: return synthetic flows without hitting Azure ---
@@ -426,6 +426,12 @@ def refresh_flows() -> dict[str, dict]:
         log.warning("No queues or topics found — using flow definitions without queue mapping")
         FLOWS = _resolve_flows_from_suffix([], [])
     return FLOWS
+
+
+def refresh_flows() -> dict[str, dict]:
+    """Re-discover flows from Azure and update the cached FLOWS."""
+    with _flows_lock:
+        return _refresh_flows_unlocked()
 
 
 # ---------------------------------------------------------------------------
@@ -556,6 +562,8 @@ def flow_health(
 
 def overall_health(flow_statuses: list[str]) -> str:
     """Roll up a list of per-flow health strings into one system-level status."""
+    if not flow_statuses:
+        return "unknown"
     if "critical" in flow_statuses:
         return "critical"
     if "warning" in flow_statuses:

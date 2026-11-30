@@ -276,3 +276,28 @@ class TestEnvironmentColour:
             }
         )
         assert cfg.ENVIRONMENT_COLOR == "#06b6d4"
+
+    def test_invalid_hex_colour_injection_falls_back_to_grey(self) -> None:
+        cfg = self._load_config(
+            {
+                "AZURE_RESOURCE_GROUP": "UK-South-DHCW-IntHub-TST-App-RG",
+                "ENVIRONMENT_COLOR_MAP": "TST:#fff;background:red",
+            }
+        )
+        assert cfg.ENVIRONMENT_COLOR == "#94a3b8"
+
+    def test_valid_short_and_full_hex_colours_are_accepted(self) -> None:
+        cfg_short = self._load_config(
+            {
+                "AZURE_RESOURCE_GROUP": "UK-South-DHCW-IntHub-TST-App-RG",
+                "ENVIRONMENT_COLOR_MAP": "TST:#abc",
+            }
+        )
+        assert cfg_short.ENVIRONMENT_COLOR == "#abc"
+        cfg_full = self._load_config(
+            {
+                "AZURE_RESOURCE_GROUP": "UK-South-DHCW-IntHub-TST-App-RG",
+                "ENVIRONMENT_COLOR_MAP": "TST:#12A3C9",
+            }
+        )
+        assert cfg_full.ENVIRONMENT_COLOR == "#12a3c9"

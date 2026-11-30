@@ -116,8 +116,8 @@ def test_get_retry_delay_metrics_by_flow_queries_appmetrics() -> None:
     query_text = mock_client_factory.return_value.query_workspace.call_args.kwargs["query"]
     assert "AppMetrics" in query_text
     assert "Properties[\"workflow_id\"]" in query_text
-    assert "arg_max(TimeGenerated, Sum, microservice_id, queue, attempt)" in query_text
-    assert "delay_seconds=todouble(Sum)" in query_text
+    assert "arg_max(TimeGenerated, Max, Sum, microservice_id, queue, attempt)" in query_text
+    assert "delay_seconds=todouble(coalesce(Max, Sum))" in query_text
 
 
 def test_get_retry_delay_metrics_by_flow_sanitizes_invalid_numeric_inputs() -> None:
@@ -588,7 +588,7 @@ def test_get_container_apps_client_caches_per_subscription() -> None:
         patch("dashboard.services.azure_monitor.get_azure_credential", return_value=object()),
         patch("dashboard.services.azure_monitor.ContainerAppsAPIClient") as mock_cls,
     ):
-        mock_cls.side_effect = lambda _cred, sub: MagicMock(sub=sub)
+        mock_cls.side_effect = lambda _cred, sub, **_kw: MagicMock(sub=sub)
         with patch.object(azure_monitor.config, "AZURE_SUBSCRIPTION_ID", "sub-a"):
             c1 = azure_monitor._get_container_apps_client()
             c2 = azure_monitor._get_container_apps_client()
