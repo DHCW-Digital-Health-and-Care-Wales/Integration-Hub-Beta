@@ -4,8 +4,15 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from typing import Any
 from xml.parsers import expat
 
+from ultra7.formats.fhir_dictionary import (
+    FHIR_ELEMENT_DESCRIPTIONS,
+    KNOWN_FHIR_RESOURCES,
+    label_for_fhir_system,
+    summarize_fhir_resource,
+)
 from ultra7.formats.hl7_dictionary import describe_hl7
 from ultra7.models import MessageFormat
 
@@ -534,7 +541,129 @@ def parse_json_structure(content: str) -> tuple[list[StructureNode], str | None]
     except (ValueError, json.JSONDecodeError) as exc:
         return [], f"Invalid JSON: {exc}"
 
+    try:
+        parsed_obj = json.loads(content)
+    except (ValueError, TypeError):
+        parsed_obj = None
+    if isinstance(parsed_obj, dict) and str(parsed_obj.get("resourceType", "")) in KNOWN_FHIR_RESOURCES:
+        root = _annotate_fhir_json_tree(root, parsed_obj)
+
     return [root], None
+
+
+def _build_bundle_ref_index(bundle: dict[str, Any]) -> dict[str, str]:
+    """Map fullUrl / resourceType/id -> concise summary for resolving urn:uuid: references."""
+    refs: dict[str, str] = {}
+    entries = bundle.get("entry")
+    if not isinstance(entries, list):
+        return refs
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        res = entry.get("resource")
+        if not isinstance(res, dict):
+            continue
+        summary = summarize_fhir_resource(res)
+        if not summary:
+            continue
+        full_url = entry.get("fullUrl")
+        if isinstance(full_url, str) and full_url:
+            refs[full_url] = summary
+        rtype = res.get("resourceType")
+        rid = res.get("id")
+        if isinstance(rtype, str) and isinstance(rid, str) and rtype and rid:
+            refs[f"{rtype}/{rid}"] = summary
+    return refs
+
+
+def _annotate_fhir_json_tree(root: StructureNode, parsed: dict[str, Any]) -> StructureNode:
+    """Enrich a parsed JSON StructureNode tree with FHIR resource summaries and ref resolution."""
+    ref_index = _build_bundle_ref_index(parsed) if parsed.get("resourceType") == "Bundle" else {}
+
+    def _walk(node: StructureNode, obj: Any, parent_key: str = "") -> StructureNode:
+        desc = node.description
+        if isinstance(obj, dict):
+            if "resourceType" in obj and isinstance(obj["resourceType"], str):
+                summary = summarize_fhir_resource(obj)
+                if summary:
+                    desc = summary
+            elif parent_key == "entry" and isinstance(obj.get("resource"), dict):
+                summary = summarize_fhir_resource(obj["resource"])
+                if summary:
+                    desc = summary
+            elif parent_key == "identifier" and isinstance(obj.get("system"), str):
+                sys_label = label_for_fhir_system(obj["system"])
+                val = str(obj.get("value", "") or "")
+                desc = f"{sys_label}: {val}" if (sys_label and val) else (sys_label or desc)
+            elif parent_key == "telecom":
+                sys_val = str(obj.get("system", "") or "")
+                use_val = str(obj.get("use", "") or "")
+                desc = " · ".join(p for p in (sys_val, use_val) if p) or desc
+            elif not desc and node.label in FHIR_ELEMENT_DESCRIPTIONS:
+                desc = FHIR_ELEMENT_DESCRIPTIONS[node.label]
+
+            new_children = tuple(
+                _walk(child, obj.get(child.label), parent_key=child.label)
+                for child in node.children
+            )
+            return StructureNode(
+                label=node.label,
+                value=node.value,
+                start=node.start,
+                end=node.end,
+                children=new_children,
+                description=desc,
+                path=node.path,
+                value_start=node.value_start,
+                value_end=node.value_end,
+            )
+
+        if isinstance(obj, list):
+            if not desc and node.label in FHIR_ELEMENT_DESCRIPTIONS:
+                desc = FHIR_ELEMENT_DESCRIPTIONS[node.label]
+            new_children = tuple(
+                _walk(child, obj[idx] if idx < len(obj) else None, parent_key=node.label)
+                for idx, child in enumerate(node.children)
+            )
+            return StructureNode(
+                label=node.label,
+                value=node.value,
+                start=node.start,
+                end=node.end,
+                children=new_children,
+                description=desc,
+                path=node.path,
+                value_start=node.value_start,
+                value_end=node.value_end,
+            )
+
+        # Scalar leaf
+        if node.label == "reference" and isinstance(obj, str) and ref_index:
+            target_summary = ref_index.get(obj)
+            if target_summary:
+                desc = f"→ {target_summary}"
+            elif obj.startswith("urn:uuid:"):
+                desc = "⚠ unresolved urn:uuid reference"
+        elif node.label == "system" and isinstance(obj, str):
+            sys_label = label_for_fhir_system(obj)
+            if sys_label:
+                desc = sys_label
+        elif not desc and node.label in FHIR_ELEMENT_DESCRIPTIONS:
+            desc = FHIR_ELEMENT_DESCRIPTIONS[node.label]
+
+        return StructureNode(
+            label=node.label,
+            value=node.value,
+            start=node.start,
+            end=node.end,
+            children=node.children,
+            description=desc,
+            path=node.path,
+            value_start=node.value_start,
+            value_end=node.value_end,
+        )
+
+    return _walk(root, parsed)
 
 
 def filter_structure_nodes(

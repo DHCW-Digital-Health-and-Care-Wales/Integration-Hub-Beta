@@ -1,6 +1,7 @@
 """Dialog for configuring a project's endpoint (MLLP / REST / SOAP)."""
 from __future__ import annotations
 
+import queue
 import threading
 import tkinter as tk
 from tkinter import ttk
@@ -178,6 +179,9 @@ class EndpointDialog(tk.Toplevel):
         self._url.set(preset.url)
         self._soap_action.set(preset.soap_action)
         self._timeout.set(str(preset.timeout_seconds))
+        self._headers_box.delete("1.0", tk.END)
+        if preset.headers:
+            self._headers_box.insert("1.0", "\n".join(f"{k}: {v}" for k, v in preset.headers.items()))
         self._error_var.set("")
         self._on_kind_change()
 
@@ -244,16 +248,27 @@ class EndpointDialog(tk.Toplevel):
         self._error_var.set("")
         self._test_btn.configure(state="disabled")
         self._test_status_var.set("Testing…")
+        result_queue: queue.Queue[tuple[bool, float, str]] = queue.Queue()
 
         def _worker() -> None:
             try:
-                ok, latency_ms, detail = test_endpoint_connection(endpoint)
+                res = test_endpoint_connection(endpoint)
             except Exception as exc:  # noqa: BLE001 — always restore the Test Connection button
-                ok, latency_ms, detail = False, 0.0, str(exc)
-            if self.winfo_exists():
-                self.after(0, lambda: self._finish_connection_test(ok, latency_ms, detail))
+                res = (False, 0.0, str(exc))
+            result_queue.put(res)
+
+        def _poll() -> None:
+            if not self.winfo_exists():
+                return
+            try:
+                ok, latency_ms, detail = result_queue.get_nowait()
+            except queue.Empty:
+                self.after(75, _poll)
+                return
+            self._finish_connection_test(ok, latency_ms, detail)
 
         threading.Thread(target=_worker, daemon=True).start()
+        self.after(75, _poll)
 
     def _finish_connection_test(self, ok: bool, latency_ms: float, detail: str) -> None:
         if not self.winfo_exists():

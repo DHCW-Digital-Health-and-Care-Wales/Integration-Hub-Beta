@@ -260,4 +260,5 @@ class AboutDialog(tk.Toplevel):
             row=len(info_lines), column=0, columnspan=2, pady=(14, 0)
         )
         self.bind("<Escape>", lambda _e: self.destroy())
-        self.grab_set()
+        self.lift()
+        self.focus_set()

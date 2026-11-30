@@ -26,6 +26,8 @@ def get_shortcuts(accel: str | None = None) -> tuple[tuple[str, str], ...]:
     mod = accel or platform_accel()
     return (
         (f"{mod}+S", "Save current project"),
+        (f"{mod}+Shift+N", "Create a new project"),
+        (f"{mod}+E", "Configure project endpoint"),
         (f"{mod}+,", "Open Preferences (themes, fonts, sizes, editor options)"),
         (f"{mod}+Return", "Send Selected Once"),
         (f"{mod}+F", "Open Find & Replace bar in editor"),
@@ -36,7 +38,7 @@ def get_shortcuts(accel: str | None = None) -> tuple[tuple[str, str], ...]:
         (f"{mod}++ / {mod}+-", "Increase / decrease editor font size"),
         (f"{mod}+0", "Reset editor font size to default"),
         ("F1", "Open Built-in Help Guide"),
-        ("Escape", "Close Find bar or cancel inline tree edit"),
+        ("Escape", "Close Find bar, dialogs, or cancel inline tree edit"),
     )
 
 
@@ -195,10 +197,15 @@ def build_help_topics(accel: str | None = None) -> tuple[HelpTopic, ...]:
                 "- CAV Paris → MPI (`127.0.0.1:2577`)\n"
                 "- ChemoCare → MPI (`127.0.0.1:2578`)\n"
                 "- PIMS → MPI (`127.0.0.1:2579`)\n"
+                "- WDS → WIS (`127.0.0.1:2582`)\n"
                 "- Mosaiq → MPI (`127.0.0.1:2583`)\n"
+                "- CAV PMS → WCRS/WRRS (`127.0.0.1:2585`)\n"
                 "- RISP → WRRS REST (`http://127.0.0.1:8085/hl7MessageReceiver`, "
                 "JSON `{\"messageContent\": \"...\"}`)\n"
                 "- WPAS → PROMS REST (`http://127.0.0.1:8084/ingest`, raw XML payload)\n"
+                "- Promptly FHIR Mock (`http://127.0.0.1:8086/fhir/r4/$process-message`, "
+                "`application/fhir+json` + `X-API-Key`)\n"
+                "- LIMS → MPI SOAP (`http://127.0.0.1:8082/soap`)\n"
                 "- Ultra7 Mock MLLP (`:2599`) and Mock HTTP (`:8090`)\n"
                 "\n"
                 "## Unconfigured Flows & Test Connection\n"
@@ -404,6 +411,45 @@ def build_help_topics(accel: str | None = None) -> tuple[HelpTopic, ...]:
             category="Reference",
             summary="MLLP framing, delimiters, ACK codes, and common NHS Wales segments/fields.",
             body=_build_hl7_reference_body(),
+        ),
+        HelpTopic(
+            id="fhir-reference",
+            title="FHIR R4 / R4B Quick Reference",
+            category="Reference",
+            summary="FHIR Bundle inspection, Promptly $process-message, OperationOutcome, and UUID iteration.",
+            body=(
+                "# FHIR R4 / R4B Quick Reference (NHS Wales)\n"
+                "\n"
+                "## Automatic FHIR Detection & Media Types\n"
+                "- Ultra7 automatically detects FHIR JSON (`resourceType`) and FHIR XML "
+                "(`http://hl7.org/fhir`), displaying a live toolbar badge (e.g. "
+                "`✓ FHIR · Bundle (message · 5 entries)`).\n"
+                "- REST sends automatically set `Content-Type: application/fhir+json` and "
+                "`Accept: application/fhir+json` (or `application/fhir+xml` for XML) unless you "
+                "override them in Endpoint Headers.\n"
+                "\n"
+                "## Promptly `$process-message` & `OperationOutcome`\n"
+                "- Use the **Promptly FHIR Mock (REST :8086)** preset or **+ From Template… > "
+                "PROMS FHIR R4B Referral Bundle** to test the PROMS flow locally.\n"
+                "- HTTP `200 OK` responses containing a FHIR `OperationOutcome` with severity "
+                "`error` or `fatal` are automatically flagged as **ERROR** (matching `fhir_sender`).\n"
+                "- Double-click any result row to inspect the **OperationOutcome Issue Banner**, "
+                "collapsible **Response Headers**, and — on async `202 Accepted` responses with a "
+                "`Content-Location` header — click **⟳ Poll Status** to fetch the final outcome.\n"
+                "\n"
+                "## FHIR Structure Tree & `urn:uuid:` References\n"
+                "- Switch to **Structure** view (`Cmd/Ctrl+T`) to see annotated `Bundle.entry[]` "
+                "summaries (`MessageHeader`, `Patient`, `ServiceRequest`, `Practitioner`, "
+                "`Organization`), NHS Wales system labels (`NHS Number`, `ODS Org Code`, `PAS / CRN`), "
+                "and inline `urn:uuid:` reference resolution (unresolved references are flagged with `⚠`).\n"
+                "\n"
+                "## Rotating FHIR UUIDs & Scrubbing PII\n"
+                "- Mark any UUID and choose **Generate UUID v4** with **Sync all identical occurrences** "
+                "ticked so `resource.id`, `fullUrl`, and all `urn:uuid:` references rotate together.\n"
+                "- **Scrub PII** anonymises FHIR Bundles (`Patient`, `Practitioner.name[].text`, "
+                "`Reference.display`, `NHS Number`, `PAS/CRN`, addresses, telecoms, `text.div`) as "
+                "well as raw WPAS `<PromsEventRequest>` XML payloads."
+            ),
         ),
         HelpTopic(
             id="shortcuts",

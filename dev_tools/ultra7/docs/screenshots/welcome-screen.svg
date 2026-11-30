@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" width="1120" height="680" font-family="Rubik, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <!-- Window frame -->
+  <rect x="16" y="12" width="1088" height="652" rx="12" fill="#F5F7FA" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)"/>
+  <!-- macOS Titlebar -->
+  <path d="M28,12 h1064 a12,12 0 0 1 12,12 v22 h-1088 v-22 a12,12 0 0 1 12,-12 z" fill="#E8EEF5"/>
+  <circle cx="38" cy="29" r="6" fill="#FF5F56"/>
+  <circle cx="58" cy="29" r="6" fill="#FFBD2E"/>
+  <circle cx="78" cy="29" r="6" fill="#27C93F"/>
+  <text x="560" y="33" text-anchor="middle" font-size="12" font-weight="600" fill="#1B294A">Ultra7 — NHS Wales Integration Hub Endpoint Tester</text>
+  <line x1="16" y1="46" x2="1104" y2="46" stroke="#CBD5E1" stroke-width="1"/>
+
+  <!-- Left Sidebar -->
+  <rect x="16" y="46" width="236" height="618" fill="#F5F7FA"/>
+  <!-- Brand Header -->
+  <rect x="16" y="46" width="236" height="56" fill="#325083"/>
+  <text x="32" y="72" font-size="18" font-weight="700" fill="#FFFFFF">Ultra7</text>
+  <text x="32" y="90" font-size="10" font-weight="500" fill="#D5E3F7" letter-spacing="0.5">HL7 · FHIR · REST · SOAP</text>
+  <line x1="252" y1="46" x2="252" y2="664" stroke="#CBD5E1" stroke-width="1"/>
+
+  <!-- Projects list -->
+  <text x="30" y="124" font-size="10" font-weight="700" fill="#64748B" letter-spacing="0.8">PROJECTS</text>
+  <rect x="28" y="134" width="212" height="466" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="134" y="360" text-anchor="middle" font-size="11.5" fill="#94A3B8">No projects yet</text>
+  <text x="134" y="380" text-anchor="middle" font-size="10.5" fill="#94A3B8">Click + New or pick a Quick-Start</text>
+
+  <!-- Sidebar footer buttons -->
+  <rect x="28" y="614" width="66" height="32" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="61" y="634" text-anchor="middle" font-size="11" font-weight="600" fill="#1B294A">+ New</text>
+  <rect x="100" y="614" width="68" height="32" rx="6" fill="#F1F5F9" stroke="#E2E8F0"/>
+  <text x="134" y="634" text-anchor="middle" font-size="11" fill="#94A3B8">Remove</text>
+  <rect x="174" y="614" width="66" height="32" rx="6" fill="#325083"/>
+  <text x="207" y="634" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">▶ Run</text>
+
+  <!-- Main Header -->
+  <rect x="270" y="62" width="32" height="30" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="286" y="81" text-anchor="middle" font-size="13" fill="#334155">☰</text>
+  <text x="314" y="75" font-size="16" font-weight="700" fill="#1B294A">No project selected</text>
+  <text x="314" y="93" font-size="11.5" fill="#64748B">Select or create a project in the sidebar</text>
+
+  <rect x="820" y="62" width="148" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0"/>
+  <text x="894" y="81" text-anchor="middle" font-size="11" fill="#94A3B8">Configure Endpoint…</text>
+  <rect x="976" y="62" width="68" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0"/>
+  <text x="1010" y="81" text-anchor="middle" font-size="11" fill="#94A3B8">Save</text>
+  <rect x="1052" y="62" width="32" height="30" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="1068" y="81" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">?</text>
+  <line x1="266" y1="106" x2="1088" y2="106" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- Branded Welcome Card -->
+  <rect x="336" y="210" width="684" height="310" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <!-- Top DHCW accent stripe -->
+  <path d="M348,210 h660 a12,12 0 0 1 12,12 v0 h-684 v0 a12,12 0 0 1 12,-12 z" fill="#12A3C9"/>
+  <rect x="336" y="210" width="684" height="5" rx="2" fill="#12A3C9"/>
+
+  <text x="372" y="250" font-size="10.5" font-weight="700" fill="#12A3C9" letter-spacing="1.2">ULTRA7</text>
+  <text x="372" y="280" font-size="22" font-weight="700" fill="#1B294A">NHS Wales Integration Hub Endpoint Tester</text>
+  <text x="372" y="304" font-size="13" fill="#64748B">Compose, inspect, anonymise, and stream HL7 v2.x, FHIR R4/R4B, XML, and JSON messages.</text>
+
+  <!-- Primary CTA row -->
+  <rect x="372" y="326" width="170" height="36" rx="7" fill="#325083"/>
+  <text x="457" y="349" text-anchor="middle" font-size="12.5" font-weight="600" fill="#FFFFFF">+ Create New Project</text>
+  <rect x="554" y="326" width="136" height="36" rx="7" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="622" y="349" text-anchor="middle" font-size="12.5" font-weight="500" fill="#1B294A">Mock Receiver…</text>
+  <rect x="702" y="326" width="134" height="36" rx="7" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="769" y="349" text-anchor="middle" font-size="12.5" font-weight="500" fill="#1B294A">Help Guide (F1)</text>
+
+  <line x1="372" y1="386" x2="984" y2="386" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="372" y="414" font-size="10" font-weight="700" fill="#64748B" letter-spacing="0.9">QUICK-START FLOWS</text>
+
+  <!-- Quick-Start flow chips -->
+  <rect x="372" y="430" width="140" height="36" rx="7" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="442" y="453" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1B294A">PHW → MPI (HL7)</text>
+
+  <rect x="522" y="430" width="154" height="36" rx="7" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="599" y="453" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1B294A">WPAS → PROMS (XML)</text>
+
+  <rect x="686" y="430" width="158" height="36" rx="7" fill="#E0F2FE" stroke="#12A3C9"/>
+  <text x="765" y="453" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0369A1">Promptly FHIR (:8086)</text>
+
+  <rect x="854" y="430" width="134" height="36" rx="7" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="921" y="453" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1B294A">RISP → WRRS (REST)</text>
+</svg>

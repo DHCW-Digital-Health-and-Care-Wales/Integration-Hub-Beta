@@ -92,6 +92,8 @@ class PreferencesDialog(tk.Toplevel):
         self.resizable(False, False)
         self.transient(parent)  # type: ignore[call-overload]
         self._on_apply = on_apply
+        self._original = replace(preferences)
+        self._applied = False
         self.result: AppPreferences | None = None
 
         active_theme = get_theme(preferences.theme)
@@ -259,7 +261,8 @@ class PreferencesDialog(tk.Toplevel):
         self.bind("<Escape>", lambda _e: self._cancel())
 
     def build_preferences(self) -> AppPreferences:
-        return AppPreferences.from_dict(
+        base = self._original.to_dict()
+        base.update(
             {
                 "theme": self._theme_var.get(),
                 "ui_font_family": self._ui_font_var.get(),
@@ -273,6 +276,7 @@ class PreferencesDialog(tk.Toplevel):
                 "auto_expand_structure": self._auto_expand_var.get(),
             }
         )
+        return AppPreferences.from_dict(base)
 
     def _refresh_preview(self) -> None:
         prefs = self.build_preferences()
@@ -324,6 +328,7 @@ class PreferencesDialog(tk.Toplevel):
 
     def _apply_only(self) -> None:
         prefs = self.build_preferences()
+        self._applied = True
         if self._on_apply is not None:
             self._on_apply(prefs)
         self.configure(bg=get_theme(prefs.theme).bg)
@@ -337,4 +342,6 @@ class PreferencesDialog(tk.Toplevel):
 
     def _cancel(self) -> None:
         self.result = None
+        if self._applied and self._on_apply is not None:
+            self._on_apply(self._original)
         self.destroy()

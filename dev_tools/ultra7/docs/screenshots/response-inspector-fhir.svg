@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 540" width="860" height="540" font-family="Rubik, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <filter id="sh3" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+  <rect x="14" y="10" width="832" height="516" rx="12" fill="#F5F7FA" stroke="#CBD5E1" stroke-width="1.5" filter="url(#sh3)"/>
+  <path d="M26,10 h808 a12,12 0 0 1 12,12 v22 h-832 v-22 a12,12 0 0 1 12,-12 z" fill="#E8EEF5"/>
+  <circle cx="36" cy="27" r="6" fill="#FF5F56"/>
+  <circle cx="56" cy="27" r="6" fill="#FFBD2E"/>
+  <circle cx="76" cy="27" r="6" fill="#27C93F"/>
+  <text x="430" y="31" text-anchor="middle" font-size="12" font-weight="600" fill="#1B294A">Response Inspector — PROMS Referral (FHIR) [1/1]</text>
+  <line x1="14" y1="44" x2="846" y2="44" stroke="#CBD5E1"/>
+
+  <!-- Header row with Status Pill + Poll Status + Copy + Close -->
+  <rect x="28" y="58" width="76" height="24" rx="12" fill="#E0F2FE" stroke="#0369A1"/>
+  <text x="66" y="74" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0369A1">HTTP 202</text>
+  <text x="116" y="74" font-size="11.5" fill="#64748B">PROMS Referral (FHIR) [1/1]  ·  18.4 ms  ·  10:42:18.210 UTC</text>
+
+  <rect x="572" y="56" width="112" height="28" rx="6" fill="#325083"/>
+  <text x="628" y="74" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">⟳ Poll Status</text>
+  <rect x="692" y="56" width="66" height="28" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="725" y="74" text-anchor="middle" font-size="11" fill="#1B294A">Copy</text>
+  <rect x="766" y="56" width="64" height="28" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="798" y="74" text-anchor="middle" font-size="11" fill="#1B294A">Close</text>
+
+  <!-- FHIR OperationOutcome Banner -->
+  <rect x="28" y="96" width="802" height="36" rx="6" fill="#DCFCE7" stroke="#15803D"/>
+  <text x="42" y="119" font-size="11.5" font-weight="700" fill="#15803D">FHIR OperationOutcome — information/informational: Referral Bundle accepted for async processing</text>
+
+  <!-- Expanded Response Headers -->
+  <rect x="28" y="142" width="166" height="24" rx="4" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="111" y="158" text-anchor="middle" font-size="10.5" font-weight="600" fill="#334155">▾ Response Headers (3)</text>
+
+  <rect x="28" y="172" width="802" height="68" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <g font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#334155">
+    <text x="40" y="192">Content-Location: /fhir/r4/status/job-0042</text>
+    <text x="40" y="210">Content-Type: application/fhir+json</text>
+    <text x="40" y="228">X-Request-Id: 8f31c0a2-49d1-4a7b-92c0-7d1e9a4b0012</text>
+  </g>
+
+  <!-- Formatted JSON Response Body -->
+  <rect x="28" y="250" width="802" height="260" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <g font-family="Menlo, Consolas, monospace" font-size="11.5">
+    <text x="42" y="274" fill="#64748B">HTTP 202</text>
+    <text x="42" y="308" fill="#1E293B">{</text>
+    <text x="42" y="328">  <tspan fill="#325083">"resourceType"</tspan>: <tspan fill="#15803D">"OperationOutcome"</tspan>,</text>
+    <text x="42" y="348">  <tspan fill="#325083">"issue"</tspan>: [</text>
+    <text x="42" y="368">    {</text>
+    <text x="42" y="388">      <tspan fill="#325083">"severity"</tspan>: <tspan fill="#15803D">"information"</tspan>,</text>
+    <text x="42" y="408">      <tspan fill="#325083">"code"</tspan>: <tspan fill="#15803D">"informational"</tspan>,</text>
+    <text x="42" y="428">      <tspan fill="#325083">"diagnostics"</tspan>: <tspan fill="#15803D">"Referral Bundle accepted for async processing"</tspan></text>
+    <text x="42" y="448">    }</text>
+    <text x="42" y="468">  ]</text>
+    <text x="42" y="488" fill="#1E293B">}</text>
+  </g>
+</svg>
