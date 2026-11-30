@@ -48,9 +48,10 @@ class SettingsTests(unittest.TestCase):
                           settings.upload_concurrency), (60, 5, 7, 4))
 
     def test_production_has_no_swagger(self) -> None:
-        with mock.patch.dict("os.environ", {**AUTH_ENV, "ENVIRONMENT": "prd"}, clear=True):
-            settings = Settings.from_env()
-        self.assertFalse(settings.swagger_enabled)
+        for environment, expected in (("LOCAL", True), ("DEV", True), ("TST", True), ("SIT", False), ("prd", False)):
+            env = {**AUTH_ENV, "ENVIRONMENT": environment}
+            with self.subTest(environment=environment), mock.patch.dict("os.environ", env, clear=True):
+                self.assertEqual(Settings.from_env().swagger_enabled, expected)
 
     def test_blank_values_fall_back_to_defaults(self) -> None:
         with mock.patch.dict("os.environ", {**AUTH_ENV, "PORT": "  ", "ENVIRONMENT": ""}, clear=True):
@@ -66,11 +67,20 @@ class SettingsTests(unittest.TestCase):
                     Settings.from_env()
 
     def test_ssl_verification_can_only_be_disabled_for_the_emulator(self) -> None:
-        env = {**AUTH_ENV, "COSMOS_ENDPOINT": "https://prod-account.documents.azure.com:443/",
-               "COSMOS_DISABLE_SSL_VERIFY": "true"}
-        with mock.patch.dict("os.environ", env, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "only allowed for a local Cosmos emulator"):
-                Settings.from_env()
+        for endpoint in (
+            "https://prod-account.documents.azure.com:443/",
+            "https://localhost.evil.example:443/",
+            "https://my-cosmos-emulator.documents.azure.com:443/",
+            "https://prod.documents.azure.com/localhost",
+        ):
+            env = {**AUTH_ENV, "COSMOS_ENDPOINT": endpoint, "COSMOS_DISABLE_SSL_VERIFY": "true"}
+            with self.subTest(endpoint=endpoint), mock.patch.dict("os.environ", env, clear=True):
+                with self.assertRaisesRegex(RuntimeError, "only allowed for a local Cosmos emulator"):
+                    Settings.from_env()
+        for endpoint in ("https://localhost:8081", "https://127.0.0.1:8081/", "https://cosmos-emulator:8081"):
+            env = {**AUTH_ENV, "COSMOS_ENDPOINT": endpoint, "COSMOS_DISABLE_SSL_VERIFY": "true"}
+            with self.subTest(allowed=endpoint), mock.patch.dict("os.environ", env, clear=True):
+                self.assertTrue(Settings.from_env().cosmos_disable_ssl_verify)
 
 
 class AuthSettingsTests(unittest.TestCase):

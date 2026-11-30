@@ -193,7 +193,8 @@ def _bearer_token(request: Request) -> str:
 
 
 def _has_bearer_header(request: Request) -> bool:
-    return request.headers.get("Authorization", "").partition(" ")[0].lower() == "bearer"
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    return scheme.lower() == "bearer" and bool(token.strip())
 
 
 def _auth_disabled_principal(settings: Settings) -> Principal:
