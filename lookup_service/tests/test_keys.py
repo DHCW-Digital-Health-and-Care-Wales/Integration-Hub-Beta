@@ -94,6 +94,12 @@ class EncodeRowIdTests(unittest.TestCase):
     def test_non_ascii_is_kept(self) -> None:
         self.assertEqual(encode_row_id(("Ysbyty Gwynedd ŵ",)), "Ysbyty Gwynedd ŵ")
 
+    def test_trailing_spaces_are_escaped_without_colliding(self) -> None:
+        self.assertEqual(encode_row_id(("a ",)), "a%20")
+        self.assertEqual(encode_row_id(("a  ",)), "a%20%20")
+        self.assertEqual(encode_row_id(("FAC1", "W2 ")), "FAC1::W2%20")
+        self.assertNotEqual(encode_row_id(("a ",)), encode_row_id(("a%20",)))
+
     def test_long_keys_are_hashed_deterministically(self) -> None:
         key = ("x" * 200, "y" * 200)
         encoded = encode_row_id(key)

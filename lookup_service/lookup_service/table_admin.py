@@ -2,26 +2,28 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePath
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
 from lookup_service.config import Settings
-from lookup_service.csv_import import build_definition, decode_csv_bytes, import_rows, read_csv
+from lookup_service.csv_import import CsvDocument, build_definition, decode_csv_bytes, import_rows, read_csv
 from lookup_service.errors import (
     InvalidSettingsError,
     InvalidUploadError,
     ReadOnlyStoreError,
     UploadTooLargeError,
 )
+from lookup_service.mapping.engine import MappingResult, RecordError
 from lookup_service.mapping.model import RecordMapping
-from lookup_service.models import TABLE_NAME_PATTERN, TableDefinition, UploadInfo, UploadResult
+from lookup_service.models import TABLE_NAME_PATTERN, KeyPartRule, TableDefinition, UploadInfo, UploadResult
 from lookup_service.resolver import LookupResolver
 
 logger = logging.getLogger(__name__)
@@ -41,6 +43,10 @@ class UploadRequest:
     # None means "keep the existing table's definition".
     definition_settings: Mapping[str, Any] | None = None
     mapping: RecordMapping | None = None
+    # Applied to resolved key_columns when definition_settings supplies no per-column key_normalisation.
+    default_key_case: Literal["preserve", "upper", "lower"] | None = None
+    # Existing per-column rules preserved across a GUI redefine when the user keeps custom normalisation.
+    preserve_key_normalisation: Mapping[str, KeyPartRule] | None = None
 
 
 def ensure_store_writable(resolver: LookupResolver) -> None:
@@ -57,31 +63,44 @@ async def replace_table_from_csv(settings: Settings, resolver: LookupResolver, r
     if len(request.data) > settings.max_upload_bytes:
         raise UploadTooLargeError(f"File exceeds the {settings.max_upload_mb} MB upload limit", table)
 
-    document, csv_errors = read_csv(decode_csv_bytes(request.data))
+    document, csv_errors = await asyncio.to_thread(_parse_csv_bytes, request.data)
     if csv_errors:
         raise InvalidUploadError("The CSV file is invalid; nothing was changed", table, [str(e) for e in csv_errors])
 
-    created = not resolver.has_table(table)
     if request.definition_settings is not None:
         try:
-            definition = build_definition(table, document.header, request.definition_settings)
+            definition = build_definition(
+                table,
+                document.header,
+                request.definition_settings,
+                default_key_case=request.default_key_case,
+                fallback_key_normalisation=request.preserve_key_normalisation,
+            )
         except ValidationError as exc:
             raise InvalidUploadError("The table definition is invalid; nothing was changed", table,
                                      _validation_messages(exc)) from exc
-    elif not created:
+    elif resolver.has_table(table):
         definition = resolver.definition(table)
     else:
         raise InvalidUploadError(f"Table {table!r} does not exist; supply a table definition to create it", table)
 
-    result = import_rows(document, definition, request.mapping)
-    if result.errors:
-        raise InvalidUploadError(f"{len(result.errors)} problem(s) found; nothing was changed", table,
-                                 result.error_messages())
-    if not result.rows:
-        raise InvalidUploadError("The file has no data rows; nothing was changed", table)
+    result = await _map_and_validate(document, definition, request.mapping, table)
 
     started = time.perf_counter()
     async with resolver.upload_lock:
+        created = not resolver.has_table(table)
+        if request.definition_settings is None:
+            if created:
+                raise InvalidUploadError(
+                    f"Table {table!r} does not exist; supply a table definition to create it", table
+                )
+            # Re-read inside the lock so concurrent PATCH cache-setting edits aren't overwritten, and any
+            # concurrent schema change is re-validated against the latest definition before writing.
+            latest = resolver.definition(table)
+            if not _same_schema(definition, latest):
+                result = await _map_and_validate(document, latest, request.mapping, table)
+            definition = latest
+
         replaced = await resolver.store.replace_table(
             definition, list(result.rows.values()),
             UploadInfo(actor=request.actor, file_name=_safe_file_name(request)),
@@ -102,6 +121,9 @@ async def update_table_settings(
     unknown = set(changes) - EDITABLE_SETTINGS
     if unknown:
         raise InvalidSettingsError(f"Cannot change: {sorted(unknown)}", table)
+    if not changes:
+        resolver.definition(table)
+        return
     async with resolver.upload_lock:
         current = resolver.definition(table)
         try:
@@ -112,6 +134,31 @@ async def update_table_settings(
         await resolver.store.update_definition(definition)
         await resolver.refresh_table(table)
     logger.info("Updated settings of table %s: %s (by %s)", table, sorted(changes), actor)
+
+
+def _parse_csv_bytes(data: bytes) -> tuple[CsvDocument, list[RecordError]]:
+    return read_csv(decode_csv_bytes(data))
+
+
+async def _map_and_validate(
+    document: CsvDocument, definition: TableDefinition, mapping: RecordMapping | None, table: str
+) -> MappingResult:
+    result = await asyncio.to_thread(import_rows, document, definition, mapping)
+    if result.errors:
+        raise InvalidUploadError(f"{len(result.errors)} problem(s) found; nothing was changed", table,
+                                 result.error_messages())
+    if not result.rows:
+        raise InvalidUploadError("The file has no data rows; nothing was changed", table)
+    return result
+
+
+def _same_schema(left: TableDefinition, right: TableDefinition) -> bool:
+    return (
+        left.key_columns == right.key_columns
+        and left.value_columns == right.value_columns
+        and left.default_value_column == right.default_value_column
+        and left.key_normalisation == right.key_normalisation
+    )
 
 
 def _safe_file_name(request: UploadRequest) -> str | None:

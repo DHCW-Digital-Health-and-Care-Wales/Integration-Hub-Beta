@@ -1,4 +1,4 @@
-"""Read-only store backed by CSV files shipped in the image.
+"""Read-only store backed by seed CSV files (LOOKUP_SEED_DIR).
 
 Each `<seed_dir>/<table>.csv` becomes a table. Without a manifest entry, the first column is the key
 and the remaining columns are values. `<seed_dir>/tables.json` can override this per table, e.g. to

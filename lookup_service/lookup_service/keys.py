@@ -25,6 +25,10 @@ HASHED_ID_PREFIX = "h:"
 def encode_row_id(key: tuple[str, ...]) -> str:
     """Readable, reversible Cosmos id for a canonical key; a sha256 form when it would be too long."""
     encoded = KEY_PART_SEPARATOR.join(_ID_UNSAFE_RE.sub(_percent_encode, part) for part in key)
+    # Cosmos DB forbids document ids ending with a space (relevant when a table disables key trimming).
+    if encoded.endswith(" "):
+        stripped = encoded.rstrip(" ")
+        encoded = stripped + "%20" * (len(encoded) - len(stripped))
     if len(encoded.encode("utf-8")) <= MAX_COSMOS_ID_BYTES:
         return encoded
     digest = hashlib.sha256(json.dumps(list(key), ensure_ascii=False).encode("utf-8")).hexdigest()

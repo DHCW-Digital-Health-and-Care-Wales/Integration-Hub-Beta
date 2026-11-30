@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from httpx import Response
 
 from lookup_service.app import create_app
+from lookup_service.models import KeyPartRule
 from tests.helpers import MemoryTableStore, SeedDirTestCase, codes_definition, csrf_headers, make_row, make_settings
 
 
@@ -97,12 +98,81 @@ class UploadPageTests(unittest.TestCase):
         self.client = self.enterContext(TestClient(create_app(make_settings(), self.store)))
         self.csrf = csrf_headers(self.client)
 
-    def test_form_rendered(self) -> None:
+    def test_form_rendered_and_prefills_existing_definition(self) -> None:
         response = self.client.get("/upload", params={"table": "ward_map"})
         self.assertEqual(response.status_code, 200)
         self.assertIn('enctype="multipart/form-data"', response.text)
         self.assertIn('value="ward_map"', response.text)
+        self.assertIn('value="sending_facility, ward_code"', response.text)
+        self.assertIn('value="national_ward_code, description"', response.text)
+        # ward_map has uniform upper-case normalisation on both key columns, so 'upper' is selected.
+        self.assertIn('<option value="upper" selected>', response.text)
         self.assertIn(f'name="csrf_token" value="{self.csrf["X-CSRF-Token"]}"', response.text)
+
+    def test_redefine_with_keep_preserves_mixed_case_and_trim_false_rules(self) -> None:
+        # 1) Mixed per-column case rules on ward_map (sending_facility: upper, ward_code: upper in fixture;
+        # test explicitly with mixed preserve/upper and trim=False).
+        custom_def = codes_definition(
+            name="custom_rules",
+            key_columns=("fac", "code"),
+            value_columns=("label",),
+            default_value_column="label",
+            key_normalisation={
+                "fac": KeyPartRule(trim=False, case="preserve"),
+                "code": KeyPartRule(trim=True, case="upper"),
+            },
+        )
+        self.store.put_table(custom_def, [make_row(" F1 ", "A", label="old")])
+        with TestClient(create_app(make_settings(seed_dir=None), self.store)) as client:
+            csrf = csrf_headers(client)
+            page = client.get("/upload", params={"table": "custom_rules"}).text
+            self.assertIn('<option value="keep" selected>', page)
+
+            response = client.post(
+                "/upload",
+                data={
+                    "table": "custom_rules",
+                    "redefine": "on",
+                    "key_columns": "fac, code",
+                    "value_columns": "label",
+                    "default_value_column": "label",
+                    "key_case": "keep",
+                    "description": "Updated description",
+                },
+                files={"file": ("c.csv", b"fac,code,label\n F1 ,a,new\n", "text/csv")},
+                headers=csrf,
+                follow_redirects=False,
+            )
+            self.assertEqual(response.status_code, 303, response.text)
+        updated = self.store.records["custom_rules"].definition
+        self.assertEqual(updated.description, "Updated description")
+        self.assertEqual(updated.rule_for("fac"), KeyPartRule(trim=False, case="preserve"))
+        self.assertEqual(updated.rule_for("code"), KeyPartRule(trim=True, case="upper"))
+        self.assertIn((" F1 ", "A"), self.store.rows["custom_rules"])
+
+    def test_keep_normalisation_rejected_for_new_table(self) -> None:
+        response = self.client.post(
+            "/upload",
+            data={"table": "brand_new", "key_columns": "code", "key_case": "keep"},
+            files={"file": ("codes.csv", b"code,label\nA,Alpha\n", "text/csv")},
+            headers=self.csrf,
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Choose a key case normalisation", response.text)
+
+    def test_key_case_applies_when_key_columns_left_blank(self) -> None:
+        response = self.client.post(
+            "/upload",
+            data={"table": "auto_key_case", "key_columns": "", "key_case": "upper"},
+            files={"file": ("codes.csv", b"code,label\nab,Alpha\n", "text/csv")},
+            headers=self.csrf,
+            follow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        definition = self.store.records["auto_key_case"].definition
+        self.assertEqual(definition.key_columns, ("code",))
+        self.assertEqual(definition.rule_for("code").case, "upper")
+        self.assertIn(("AB",), self.store.rows["auto_key_case"])
 
     def test_create_table_redirects_to_table_page(self) -> None:
         response = self.client.post(

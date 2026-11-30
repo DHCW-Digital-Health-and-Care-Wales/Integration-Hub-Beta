@@ -57,6 +57,7 @@
     <div class="form-row">
       <label class="cfg-label">Key case normalisation
         <select class="dash-input" name="key_case">
+          {% if can_keep_normalisation %}<option value="keep" {% if fields.get('key_case') == 'keep' %}selected{% endif %}>keep existing per-column rules</option>{% endif %}
           {% for case in key_cases %}<option value="{{ case }}" {% if fields.get('key_case', 'preserve') == case %}selected{% endif %}>{{ case }}</option>{% endfor %}
         </select>
       </label>

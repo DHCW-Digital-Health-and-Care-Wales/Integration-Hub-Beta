@@ -53,7 +53,7 @@ docker compose --profile lookup up -d --build lookup-service      # http://local
   - `/tables/<name>`: definition, cache stats, a lookup tester, and searchable, paged rows;
   - `/upload`: replace or create a table from a CSV. The form reads the chosen file's header in the
     browser so you can click to pick key columns.
-- Swagger: `/docs`, served only when `ENVIRONMENT` is `LOCAL`, `DEV` or `SIT`.
+- Swagger: `/docs`, served only when `ENVIRONMENT` is `LOCAL`, `DEV` or `TST`.
 
 ## Authentication
 
@@ -261,7 +261,7 @@ Errors report line numbers, never data values.
 | Env var | Default | Purpose |
 |---------|---------|---------|
 | `LOOKUP_SEED_DIR` | *(empty)* | Local only: directory of seed CSVs and `tables.json` (Compose: `/seed`, mounted from `local/lookup-seed`). Empty = nothing imported at startup and, without Cosmos, no tables served. Leave unset in deployed environments |
-| `ENVIRONMENT` | `DEV` | Swagger exposure (`LOCAL`, `DEV`, `SIT` only); `LOOKUP_AUTH_DISABLED` is accepted only in `LOCAL`, `DEV` and `TST` |
+| `ENVIRONMENT` | `DEV` | Swagger exposure (`LOCAL`, `DEV`, `TST` only); `LOOKUP_AUTH_DISABLED` is accepted only in `LOCAL`, `DEV` and `TST` |
 | `LOOKUP_AUTH_TENANT_ID` | *(empty)* | Entra tenant whose tokens are accepted; required unless auth is disabled |
 | `LOOKUP_AUTH_AUDIENCE` | *(empty)* | Expected token audience, e.g. `api://lookup-service`; required unless auth is disabled |
 | `LOOKUP_AUTH_DISABLED` | `false` | `true` turns off bearer-token and Easy Auth checks. Accepted in `LOCAL`; in `DEV`/`TST` only together with `LOOKUP_AUTH_DISABLED_ACK`; anywhere else the service refuses to start |

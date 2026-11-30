@@ -3,13 +3,15 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
-DEFAULT_HOST = "0.0.0.0"  # nosec B104 - bind all interfaces inside the container
+# Bind all interfaces inside the container.
+DEFAULT_HOST = "0.0.0.0"  # nosec B104
 DEFAULT_PORT = 8080
 DEFAULT_ENVIRONMENT = "DEV"
 
 # Environments in which the interactive Swagger / OpenAPI UI is exposed.
-SWAGGER_ENABLED_ENVIRONMENTS = frozenset({"LOCAL", "DEV", "SIT"})
+SWAGGER_ENABLED_ENVIRONMENTS = frozenset({"LOCAL", "DEV", "TST"})
 LOCAL_ENVIRONMENT = "LOCAL"
 # Where LOOKUP_AUTH_DISABLED may be set: LOCAL, plus DEV/TST for the unauthenticated trial (plan Phase 1.25).
 # Outside LOCAL it also needs LOOKUP_AUTH_DISABLED_ACK, so one stray flag in tfvars can't open the service.
@@ -101,9 +103,9 @@ class Settings:
                 "Authentication is not configured: set LOOKUP_AUTH_TENANT_ID and LOOKUP_AUTH_AUDIENCE" + hint
             )
         if self.cosmos_disable_ssl_verify and self.cosmos_endpoint:
-            endpoint = self.cosmos_endpoint.lower()
+            hostname = (urlsplit(self.cosmos_endpoint).hostname or "").lower()
             # The emulator's certificate is self-signed; never disable verification for a real account.
-            if not any(host in endpoint for host in LOCAL_COSMOS_HOSTS):
+            if hostname not in LOCAL_COSMOS_HOSTS:
                 raise RuntimeError("COSMOS_DISABLE_SSL_VERIFY is only allowed for a local Cosmos emulator endpoint")
 
     def _validate_auth_disabled(self) -> None:
