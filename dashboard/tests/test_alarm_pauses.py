@@ -506,3 +506,47 @@ class TestCancelRulePause:
         # conftest disables Cosmos; an unreadable store must not look like "nothing to resume".
         with pytest.raises(PausePersistenceError):
             alarm_pauses.cancel_rule_pause("alarm1", "phw-inactivity", "phw-to-mpi", NOW)
+
+    def test_wider_pause_raises_conflict_even_when_single_rule_pause_ends_later(self) -> None:
+        wider = _pause("f1", end=NOW + timedelta(hours=1))
+        longer_rule = _pause("r1", scope_type="rule", targets=self.RULE_TARGET, end=NOW + timedelta(hours=4))
+        with patch.object(alarm_pauses, "list_pauses", return_value=[wider, longer_rule]):
+            with pytest.raises(PauseConflictError) as exc_info:
+                alarm_pauses.cancel_rule_pause("alarm1", "phw-inactivity", "phw-to-mpi", NOW)
+        assert exc_info.value.pause_id == "f1"
+
+    def test_overlapping_single_rule_pauses_are_all_cancelled(self) -> None:
+        p1 = _pause("r1", scope_type="rule", targets=self.RULE_TARGET, end=NOW + timedelta(hours=1))
+        p2 = _pause("r2", scope_type="rule", targets=self.RULE_TARGET, end=NOW + timedelta(hours=2))
+        with (
+            patch.object(alarm_pauses, "list_pauses", return_value=[p1, p2]),
+            patch.object(alarm_pauses, "cancel_pause") as mock_cancel,
+        ):
+            alarm_pauses.cancel_rule_pause("alarm1", "phw-inactivity", "phw-to-mpi", NOW)
+        assert [c.args for c in mock_cancel.call_args_list] == [("r1", NOW), ("r2", NOW)]
+
+    def test_cancelled_scheduled_pause_respects_recent_window_using_cancelled_at(self) -> None:
+        # Cancelled 10 days ago, even though its original start/end was in the future.
+        old_cancelled = _pause(
+            "c1",
+            start=NOW + timedelta(days=2),
+            end=NOW + timedelta(days=3),
+            cancelled=NOW - timedelta(days=10),
+        )
+        grouped = alarm_pauses.group_for_display([old_cancelled], NOW)
+        assert grouped["recent"] == []
+
+    def test_transient_cosmos_failure_does_not_poison_pauses_cache(self) -> None:
+        stored = [_pause("p1")]
+        with (
+            patch.object(alarm_pauses.cosmos_store, "is_configured", return_value=True),
+            patch.object(
+                alarm_pauses.cosmos_store,
+                "query_documents",
+                side_effect=[alarm_pauses.cosmos_store.CosmosUnavailableError("down"), stored],
+            ) as mock_query,
+        ):
+            assert alarm_pauses.list_pauses() == []
+            # Because the failed read was NOT cached, the immediate retry reads fresh data.
+            assert [p["pause_id"] for p in alarm_pauses.list_pauses()] == ["p1"]
+        assert mock_query.call_count == 2

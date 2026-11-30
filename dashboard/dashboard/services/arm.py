@@ -23,6 +23,7 @@ subscriptions) lists every flow it feeds, so it appears in each of them.
 
 from __future__ import annotations
 
+import copy
 import logging
 import re
 import time
@@ -256,7 +257,12 @@ def _get_container_apps_client() -> ContainerAppsAPIClient:
     with _apps_client_lock:
         cached = _apps_clients.get(sub_id)
         if cached is None:
-            cached = ContainerAppsAPIClient(get_azure_credential(), sub_id)
+            cached = ContainerAppsAPIClient(
+                get_azure_credential(),
+                sub_id,
+                connection_timeout=10,
+                read_timeout=20,
+            )
             _apps_clients[sub_id] = cached
         return cached
 
@@ -657,7 +663,7 @@ def discover_flows(force: bool = False) -> dict[str, dict]:
     now = time.monotonic()
     with _cache_lock:
         if not force and _cached_flows and (now - _cache_timestamp) < _CACHE_TTL_SECONDS:
-            return dict(_cached_flows)
+            return copy.deepcopy(_cached_flows)
 
         try:
             apps = _list_container_apps()
@@ -692,12 +698,12 @@ def discover_flows(force: bool = False) -> dict[str, dict]:
             _cached_flows = flows
             _cached_apps = apps
             _cache_timestamp = now
-            return dict(flows)
+            return copy.deepcopy(flows)
 
         except Exception as exc:
             log.error("Container App flow discovery failed: %s", exc)
             # Return stale cache if available, otherwise empty
-            return dict(_cached_flows)
+            return copy.deepcopy(_cached_flows)
 
 
 def queue_to_microservice_ids(queue_name: str) -> list[str]:

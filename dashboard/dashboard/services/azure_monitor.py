@@ -10,7 +10,7 @@ import math
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from threading import Lock
+from threading import Lock, local
 from typing import Any
 
 import requests
@@ -28,9 +28,10 @@ log = logging.getLogger(__name__)
 _CONTAINER_APP_NAME_RE = re.compile(r"[a-z0-9]([a-z0-9\-]{0,30}[a-z0-9])?$")
 
 _CONTAINER_METRICS_MAX_WORKERS = 8
+_AZURE_SDK_CONNECTION_TIMEOUT = 10
+_AZURE_SDK_READ_TIMEOUT = 20
 
-_http_session_lock = Lock()
-_http_session: requests.Session | None = None
+_http_thread_local = local()
 
 _logs_client_lock = Lock()
 _logs_client: LogsQueryClient | None = None
@@ -40,18 +41,14 @@ _apps_clients: dict[str, ContainerAppsAPIClient] = {}
 
 
 def _get_http_session() -> requests.Session:
-    """Return a shared requests.Session configured for concurrent Azure Monitor calls."""
-    global _http_session  # noqa: PLW0603
-    if _http_session is not None:
-        return _http_session
-    with _http_session_lock:
-        if _http_session is None:
-            session = requests.Session()
-            adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
-            session.mount("https://", adapter)
-            session.mount("http://", adapter)
-            _http_session = session
-        return _http_session
+    """Return a thread-local requests.Session configured for HTTPS Azure Monitor calls."""
+    session: requests.Session | None = getattr(_http_thread_local, "session", None)
+    if session is None:
+        session = requests.Session()
+        adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
+        session.mount("https://", adapter)
+        _http_thread_local.session = session
+    return session
 
 
 def _get_logs_client() -> Any:
@@ -61,7 +58,11 @@ def _get_logs_client() -> Any:
         return _logs_client
     with _logs_client_lock:
         if _logs_client is None:
-            _logs_client = LogsQueryClient(get_azure_credential())
+            _logs_client = LogsQueryClient(
+                get_azure_credential(),
+                connection_timeout=_AZURE_SDK_CONNECTION_TIMEOUT,
+                read_timeout=_AZURE_SDK_READ_TIMEOUT,
+            )
         return _logs_client
 
 
@@ -74,7 +75,12 @@ def _get_container_apps_client() -> ContainerAppsAPIClient:
     with _apps_client_lock:
         cached = _apps_clients.get(sub_id)
         if cached is None:
-            cached = ContainerAppsAPIClient(get_azure_credential(), sub_id)
+            cached = ContainerAppsAPIClient(
+                get_azure_credential(),
+                sub_id,
+                connection_timeout=_AZURE_SDK_CONNECTION_TIMEOUT,
+                read_timeout=_AZURE_SDK_READ_TIMEOUT,
+            )
             _apps_clients[sub_id] = cached
         return cached
 
@@ -503,8 +509,14 @@ def get_retry_delay_metrics_by_flow(hours: int = 1, min_delay_seconds: float = 6
     | extend queue = tostring(Properties["queue"])
     | extend attempt = tostring(Properties["attempt"])
     | where isnotempty(workflow_id)
-    | summarize arg_max(TimeGenerated, Sum, microservice_id, queue, attempt) by workflow_id
-    | project workflow_id, timestamp=TimeGenerated, delay_seconds=todouble(Sum), microservice_id, queue, attempt
+    | summarize arg_max(TimeGenerated, Max, Sum, microservice_id, queue, attempt) by workflow_id
+    | project
+        workflow_id,
+        timestamp=TimeGenerated,
+        delay_seconds=todouble(coalesce(Max, Sum)),
+        microservice_id,
+        queue,
+        attempt
     | where delay_seconds > {query_min_delay}
     | order by workflow_id asc
     """
@@ -514,6 +526,7 @@ def get_retry_delay_metrics_by_flow(hours: int = 1, min_delay_seconds: float = 6
             workspace_id=config.AZURE_LOG_ANALYTICS_WORKSPACE_ID,
             query=query,
             timespan=timedelta(hours=query_hours),
+            server_timeout=20,
         )
         if response.status != LogsQueryStatus.SUCCESS:
             log.error("Retry-delay query failed: %s", response.partial_error)
@@ -645,10 +658,11 @@ def get_container_app_metrics() -> list[dict]:
         start = (now - timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ")
         end = now.strftime("%Y-%m-%dT%H:%M:%SZ")
 
-        session = _get_http_session()
         max_workers = min(_CONTAINER_METRICS_MAX_WORKERS, len(apps))
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            return list(pool.map(lambda app: _fetch_single_app_metrics(session, app, headers, start, end), apps))
+            return list(
+                pool.map(lambda app: _fetch_single_app_metrics(_get_http_session(), app, headers, start, end), apps)
+            )
     except Exception as exc:
         log.error("Failed to fetch Container App metrics: %s", exc)
         return []

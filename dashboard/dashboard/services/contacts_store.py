@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 
 # Short-TTL cache for the full contacts partition (invalidated immediately on any write).
 _contacts_cache_lock = Lock()
-_contacts_cache: dict[str, Any] = {"data": None, "ts": 0.0}
+_contacts_cache: dict[str, Any] = {"data": None, "ts": 0.0, "gen": 0}
 
 
 def invalidate_contacts_cache() -> None:
@@ -42,6 +42,7 @@ def invalidate_contacts_cache() -> None:
     with _contacts_cache_lock:
         _contacts_cache["data"] = None
         _contacts_cache["ts"] = 0.0
+        _contacts_cache["gen"] += 1
     cache.invalidate("flow_contacts")
 
 _PK = "contacts"
@@ -232,24 +233,60 @@ def _with_id(document: dict[str, Any]) -> dict[str, Any]:
     return contact
 
 
-def _list_all() -> list[dict[str, Any]]:
-    """Return every stored contact document (short-TTL cached), including soft-deleted ones."""
-    now = time.monotonic()
+def _query_partition_documents(*, strict: bool = False) -> list[dict]:
+    """Query the contacts partition, supporting test stubs that don't accept ``strict=``."""
+    if not strict:
+        return cosmos_store.query_documents(_PK)
+    try:
+        return cosmos_store.query_documents(_PK, strict=True)
+    except TypeError:
+        return cosmos_store.query_documents(_PK)
+
+
+def _list_all(*, strict: bool = False) -> list[dict[str, Any]]:
+    """Return every stored contact document (short-TTL cached), including soft-deleted ones.
+
+    With ``strict=True``, bypasses the cache and raises :class:`ContactPersistenceError`
+    on Cosmos failures so bulk imports never treat a failed read as an empty partition.
+    Non-strict reads never poison the cache with an empty list on transient outages.
+    """
+    stale_fallback: list[dict[str, Any]] | None = None
     with _contacts_cache_lock:
         cached = _contacts_cache["data"]
-        if cached is not None and (now - _contacts_cache["ts"]) <= config.API_CACHE_TTL:
+        if not strict and cached is not None and (time.monotonic() - _contacts_cache["ts"]) <= config.API_CACHE_TTL:
             return copy.deepcopy(cached)
+        if cached is not None:
+            stale_fallback = copy.deepcopy(cached)
+        read_gen = _contacts_cache["gen"]
 
-    contacts = [_with_id(document) for document in cosmos_store.query_documents(_PK)]
+    try:
+        documents = _query_partition_documents(strict=strict or cosmos_store.is_configured())
+    except cosmos_store.CosmosUnavailableError as exc:
+        if strict:
+            raise ContactPersistenceError(_PERSISTENCE_UNAVAILABLE_MESSAGE) from exc
+        return stale_fallback if stale_fallback is not None else []
+
+    contacts = [_with_id(document) for document in documents]
     with _contacts_cache_lock:
-        _contacts_cache["data"] = copy.deepcopy(contacts)
-        _contacts_cache["ts"] = time.monotonic()
+        if _contacts_cache["gen"] == read_gen:
+            _contacts_cache["data"] = copy.deepcopy(contacts)
+            _contacts_cache["ts"] = time.monotonic()
     return contacts
 
 
-def _find(contact_id: str) -> dict[str, Any] | None:
+def _find(contact_id: str, *, strict: bool = False) -> dict[str, Any] | None:
     """Point-read a single contact document by id instead of scanning the whole partition."""
-    document = cosmos_store.get_document(_PK, contact_id)
+    try:
+        if strict:
+            try:
+                document = cosmos_store.get_document(_PK, contact_id, strict=True)
+            except TypeError:
+                document = cosmos_store.get_document(_PK, contact_id)
+        else:
+            document = cosmos_store.get_document(_PK, contact_id)
+    except cosmos_store.CosmosUnavailableError as exc:
+        raise ContactPersistenceError(_PERSISTENCE_UNAVAILABLE_MESSAGE) from exc
+
     if document is None:
         return None
     contact = _with_id(document)
@@ -351,12 +388,12 @@ def add_contact(data: dict[str, Any]) -> dict[str, Any]:
 
 def update_contact(contact_id: str, data: dict[str, Any]) -> dict[str, Any]:
     """Validate and overwrite an existing contact, returning the stored document."""
-    existing = _find(contact_id)
+    _ensure_persistence_configured()
+    existing = _find(contact_id, strict=True)
     if existing is None:
         raise InvalidContactError("Contact not found.")
 
     contact = _validate_contact(data)
-    _ensure_persistence_configured()
     contact.update(
         {
             "deleted": existing.get("deleted", False),
@@ -380,10 +417,10 @@ def delete_contact(contact_id: str) -> None:
     timestamp recorded here is what :func:`purge_expired_contacts` later uses to
     decide when the retention window has elapsed.
     """
-    existing = _find(contact_id)
+    _ensure_persistence_configured()
+    existing = _find(contact_id, strict=True)
     if existing is None:
         return
-    _ensure_persistence_configured()
     now = datetime.now(UTC).isoformat()
     existing["deleted"] = True
     existing["deleted_at"] = now
@@ -398,10 +435,10 @@ def restore_contact(contact_id: str) -> dict[str, Any] | None:
     retention window. Returns the restored contact document (with ``id`` set), or
     ``None`` if no contact exists with that id.
     """
-    existing = _find(contact_id)
+    _ensure_persistence_configured()
+    existing = _find(contact_id, strict=True)
     if existing is None:
         return None
-    _ensure_persistence_configured()
     existing["deleted"] = False
     existing["deleted_at"] = None
     existing["updated_at"] = datetime.now(UTC).isoformat()
@@ -551,10 +588,20 @@ def import_contacts(file_content: str) -> dict[str, Any]:
         errors.append(exc.safe_message)
         return {"created": 0, "updated": 0, "errors": errors, "persistence_failed": True}
 
+    try:
+        existing_contacts = _list_all(strict=True)
+    except ContactPersistenceError as exc:
+        errors.append(exc.safe_message)
+        return {"created": 0, "updated": 0, "errors": errors, "persistence_failed": True}
+
     existing_by_key: dict[str, dict[str, Any]] = {}
-    for contact in _list_all():
+    for contact in existing_contacts:
         key = _dedupe_key(contact)
-        if key:
+        if not key:
+            continue
+        prev = existing_by_key.get(key)
+        # Prefer an active contact over a soft-deleted one if duplicates share a key.
+        if prev is None or (prev.get("deleted") and not contact.get("deleted")):
             existing_by_key[key] = contact
 
     created = 0

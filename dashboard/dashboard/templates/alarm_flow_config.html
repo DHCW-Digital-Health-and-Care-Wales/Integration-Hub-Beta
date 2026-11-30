@@ -267,6 +267,15 @@
   </div>
   {% endif %}
 
+  {% if save_error %}
+  <div class="dash-card mb-3" role="alert" style="border-left:3px solid var(--accent-red); padding:0.8rem 1.1rem;">
+    <div class="d-flex align-items-center gap-2" style="color:var(--accent-red); font-size:0.83rem;">
+      <i class="bi bi-exclamation-octagon-fill"></i>
+      <span>{{ save_error }}</span>
+    </div>
+  </div>
+  {% endif %}
+
   {% if saved %}
   <div class="dash-card mb-3" style="border-left:3px solid var(--accent-green); padding:0.8rem 1.1rem;">
     <div class="d-flex align-items-center gap-2" style="color:var(--accent-green); font-size:0.83rem;">

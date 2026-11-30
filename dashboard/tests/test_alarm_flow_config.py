@@ -318,3 +318,50 @@ class TestScopedForm:
 
     def test_empty_form_returns_empty(self) -> None:
         assert not alarm_config._scoped_form(MultiDict(), "a1-")
+
+
+class TestPersistenceSafety:
+    def test_aborts_save_and_returns_503_when_strict_load_fails(self, client: FlaskClient) -> None:
+        from dashboard.services.cosmos_store import CosmosUnavailableError  # noqa: PLC0415
+
+        mock_save = MagicMock()
+        with (
+            patch("dashboard.routes.alarm_config.get_flows", return_value=FLOWS),
+            patch("dashboard.routes.alarm_config.get_config_page_data", return_value=A1_RULES),
+            patch("dashboard.routes.alarm_config.get_alarm2_config_page_data", return_value=[]),
+            patch("dashboard.routes.alarm_config.get_alarm3_config_page_data", return_value=[]),
+            patch("dashboard.routes.alarm_config.load_alarm_config", side_effect=CosmosUnavailableError("down")),
+            patch("dashboard.routes.alarm_config.save_alarm_config", mock_save),
+        ):
+            resp = client.post(
+                "/alarms/config?flow=phw-to-mpi",
+                data={"a1-alerting_gap_phw-to-mpi": "30"},
+            )
+
+        assert resp.status_code == 503
+        mock_save.assert_not_called()
+        assert b"save aborted to prevent data loss" in resp.data
+
+    def test_returns_503_when_save_config_returns_false(self, client: FlaskClient) -> None:
+        with (
+            patch("dashboard.routes.alarm_config.get_flows", return_value=FLOWS),
+            patch("dashboard.routes.alarm_config.get_config_page_data", return_value=A1_RULES),
+            patch("dashboard.routes.alarm_config.get_alarm2_config_page_data", return_value=[]),
+            patch("dashboard.routes.alarm_config.get_alarm3_config_page_data", return_value=[]),
+            patch("dashboard.routes.alarm_config.load_alarm_config", return_value=_stored(A1_RULES)),
+            patch("dashboard.routes.alarm_config.save_alarm_config", return_value=False),
+        ):
+            resp = client.post(
+                "/alarms/config?flow=phw-to-mpi",
+                data={"a1-alerting_gap_phw-to-mpi": "30"},
+            )
+
+        assert resp.status_code == 503
+        assert b"Could not persist alarm configuration" in resp.data
+
+    def test_deleting_rule_also_disables_alarm_enabled(self, client: FlaskClient, saves: dict[int, MagicMock]) -> None:
+        resp = client.post("/alarms/config?flow=phw-to-mpi", data={"a1-delete_phw-to-mpi": "1"})
+        assert resp.status_code == 200
+        saved_rule = saves[1].call_args[0][0]["rules"]["phw-to-mpi"]
+        assert saved_rule["deleted"] is True
+        assert saved_rule["alarm_enabled"] is False

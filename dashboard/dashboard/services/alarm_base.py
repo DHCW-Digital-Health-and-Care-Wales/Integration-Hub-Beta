@@ -27,36 +27,77 @@ from threading import Lock
 
 from dashboard import config
 from dashboard.services import alarm_pauses, cosmos_store
+from dashboard.services.alarm_time_utils import get_current_period
 
 log = logging.getLogger(__name__)
+
+
+def should_send_email(rule_cfg: dict, now: datetime) -> bool:
+    """Return True when an alarm rule is permitted to send an alert email at *now*.
+
+    Respects both ``email_alerts_enabled`` and ``email_ooh_enabled``: when
+    ``email_ooh_enabled`` is False, alert emails are only sent during UK Day
+    hours (Monday–Friday 09:00–17:00 UK time) and are suppressed during
+    Evening and Weekend periods.
+    """
+    if not rule_cfg.get("email_alerts_enabled", False):
+        return False
+    if get_current_period(now) == "day":
+        return True
+    return bool(rule_cfg.get("email_ooh_enabled", False))
 
 # Short-TTL in-memory cache for alarm config documents (invalidated on write).
 # Prevents every page render (/, /flows, /alarms) from issuing 3 sequential
 # Cosmos DB point reads when rules haven't changed.
 _config_cache_lock = Lock()
 _config_cache: dict[tuple[str, str], tuple[dict, float]] = {}
+_config_cache_gen: dict[str, int] = {"n": 0}
 
 
 def invalidate_config_cache(partition_key: str | None = None, config_doc_id: str = "config") -> None:
     """Clear cached alarm config for one alarm (or all alarms when ``partition_key`` is None)."""
     with _config_cache_lock:
+        _config_cache_gen["n"] += 1
         if partition_key is None:
             _config_cache.clear()
         else:
             _config_cache.pop((partition_key, config_doc_id), None)
 
 
-def load_config(partition_key: str, config_doc_id: str = "config") -> dict:
-    """Load an alarm's rule config from Cosmos DB (short-TTL cached). Returns empty config when none is stored."""
+def load_config(partition_key: str, config_doc_id: str = "config", *, strict: bool = False) -> dict:
+    """Load an alarm's rule config from Cosmos DB (short-TTL cached).
+
+    With ``strict=True``, bypasses the cache and raises
+    :class:`~dashboard.services.cosmos_store.CosmosUnavailableError` on a transient
+    Cosmos read failure so write paths never merge into a fake empty dict and wipe
+    other flows' rules. Non-strict reads never cache failed Cosmos reads.
+    """
     cache_key = (partition_key, config_doc_id)
     ttl = config.API_CACHE_TTL
-    now = time.monotonic()
+    stale_fallback: dict | None = None
     with _config_cache_lock:
         cached = _config_cache.get(cache_key)
-        if cached is not None and (now - cached[1]) <= ttl:
+        if not strict and cached is not None and (time.monotonic() - cached[1]) <= ttl:
             return copy.deepcopy(cached[0])
+        if cached is not None:
+            stale_fallback = copy.deepcopy(cached[0])
+        read_gen = _config_cache_gen["n"]
 
-    doc = cosmos_store.get_document(partition_key, config_doc_id)
+    try:
+        if strict or cosmos_store.is_configured():
+            try:
+                doc = cosmos_store.get_document(partition_key, config_doc_id, strict=True)
+            except TypeError:
+                # Compatible with unit tests that patch get_document without accepting strict=.
+                doc = cosmos_store.get_document(partition_key, config_doc_id)
+        else:
+            doc = cosmos_store.get_document(partition_key, config_doc_id)
+    except cosmos_store.CosmosUnavailableError:
+        if strict:
+            raise
+        # Do not poison the cache with an empty config on transient Cosmos outages.
+        return stale_fallback if stale_fallback is not None else {"rules": {}}
+
     if not doc:
         result: dict = {"rules": {}}
     else:
@@ -64,14 +105,16 @@ def load_config(partition_key: str, config_doc_id: str = "config") -> dict:
         result = doc
 
     with _config_cache_lock:
-        _config_cache[cache_key] = (copy.deepcopy(result), time.monotonic())
+        if _config_cache_gen["n"] == read_gen:
+            _config_cache[cache_key] = (copy.deepcopy(result), time.monotonic())
     return result
 
 
-def save_config(partition_key: str, cfg: dict, config_doc_id: str = "config") -> None:
+def save_config(partition_key: str, cfg: dict, config_doc_id: str = "config") -> bool:
     """Persist an alarm's rule config to Cosmos DB and invalidate its cached copy."""
-    cosmos_store.upsert_document(partition_key, config_doc_id, cfg, doc_type="alarm_config")
+    ok = cosmos_store.upsert_document(partition_key, config_doc_id, cfg, doc_type="alarm_config")
     invalidate_config_cache(partition_key, config_doc_id)
+    return ok
 
 
 def load_state(partition_key: str, state_doc_id: str = "state") -> dict:

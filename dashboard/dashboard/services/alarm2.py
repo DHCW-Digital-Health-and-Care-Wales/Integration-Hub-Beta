@@ -27,7 +27,6 @@ Status values returned per rule:
 from __future__ import annotations
 
 import logging
-import math
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -67,14 +66,14 @@ KNOWN_RULES: list[dict] = [
 # ---------------------------------------------------------------------------
 
 
-def load_alarm2_config() -> dict:
+def load_alarm2_config(*, strict: bool = False) -> dict:
     """Load Alarm 2 config from Cosmos DB. Returns empty config when none is stored."""
-    return alarm_base.load_config(COSMOS_PK, CONFIG_DOC_ID)
+    return alarm_base.load_config(COSMOS_PK, CONFIG_DOC_ID, strict=strict)
 
 
-def save_alarm2_config(cfg: dict) -> None:
+def save_alarm2_config(cfg: dict) -> bool:
     """Persist Alarm 2 config to Cosmos DB."""
-    alarm_base.save_config(COSMOS_PK, cfg, CONFIG_DOC_ID)
+    return alarm_base.save_config(COSMOS_PK, cfg, CONFIG_DOC_ID)
 
 
 def _load_alarm2_state() -> dict:
@@ -148,24 +147,15 @@ def _applicable_threshold(rule_cfg: dict, now: datetime) -> int:
 # ---------------------------------------------------------------------------
 
 
-def get_last_sent_times_by_workflow(workflow_ids: list[str], lookback_days: int = 3) -> dict[str, datetime | None]:
-    """Query Log Analytics for the most recent messages_sent metric per workflow_id.
+_FAST_LOOKBACK_DAYS = 2
+_FULL_LOOKBACK_DAYS = 30
 
-    Args:
-        workflow_ids:   List of workflow IDs to query.
-        lookback_days:  How far back to search. Should be at least
-                        ceil(max_threshold_minutes / 1440) so that a workflow
-                        inactive for longer than its threshold returns a real
-                        last-seen time rather than no row (which would produce
-                        'unknown' instead of 'critical').
+
+def _query_last_sent_times(safe_ids: list[str], lookback_days: int) -> dict[str, datetime | None] | None:
+    """Run a single Log Analytics query for the most recent messages_sent over *lookback_days*.
+
+    Returns ``{workflow_id: last_sent_dt}`` on success, or ``None`` if the query failed.
     """
-    if not config.AZURE_LOG_ANALYTICS_WORKSPACE_ID or not workflow_ids:
-        return {wid: None for wid in workflow_ids}
-
-    safe_ids = [re.sub(r"[^a-zA-Z0-9\-_]", "", wid) for wid in workflow_ids if wid]
-    if not safe_ids:
-        return {wid: None for wid in workflow_ids}
-
     ids_kql = ", ".join(f'"{w}"' for w in safe_ids)
     resource_filter = ""
     if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
@@ -186,10 +176,11 @@ def get_last_sent_times_by_workflow(workflow_ids: list[str], lookback_days: int 
             workspace_id=config.AZURE_LOG_ANALYTICS_WORKSPACE_ID,
             query=query,
             timespan=timedelta(days=lookback_days),
+            server_timeout=20,
         )
         if response.status != LogsQueryStatus.SUCCESS:
-            log.warning("get_last_sent_times_by_workflow: partial/failed query")
-            return {wid: None for wid in workflow_ids}
+            log.warning("get_last_sent_times_by_workflow: partial/failed query (lookback=%dd)", lookback_days)
+            return None
 
         found: dict[str, datetime | None] = {}
         for table in response.tables:
@@ -199,12 +190,47 @@ def get_last_sent_times_by_workflow(workflow_ids: list[str], lookback_days: int 
                 ts = _parse_dt(row_dict.get("last_message"))
                 if wid:
                     found[wid] = ts
+        return found
+    except Exception as exc:
+        log.error("Failed to fetch last sent times (lookback=%dd): %s", lookback_days, exc)
+        return None
 
+
+def get_last_sent_times_by_workflow(
+    workflow_ids: list[str], lookback_days: int | None = None
+) -> dict[str, datetime | None]:
+    """Query Log Analytics for the most recent messages_sent metric per workflow_id.
+
+    When ``lookback_days`` is ``None`` (default for alarm evaluation), uses a fast
+    2-day query first and falls back to a 30-day query only for workflows absent
+    from the fast window so multi-day/weekend outages do not drop to ``unknown``.
+    When an explicit ``lookback_days`` integer is supplied, runs a single query over
+    that exact window.
+    """
+    if not config.AZURE_LOG_ANALYTICS_WORKSPACE_ID or not workflow_ids:
+        return {wid: None for wid in workflow_ids}
+
+    safe_ids = list(dict.fromkeys(s for wid in workflow_ids if wid and (s := re.sub(r"[^a-zA-Z0-9\-_]", "", wid))))
+    if not safe_ids:
+        return {wid: None for wid in workflow_ids}
+
+    if lookback_days is not None:
+        found = _query_last_sent_times(safe_ids, lookback_days)
+        if found is None:
+            return {wid: None for wid in workflow_ids}
         return {wid: found.get(wid) for wid in workflow_ids}
 
-    except Exception as exc:
-        log.error("Failed to fetch last sent times: %s", exc)
+    found = _query_last_sent_times(safe_ids, _FAST_LOOKBACK_DAYS)
+    if found is None:
         return {wid: None for wid in workflow_ids}
+
+    missing = [wid for wid in safe_ids if wid not in found]
+    if missing:
+        fallback = _query_last_sent_times(missing, _FULL_LOOKBACK_DAYS)
+        if fallback:
+            found.update(fallback)
+
+    return {wid: found.get(wid) for wid in workflow_ids}
 
 
 # ---------------------------------------------------------------------------
@@ -324,24 +350,9 @@ def get_alarm2_status() -> list[dict]:
         )
     )
 
-    # Derive lookback from the largest configured threshold across all enabled rules
-    # so that a workflow inactive longer than its threshold returns a real timestamp
-    # (not a missing row, which would yield 'unknown' instead of 'critical').
-    max_threshold_minutes = max(
-        (
-            max(
-                int(rules_cfg.get(r["id"], {}).get("day_threshold_minutes", DEFAULT_DAY_THRESHOLD)),
-                int(rules_cfg.get(r["id"], {}).get("evening_threshold_minutes", DEFAULT_EVENING_THRESHOLD)),
-                int(rules_cfg.get(r["id"], {}).get("weekend_threshold_minutes", DEFAULT_WEEKEND_THRESHOLD)),
-            )
-            for r in enabled_rules
-        ),
-        default=DEFAULT_WEEKEND_THRESHOLD,
-    )
-    # Convert to days, add 1-day buffer, cap at 30 days (Log Analytics typical retention).
-    lookback_days = min(math.ceil(max_threshold_minutes / 1440) + 1, 30)
-
-    last_times = get_last_sent_times_by_workflow(workflow_ids, lookback_days=lookback_days)
+    # Use two-stage 2-day → 30-day fallback so active flows stay fast while
+    # multi-day/weekend outages still resolve a real timestamp instead of 'unknown'.
+    last_times = get_last_sent_times_by_workflow(workflow_ids)
     now = datetime.now(timezone.utc)
 
     state = _load_alarm2_state()
@@ -438,7 +449,7 @@ def get_alarm2_status() -> list[dict]:
                     "period_threshold": period_threshold,
                     "last_msg": last_msg,
                     "now": now,
-                    "email_alerts_enabled": rule_cfg.get("email_alerts_enabled", False),
+                    "email_alerts_enabled": alarm_base.should_send_email(rule_cfg, now),
                 }
             )
         else:
@@ -457,7 +468,7 @@ def get_alarm2_status() -> list[dict]:
                         "period_threshold": period_threshold,
                         "last_msg": last_msg,
                         "now": now,
-                        "email_alerts_enabled": rule_cfg.get("email_alerts_enabled", False),
+                        "email_alerts_enabled": alarm_base.should_send_email(rule_cfg, now),
                     }
                 )
             else:

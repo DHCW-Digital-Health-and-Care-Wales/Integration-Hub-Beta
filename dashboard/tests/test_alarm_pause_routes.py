@@ -254,3 +254,22 @@ class TestPausePagesAndListing:
             body = client.get("/api/status").get_json()
         assert body["pause_summary"] == {"active": 1, "scheduled": 0}
         assert body["alarm1_summary"]["paused"] == 1
+
+
+def test_patch_cached_rows_uses_copy_on_write_without_mutating_existing_snapshot() -> None:
+    from dashboard.routes.alarms import _patch_cached_rows  # noqa: PLC0415
+    from dashboard.services import cache  # noqa: PLC0415
+
+    original_row = {"id": "r1", "workflow_id": "phw-to-mpi", "status": "critical"}
+    original_list = [original_row]
+    cache.set_cached("alarms", original_list)
+
+    with patch.object(alarm_pauses, "list_pauses", return_value=[_stored_pause("p1")]):
+        _patch_cached_rows()
+
+    patched_list = cache.cache_data["alarms"]["data"]
+    assert patched_list is not original_list
+    assert patched_list[0] is not original_row
+    assert patched_list[0]["status"] == "paused"
+    # Existing snapshot held by concurrent readers must remain untouched.
+    assert original_row["status"] == "critical"

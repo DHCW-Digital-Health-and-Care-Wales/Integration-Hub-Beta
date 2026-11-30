@@ -135,8 +135,10 @@ def _patch_cached_rows(resumed: tuple[str, str] | None = None) -> None:
             entry = cache.cache_data.get(key)
             if not entry or not isinstance(entry.get("data"), list):
                 continue
-            rows: list[dict] = entry["data"]
-            for row in rows:
+            # Copy-on-write: never mutate or sort live cached lists/dicts in-place
+            # while concurrent Gunicorn threads may be iterating them.
+            patched: list[dict] = [dict(row) for row in entry["data"]]
+            for row in patched:
                 wid = (row.get("workflow_id") or "").strip()
                 pause = alarm_pauses.active_pause_for(pauses, alarm_type, row.get("id", ""), wid, now)
                 if pause is not None:
@@ -145,8 +147,9 @@ def _patch_cached_rows(resumed: tuple[str, str] | None = None) -> None:
                     row.get("pause_id") or resumed == (alarm_type, row.get("id"))
                 ):
                     row.update(status="unknown", **alarm_base.EMPTY_PAUSE_FIELDS)
-            alarm_pauses.annotate_scheduled(rows, alarm_type, pauses, now)
-            rows.sort(key=lambda r: _PAUSE_ORDER.get(r.get("status", ""), 9))
+            alarm_pauses.annotate_scheduled(patched, alarm_type, pauses, now)
+            patched.sort(key=lambda r: _PAUSE_ORDER.get(r.get("status", ""), 9))
+            entry["data"] = patched
             entry["ts"] = 0.0
 
 

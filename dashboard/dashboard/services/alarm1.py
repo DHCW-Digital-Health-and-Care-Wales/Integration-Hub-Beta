@@ -58,14 +58,14 @@ _FULL_LOOKBACK_DAYS = 30
 # ---------------------------------------------------------------------------
 
 
-def load_alarm_config() -> dict:
+def load_alarm_config(*, strict: bool = False) -> dict:
     """Load alarm config from Cosmos DB. Returns empty config when none is stored."""
-    return alarm_base.load_config(COSMOS_PK, CONFIG_DOC_ID)
+    return alarm_base.load_config(COSMOS_PK, CONFIG_DOC_ID, strict=strict)
 
 
-def save_alarm_config(cfg: dict) -> None:
+def save_alarm_config(cfg: dict) -> bool:
     """Persist alarm config to Cosmos DB."""
-    alarm_base.save_config(COSMOS_PK, cfg, CONFIG_DOC_ID)
+    return alarm_base.save_config(COSMOS_PK, cfg, CONFIG_DOC_ID)
 
 
 def _load_alarm_state() -> dict:
@@ -163,8 +163,11 @@ def _query_last_message_times(safe_ids: list[str], lookback_days: int) -> dict[s
     | where Message == "Integration Hub Event"
     | where Properties has "MESSAGE_RECEIVED"
     | where Properties has_any ({ids_kql})
-    | extend workflow_id = tostring(parse_json(Properties)["workflow_id"])
+    | extend props = parse_json(Properties)
+    | extend workflow_id = tostring(props["workflow_id"]),
+             event_type  = tostring(props["event_type"])
     | where workflow_id in ({ids_kql})
+    | where event_type == "MESSAGE_RECEIVED"
     | summarize last_message = max(TimeGenerated) by workflow_id
     """
     try:
@@ -173,6 +176,7 @@ def _query_last_message_times(safe_ids: list[str], lookback_days: int) -> dict[s
             workspace_id=config.AZURE_LOG_ANALYTICS_WORKSPACE_ID,
             query=query,
             timespan=timedelta(days=lookback_days),
+            server_timeout=20,
         )
         if response.status != LogsQueryStatus.SUCCESS:
             log.warning("get_last_message_times_by_workflow: partial/failed query (lookback=%dd)", lookback_days)
@@ -454,7 +458,7 @@ def get_alarm_status() -> list[dict]:
                     "period_threshold": period_threshold,
                     "last_msg": last_msg,
                     "now": now,
-                    "email_alerts_enabled": rule_cfg.get("email_alerts_enabled", False),
+                    "email_alerts_enabled": alarm_base.should_send_email(rule_cfg, now),
                 }
             )
         else:
@@ -473,7 +477,7 @@ def get_alarm_status() -> list[dict]:
                         "period_threshold": period_threshold,
                         "last_msg": last_msg,
                         "now": now,
-                        "email_alerts_enabled": rule_cfg.get("email_alerts_enabled", False),
+                        "email_alerts_enabled": alarm_base.should_send_email(rule_cfg, now),
                     }
                 )
             else:

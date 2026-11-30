@@ -322,7 +322,11 @@ class TestGetClient:
             cosmos_store._get_client()
 
         client_cls.assert_called_once_with(
-            "https://localhost:8081", credential="the-key", connection_verify=False, enable_endpoint_discovery=False
+            "https://localhost:8081",
+            credential="the-key",
+            connection_timeout=10,
+            connection_verify=False,
+            enable_endpoint_discovery=False,
         )
 
     def test_uses_azure_credential_when_key_absent(self) -> None:
@@ -336,7 +340,22 @@ class TestGetClient:
         ):
             cosmos_store._get_client()
 
-        client_cls.assert_called_once_with("https://acct.documents.azure.com", credential=sentinel)
+        client_cls.assert_called_once_with(
+            "https://acct.documents.azure.com", credential=sentinel, connection_timeout=10
+        )
+
+    def test_refuses_ssl_disable_when_localhost_is_only_a_substring(self) -> None:
+        with (
+            patch.object(cosmos_store.config, "COSMOS_ENDPOINT", "https://localhost.evil.example/"),
+            patch.object(cosmos_store.config, "COSMOS_KEY", "the-key"),
+            patch.object(cosmos_store.config, "COSMOS_DISABLE_SSL_VERIFY", True),
+            patch("dashboard.services.cosmos_store.CosmosClient") as client_cls,
+        ):
+            cosmos_store._get_client()
+
+        client_cls.assert_called_once_with(
+            "https://localhost.evil.example/", credential="the-key", connection_timeout=10
+        )
 
     def test_client_is_cached_singleton(self) -> None:
         with (
@@ -436,3 +455,19 @@ class TestGetContainer:
 
         assert cosmos_store.get_document("alarm1", "config") is None
         assert not cosmos_store._in_backoff()
+
+    def test_503_http_error_starts_backoff_and_strict_get_raises(self) -> None:
+        container = MagicMock(name="container")
+        container.read_item.side_effect = CosmosHttpResponseError(status_code=503, message="service unavailable")
+        cosmos_store._container_cache["container"] = container
+
+        with pytest.raises(cosmos_store.CosmosUnavailableError):
+            cosmos_store.get_document("alarm1", "config", strict=True)
+        assert cosmos_store._in_backoff()
+
+    def test_strict_get_returns_none_on_404(self) -> None:
+        container = MagicMock(name="container")
+        container.read_item.side_effect = CosmosResourceNotFoundError(message="missing")
+        cosmos_store._container_cache["container"] = container
+
+        assert cosmos_store.get_document("alarm1", "config", strict=True) is None

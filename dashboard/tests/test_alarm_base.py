@@ -229,3 +229,29 @@ class TestFormatDuration:
 
     def test_days(self) -> None:
         assert "day" in alarm_base.format_duration(1440)
+
+
+class TestShouldSendEmail:
+    # June 2026 is BST (UTC+1): Mon 12:00 UTC = 13:00 UK (day),
+    # Mon 18:00 UTC = 19:00 UK (evening), Sat 12:00 UTC = weekend.
+    MON_DAY = datetime(2026, 6, 22, 12, 0, tzinfo=timezone.utc)
+    MON_EVE = datetime(2026, 6, 22, 18, 0, tzinfo=timezone.utc)
+    SAT_MID = datetime(2026, 6, 27, 12, 0, tzinfo=timezone.utc)
+
+    def test_disabled_email_never_sends(self) -> None:
+        cfg = {"email_alerts_enabled": False, "email_ooh_enabled": True}
+        assert alarm_base.should_send_email(cfg, self.MON_DAY) is False
+        assert alarm_base.should_send_email(cfg, self.MON_EVE) is False
+        assert alarm_base.should_send_email(cfg, self.SAT_MID) is False
+
+    def test_email_on_ooh_off_sends_only_during_day(self) -> None:
+        cfg = {"email_alerts_enabled": True, "email_ooh_enabled": False}
+        assert alarm_base.should_send_email(cfg, self.MON_DAY) is True
+        assert alarm_base.should_send_email(cfg, self.MON_EVE) is False
+        assert alarm_base.should_send_email(cfg, self.SAT_MID) is False
+
+    def test_email_on_ooh_on_sends_during_all_periods(self) -> None:
+        cfg = {"email_alerts_enabled": True, "email_ooh_enabled": True}
+        assert alarm_base.should_send_email(cfg, self.MON_DAY) is True
+        assert alarm_base.should_send_email(cfg, self.MON_EVE) is True
+        assert alarm_base.should_send_email(cfg, self.SAT_MID) is True

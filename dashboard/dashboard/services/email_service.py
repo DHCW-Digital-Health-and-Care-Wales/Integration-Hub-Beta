@@ -16,9 +16,12 @@ break an alarm evaluation cycle.
 from __future__ import annotations
 
 import logging
+import math
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from threading import Lock
 from typing import Any
 
@@ -33,6 +36,12 @@ _cache_lock = Lock()
 
 _email_client_lock = Lock()
 _email_clients: dict[str, Any] = {}
+
+_secret_client_lock = Lock()
+_secret_clients: dict[str, Any] = {}
+
+_MAX_RETRY_WAIT_SECONDS = 60.0
+_POLLER_TIMEOUT_SECONDS = 30
 
 # Bounded daemon pool for background alert email delivery so ACS polling and
 # 429 retry-backoff sleeps never block alarm evaluation or HTTP worker threads.
@@ -54,10 +63,27 @@ def _get_email_client(connection_string: str) -> Any:
         return cached
 
 
+def _get_secret_client(vault_url: str) -> Any:
+    """Return a cached Key Vault SecretClient per vault URL."""
+    cached = _secret_clients.get(vault_url)
+    if cached is not None:
+        return cached
+    with _secret_client_lock:
+        cached = _secret_clients.get(vault_url)
+        if cached is None:
+            from azure.keyvault.secrets import SecretClient  # noqa: PLC0415
+
+            cached = SecretClient(vault_url=vault_url, credential=get_azure_credential())
+            _secret_clients[vault_url] = cached
+        return cached
+
+
 def _reset_clients_for_tests() -> None:
-    """Clear cached ACS EmailClient instances (used by unit tests)."""
+    """Clear cached ACS EmailClient and Key Vault SecretClient instances (used by unit tests)."""
     with _email_client_lock:
         _email_clients.clear()
+    with _secret_client_lock:
+        _secret_clients.clear()
 
 
 def dispatch_email(task: Callable[[], None]) -> Future[None]:
@@ -75,9 +101,7 @@ def dispatch_email(task: Callable[[], None]) -> Future[None]:
 def _fetch_from_key_vault() -> str | None:
     """Fetch the ACS connection string secret from Key Vault. Returns None on failure."""
     try:
-        from azure.keyvault.secrets import SecretClient  # noqa: PLC0415
-
-        client = SecretClient(vault_url=config.AZURE_KEY_VAULT_URL, credential=get_azure_credential())
+        client = _get_secret_client(config.AZURE_KEY_VAULT_URL)
         secret = client.get_secret(config.ACS_EMAIL_SECRET_NAME)
         return secret.value
     except Exception as exc:
@@ -88,26 +112,34 @@ def _fetch_from_key_vault() -> str | None:
 def get_acs_connection_string() -> str:
     """Resolve the ACS connection string, preferring a cached Key Vault fetch.
 
-    Falls back to ``config.ACS_CONNECTION_STRING`` (local-dev env var override) when
-    ``AZURE_KEY_VAULT_URL`` is not configured, or if the Key Vault fetch fails.
+    Falls back to a previously cached Key Vault secret on transient refresh failures
+    (keeping alert delivery alive through brief Key Vault blips), or to
+    ``config.ACS_CONNECTION_STRING`` when Key Vault is unconfigured or has never succeeded.
     """
     global _secret_cache, _secret_cache_expiry  # noqa: PLW0603
 
     if not config.AZURE_KEY_VAULT_URL:
         return config.ACS_CONNECTION_STRING
 
+    stale_secret: str | None = None
     with _cache_lock:
         now = time.monotonic()
         if _secret_cache and now < _secret_cache_expiry:
             return _secret_cache
+        stale_secret = _secret_cache
 
-        fetched = _fetch_from_key_vault()
-        if fetched:
+    fetched = _fetch_from_key_vault()
+    if fetched:
+        with _cache_lock:
             _secret_cache = fetched
-            _secret_cache_expiry = now + config.ACS_SECRET_CACHE_TTL
-            return fetched
+            _secret_cache_expiry = time.monotonic() + config.ACS_SECRET_CACHE_TTL
+        return fetched
 
-    # Key Vault fetch failed — fall back to env var (may be empty).
+    if stale_secret:
+        log.warning("Key Vault refresh failed — continuing with previously cached ACS connection string")
+        return stale_secret
+
+    # Key Vault fetch failed with no cached secret — fall back to env var (may be empty).
     log.warning("Falling back to ACS_CONNECTION_STRING env var after Key Vault fetch failure")
     return config.ACS_CONNECTION_STRING
 
@@ -115,8 +147,9 @@ def get_acs_connection_string() -> str:
 def _retry_after_seconds(exc: Exception, attempt: int) -> float:
     """Determine how long to wait before retrying after a throttling error.
 
-    Prefers the server-provided ``Retry-After`` header (seconds) when present,
-    falling back to exponential backoff based on ``ALERT_EMAIL_RETRY_BACKOFF_SECONDS``.
+    Prefers the server-provided ``Retry-After`` header (delta-seconds or RFC 9110
+    HTTP-date) capped to ``_MAX_RETRY_WAIT_SECONDS``, falling back to capped
+    exponential backoff based on ``ALERT_EMAIL_RETRY_BACKOFF_SECONDS``.
     """
     response = getattr(exc, "response", None)
     headers = getattr(response, "headers", None) if response is not None else None
@@ -124,11 +157,20 @@ def _retry_after_seconds(exc: Exception, attempt: int) -> float:
         retry_after = headers.get("Retry-After") or headers.get("retry-after")
         if retry_after:
             try:
-                return max(float(retry_after), 0.0)
+                parsed_float = float(retry_after)
+                if math.isfinite(parsed_float):
+                    return min(max(parsed_float, 0.0), _MAX_RETRY_WAIT_SECONDS)
             except ValueError:
-                pass
+                try:
+                    retry_dt = parsedate_to_datetime(str(retry_after))
+                    if retry_dt.tzinfo is None:
+                        retry_dt = retry_dt.replace(tzinfo=timezone.utc)
+                    delta = (retry_dt - datetime.now(timezone.utc)).total_seconds()
+                    return min(max(delta, 0.0), _MAX_RETRY_WAIT_SECONDS)
+                except (TypeError, ValueError):
+                    pass
 
-    return config.ALERT_EMAIL_RETRY_BACKOFF_SECONDS * (2**attempt)
+    return min(config.ALERT_EMAIL_RETRY_BACKOFF_SECONDS * (2**attempt), _MAX_RETRY_WAIT_SECONDS)
 
 
 def _is_throttling_error(exc: Exception) -> bool:
@@ -171,7 +213,7 @@ def send_alert_email(subject: str, html_body: str) -> bool:
         for attempt in range(max_retries + 1):
             try:
                 poller = client.begin_send(message)
-                poller.result()
+                poller.result(timeout=_POLLER_TIMEOUT_SECONDS)
                 log.info("Alert email sent to %s: %s", config.ALERT_EMAIL_TO, subject)
                 return True
             except Exception as exc:

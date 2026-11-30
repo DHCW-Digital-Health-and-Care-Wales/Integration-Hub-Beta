@@ -678,7 +678,9 @@ class TestDiscoverFlowsWithFlowTag:
 def test_get_container_apps_client_caches_per_subscription() -> None:
     with (
         patch.object(arm, "get_azure_credential", return_value=object()),
-        patch.object(arm, "ContainerAppsAPIClient", side_effect=lambda _c, sub: SimpleNamespace(sub=sub)) as mock_cls,
+        patch.object(
+            arm, "ContainerAppsAPIClient", side_effect=lambda _c, sub, **_kw: SimpleNamespace(sub=sub)
+        ) as mock_cls,
     ):
         with patch.object(arm.config, "AZURE_SUBSCRIPTION_ID", "sub-1"):
             c1 = arm._get_container_apps_client()
@@ -689,3 +691,22 @@ def test_get_container_apps_client_caches_per_subscription() -> None:
     assert c1 is c2
     assert c3 is not c1
     assert mock_cls.call_count == 2
+
+
+def test_discover_flows_returns_deep_copy_isolating_cache_from_caller_mutation() -> None:
+    apps = [
+        _app(
+            "wds-hl7server-ca",
+            {"WORKFLOW_ID": "wds-to-mpi", "EGRESS_TOPIC_NAME": "sbt-wds"},
+            target_port=2582,
+        )
+    ]
+    with (
+        patch.object(arm, "_is_configured", return_value=True),
+        patch.object(arm, "_list_container_apps", return_value=apps),
+    ):
+        first = arm.discover_flows(force=True)
+        first["wds-to-mpi"]["subscriptions"].append({"name": "mutated-by-caller"})
+        second = arm.discover_flows(force=False)
+
+    assert second["wds-to-mpi"]["subscriptions"] == []

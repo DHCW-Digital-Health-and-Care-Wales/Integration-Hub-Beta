@@ -63,14 +63,14 @@ KNOWN_RULES: list[dict] = [
 # ---------------------------------------------------------------------------
 
 
-def load_alarm3_config() -> dict:
+def load_alarm3_config(*, strict: bool = False) -> dict:
     """Load Alarm 3 config from Cosmos DB. Returns empty config when none is stored."""
-    return alarm_base.load_config(COSMOS_PK, CONFIG_DOC_ID)
+    return alarm_base.load_config(COSMOS_PK, CONFIG_DOC_ID, strict=strict)
 
 
-def save_alarm3_config(cfg: dict) -> None:
+def save_alarm3_config(cfg: dict) -> bool:
     """Persist Alarm 3 config to Cosmos DB."""
-    alarm_base.save_config(COSMOS_PK, cfg, CONFIG_DOC_ID)
+    return alarm_base.save_config(COSMOS_PK, cfg, CONFIG_DOC_ID)
 
 
 def _load_alarm3_state() -> dict:
@@ -135,10 +135,13 @@ def _window_label(minutes: int) -> str:
 
 def _query_window_failures(window_minutes: int, window_rules: list[dict]) -> dict[str, int | None]:
     """Query MESSAGE_FAILED counts for a group of rules sharing *window_minutes*."""
-    safe_ids = list(dict.fromkeys(re.sub(r"[^a-zA-Z0-9_\-]", "", r["workflow_id"]) for r in window_rules))
-    safe_ids = [s for s in safe_ids if s]
+    rule_safe_ids = {
+        r["id"]: re.sub(r"[^a-zA-Z0-9_\-]", "", r.get("workflow_id") or "")
+        for r in window_rules
+    }
+    safe_ids = list(dict.fromkeys(s for s in rule_safe_ids.values() if s))
     if not safe_ids:
-        return {r["id"]: 0 for r in window_rules}
+        return {r["id"]: None for r in window_rules}
 
     ids_kql = ", ".join(f'"{s}"' for s in safe_ids)
     resource_filter = ""
@@ -166,6 +169,7 @@ def _query_window_failures(window_minutes: int, window_rules: list[dict]) -> dic
             workspace_id=config.AZURE_LOG_ANALYTICS_WORKSPACE_ID,
             query=query,
             timespan=timedelta(minutes=window_minutes),
+            server_timeout=20,
         )
         if response.status != LogsQueryStatus.SUCCESS:
             log.warning("alarm3 query partial/failed for window=%dm", window_minutes)
@@ -180,8 +184,11 @@ def _query_window_failures(window_minutes: int, window_rules: list[dict]) -> dic
                 if wid:
                     found[wid] = int(val) if val is not None else 0
 
-        # Missing key = no failures found in window → count is 0
-        return {r["id"]: found.get(r["workflow_id"].strip(), 0) for r in window_rules}
+        # Empty workflow_id → unknown (None); valid workflow with no rows → 0 failures.
+        return {
+            r["id"]: (found.get(rule_safe_ids[r["id"]], 0) if rule_safe_ids[r["id"]] else None)
+            for r in window_rules
+        }
     except Exception as exc:
         log.error("alarm3 query failed for window=%dm: %s", window_minutes, exc)
         return {r["id"]: None for r in window_rules}
@@ -387,7 +394,7 @@ def get_alarm3_status() -> list[dict]:
                     "window_minutes": int(rule_cfg.get("window_duration_minutes", DEFAULT_WINDOW_MINUTES)),
                     "workflow_id": rule_cfg.get("workflow_id", rule.get("workflow_id", "")),
                     "now": now,
-                    "email_alerts_enabled": rule_cfg.get("email_alerts_enabled", False),
+                    "email_alerts_enabled": alarm_base.should_send_email(rule_cfg, now),
                 }
             )
         else:
@@ -406,7 +413,7 @@ def get_alarm3_status() -> list[dict]:
                         "window_minutes": int(rule_cfg.get("window_duration_minutes", DEFAULT_WINDOW_MINUTES)),
                         "workflow_id": rule_cfg.get("workflow_id", rule.get("workflow_id", "")),
                         "now": now,
-                        "email_alerts_enabled": rule_cfg.get("email_alerts_enabled", False),
+                        "email_alerts_enabled": alarm_base.should_send_email(rule_cfg, now),
                     }
                 )
             else:
@@ -462,8 +469,16 @@ def _all_known_rules(rules_cfg: dict) -> list[dict]:
     merged: list[dict] = []
     for r in KNOWN_RULES:
         seen.add(r["id"])
-        if not rules_cfg.get(r["id"], {}).get("deleted", False):
-            merged.append(r)
+        rule_data = rules_cfg.get(r["id"], {})
+        if not rule_data.get("deleted", False):
+            merged.append(
+                {
+                    **r,
+                    "display_name": rule_data.get("display_name") or r.get("display_name", r["id"]),
+                    "workflow_id": rule_data.get("workflow_id", r.get("workflow_id", "")),
+                    "window_duration_minutes": int(rule_data.get("window_duration_minutes", DEFAULT_WINDOW_MINUTES)),
+                }
+            )
     for rid, rule_data in rules_cfg.items():
         if rid not in seen and not rule_data.get("deleted", False):
             merged.append(
@@ -471,6 +486,7 @@ def _all_known_rules(rules_cfg: dict) -> list[dict]:
                     "id": rid,
                     "display_name": rule_data.get("display_name", rid),
                     "workflow_id": rule_data.get("workflow_id", ""),
+                    "window_duration_minutes": int(rule_data.get("window_duration_minutes", DEFAULT_WINDOW_MINUTES)),
                 }
             )
     return merged

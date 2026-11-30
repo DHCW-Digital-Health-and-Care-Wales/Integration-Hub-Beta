@@ -36,7 +36,12 @@ def _get_client() -> Any:
     with _sb_client_lock:
         cached = _sb_clients.get(sub_id)
         if cached is None:
-            cached = ServiceBusManagementClient(get_azure_credential(), sub_id)
+            cached = ServiceBusManagementClient(
+                get_azure_credential(),
+                sub_id,
+                connection_timeout=10,
+                read_timeout=20,
+            )
             _sb_clients[sub_id] = cached
         return cached
 

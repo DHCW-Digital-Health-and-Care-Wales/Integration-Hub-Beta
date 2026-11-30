@@ -173,3 +173,32 @@ class TestSingleflightAndEviction:
         assert "dyn-1" not in cache.cache_data
         assert "dyn-2" in cache.cache_data
         assert "dyn-3" in cache.cache_data
+
+    def test_multi_cached_nowait_coalesces_concurrent_cold_misses(self) -> None:
+        import threading  # noqa: PLC0415
+        from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+        started = threading.Event()
+        release = threading.Event()
+        calls: list[int] = []
+
+        def slow_builder() -> list[str]:
+            calls.append(1)
+            started.set()
+            release.wait(timeout=2.0)
+            return ["once"]
+
+        items = [("cold-multi-key", slow_builder, 60.0)]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            f1 = pool.submit(cache.multi_cached_nowait, items)
+            assert started.wait(timeout=2.0)
+            others = [pool.submit(cache.multi_cached_nowait, items) for _ in range(3)]
+            release.set()
+            results = [f1.result()] + [f.result() for f in others]
+
+        assert results == [[["once"]]] * 4
+        assert len(calls) == 1
+
+    def test_striped_key_locks_stay_bounded(self) -> None:
+        locks = {id(cache._get_key_lock(f"dynamic-key-{i}")) for i in range(500)}
+        assert len(locks) <= cache._KEY_LOCK_STRIPES

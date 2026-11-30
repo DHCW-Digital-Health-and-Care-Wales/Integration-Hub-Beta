@@ -27,8 +27,9 @@ COPY dashboard/ /app/dashboard/
 COPY translations/ /app/translations/
 RUN uv --native-tls sync --locked --no-dev
 
-# Compile Babel translation catalogs (.po → .mo)
-RUN uv run pybabel compile -d /app/translations
+# Compile Babel translation catalogs (.po → .mo) using the synced venv directly
+# (avoid `uv run`, which would re-sync the dev dependency group into /app/.venv)
+RUN /app/.venv/bin/pybabel compile -d /app/translations
 
 # Place executables in the environment at the front of the path
 ENV PATH="/app/.venv/bin:$PATH"

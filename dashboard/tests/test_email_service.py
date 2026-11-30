@@ -260,3 +260,27 @@ class TestClientCachingAndAsyncDispatch:
         with caplog.at_level("ERROR", logger="dashboard.services.email_service"):
             email_service.dispatch_email(_boom).result(timeout=2.0)
         assert any("Background alert email task failed" in r.message for r in caplog.records)
+
+    def test_stale_key_vault_secret_reused_when_refresh_fails(self) -> None:
+        email_service._secret_cache = "endpoint=cached-valid"
+        email_service._secret_cache_expiry = 0.0
+        with (
+            patch.object(email_service.config, "AZURE_KEY_VAULT_URL", "https://kv.vault.azure.net/"),
+            patch.object(email_service.config, "ACS_CONNECTION_STRING", ""),
+            patch.object(email_service, "_fetch_from_key_vault", return_value=None),
+        ):
+            assert email_service.get_acs_connection_string() == "endpoint=cached-valid"
+        email_service._secret_cache = None
+
+    def test_retry_after_caps_huge_values_and_parses_http_date(self) -> None:
+        huge = Exception("429")
+        huge.response = MagicMock(headers={"Retry-After": "99999"})  # type: ignore[attr-defined]
+        assert email_service._retry_after_seconds(huge, 0) == email_service._MAX_RETRY_WAIT_SECONDS
+
+        nan_exc = Exception("429")
+        nan_exc.response = MagicMock(headers={"Retry-After": "nan"})  # type: ignore[attr-defined]
+        assert email_service._retry_after_seconds(nan_exc, 0) <= email_service._MAX_RETRY_WAIT_SECONDS
+
+        http_date = Exception("429")
+        http_date.response = MagicMock(headers={"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"})  # type: ignore[attr-defined]
+        assert email_service._retry_after_seconds(http_date, 0) == 0.0
