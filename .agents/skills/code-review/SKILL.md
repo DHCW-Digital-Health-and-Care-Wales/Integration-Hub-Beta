@@ -3,7 +3,7 @@ name: code-review
 description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
 ---
 
-Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
+Two-axis review of the changes since a fixed point the user supplies (committed `HEAD`, or the working tree for work-in-progress reviews):
 
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
@@ -16,11 +16,16 @@ Mechanical CI checks (`ruff`, `bandit`, `mypy`, `uv audit`, unit tests) are cove
 
 ### 1. Pin the fixed point
 
-Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
+Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
 
-Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so the comparison is against the merge-base). Also note the list of commits via `git log <fixed-point>..HEAD --oneline`.
+First confirm the fixed point resolves (`git rev-parse <fixed-point>`). Then choose the diff command based on whether uncommitted work-in-progress changes are in scope:
 
-Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
+- **Committed branch / PR review** (clean working tree, or user asks to review committed changes only): capture `git diff <fixed-point>...HEAD` (three-dot, comparing merge-base to `HEAD`).
+- **Work-in-progress (WIP) review** (dirty working tree or user asks to review uncommitted changes): resolve `BASE=$(git merge-base <fixed-point> HEAD)` and capture `git diff "$BASE"` so committed branch changes plus staged and unstaged edits are all included (when `<fixed-point>` is `HEAD`, `git diff HEAD` is equivalent). Check `git status --short` for untracked files and include only the intended untracked files that belong to the change — confirm with the user if unrelated local scratch or doc files are present.
+
+Also note the list of commits via `git log <fixed-point>..HEAD --oneline` (may be empty for uncommitted-only WIP).
+
+Before going further, confirm there is something to review (the diff is non-empty, or at least one intended untracked file is included). A bad ref or empty review surface should fail here, not inside two parallel sub-agents.
 
 ### 2. Identify the spec source
 
@@ -61,13 +66,13 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 **Standards sub-agent prompt** should include:
 
-- The full diff command and commit list.
+- The full diff command (plus any intended untracked file paths for WIP reviews) and commit list.
 - The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
 
 **Spec sub-agent prompt** should include:
 
-- The diff command and commit list.
+- The full diff command (plus any intended untracked file paths for WIP reviews) and commit list.
 - The path or fetched contents of the spec.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
 
