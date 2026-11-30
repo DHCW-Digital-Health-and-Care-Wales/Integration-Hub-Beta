@@ -7,7 +7,7 @@ from collections.abc import Generator
 from pathlib import Path
 
 import pytest
-from flask import Flask, jsonify, render_template_string, url_for
+from flask import Flask, jsonify, render_template_string, session, url_for
 from flask.testing import FlaskClient
 
 from dashboard import http_performance
@@ -24,6 +24,7 @@ def static_dir(tmp_path: Path) -> Path:
 @pytest.fixture()
 def client(static_dir: Path) -> Generator[FlaskClient, None, None]:
     flask_app = Flask(__name__, static_folder=str(static_dir))
+    flask_app.secret_key = "test-secret"
     http_performance.register(flask_app)
 
     @flask_app.route("/big")
@@ -43,6 +44,11 @@ def client(static_dir: Path) -> Generator[FlaskClient, None, None]:
         resp = jsonify({"ok": True})
         resp.set_cookie("demo", "1")
         return resp
+
+    @flask_app.route("/set-session", methods=["POST"])
+    def set_session():  # type: ignore[no-untyped-def]
+        session["lang"] = "cy"
+        return jsonify({"ok": True})
 
     with flask_app.test_client() as c:
         yield c
@@ -121,6 +127,15 @@ class TestSecurityHeadersAndCsrf:
         assert "Strict-Transport-Security" in resp.headers
         set_cookie = resp.headers.get("Set-Cookie", "")
         assert "Secure" in set_cookie
+
+    def test_https_session_cookie_carries_secure_flag_while_http_does_not(self, client: FlaskClient) -> None:
+        https_resp = client.post("/set-session", base_url="https://dashboard.example")
+        https_cookies = https_resp.headers.getlist("Set-Cookie")
+        assert any(c.startswith("session=") and "Secure" in c for c in https_cookies)
+
+        http_resp = client.post("/set-session", base_url="http://localhost")
+        http_cookies = http_resp.headers.getlist("Set-Cookie")
+        assert any(c.startswith("session=") and "Secure" not in c for c in http_cookies)
 
     def test_csrf_blocks_cross_site_sec_fetch_site(self, client: FlaskClient) -> None:
         resp = client.post("/mutate", headers={"Sec-Fetch-Site": "cross-site"})

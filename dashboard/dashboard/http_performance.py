@@ -11,7 +11,8 @@ import os
 from typing import Any
 from urllib.parse import urlparse
 
-from flask import Flask, Response, abort, request
+from flask import Flask, Response, abort, has_request_context, request
+from flask.sessions import SecureCookieSessionInterface
 from flask_compress import Compress
 from werkzeug.security import safe_join
 
@@ -51,9 +52,25 @@ def _asset_version(app: Flask, filename: str) -> str | None:
     return version
 
 
+class _RequestAwareSessionInterface(SecureCookieSessionInterface):
+    """Apply the ``Secure`` flag to Flask session cookies on HTTPS requests.
+
+    Flask persists session cookies after ``after_request`` hooks run, so
+    rewriting ``Set-Cookie`` headers in ``after_request`` misses the session
+    cookie. Overriding ``get_cookie_secure`` ensures HTTPS requests (including
+    TLS-terminated Azure Container Apps traffic via ``ProxyFix``) mark session
+    cookies ``Secure`` while plain HTTP local dev and tests keep working.
+    """
+
+    def get_cookie_secure(self, app: Flask) -> bool:
+        return bool(super().get_cookie_secure(app) or (has_request_context() and request.is_secure))
+
+
 def register(app: Flask) -> None:
     """Enable response compression and fingerprinted, long-lived static asset caching."""
     Compress(app)
+    if type(app.session_interface) is SecureCookieSessionInterface:
+        app.session_interface = _RequestAwareSessionInterface()
 
     @app.url_defaults
     def _add_asset_version(endpoint: str, values: dict[str, Any]) -> None:

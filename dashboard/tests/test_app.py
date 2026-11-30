@@ -1477,6 +1477,7 @@ class TestUIQuickWins:
         assert 'aria-current="page"' in index_html
         assert 'type="button" id="theme-toggle"' in index_html
         assert 'role="link"' not in index_html
+        assert "setAttribute('role', 'button')" not in index_html
         assert "window.QUEUE_WARN_THRESHOLD" in flows_html
         assert "window.QUEUE_CRIT_THRESHOLD" in flows_html
         assert 'initSortableTable("queue-inventory-table")' in sb_html

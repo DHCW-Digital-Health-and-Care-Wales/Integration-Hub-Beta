@@ -42,6 +42,8 @@ _secret_clients: dict[str, Any] = {}
 
 _MAX_RETRY_WAIT_SECONDS = 60.0
 _POLLER_TIMEOUT_SECONDS = 30
+_AZURE_SDK_CONNECTION_TIMEOUT = 10
+_AZURE_SDK_READ_TIMEOUT = 20
 
 # Bounded daemon pool for background alert email delivery so ACS polling and
 # 429 retry-backoff sleeps never block alarm evaluation or HTTP worker threads.
@@ -73,7 +75,12 @@ def _get_secret_client(vault_url: str) -> Any:
         if cached is None:
             from azure.keyvault.secrets import SecretClient  # noqa: PLC0415
 
-            cached = SecretClient(vault_url=vault_url, credential=get_azure_credential())
+            cached = SecretClient(
+                vault_url=vault_url,
+                credential=get_azure_credential(),
+                connection_timeout=_AZURE_SDK_CONNECTION_TIMEOUT,
+                read_timeout=_AZURE_SDK_READ_TIMEOUT,
+            )
             _secret_clients[vault_url] = cached
         return cached
 
@@ -214,6 +221,13 @@ def send_alert_email(subject: str, html_body: str) -> bool:
             try:
                 poller = client.begin_send(message)
                 poller.result(timeout=_POLLER_TIMEOUT_SECONDS)
+                if not poller.done():
+                    log.error(
+                        "Alert email send did not complete within %ss timeout (%s)",
+                        _POLLER_TIMEOUT_SECONDS,
+                        subject,
+                    )
+                    return False
                 log.info("Alert email sent to %s: %s", config.ALERT_EMAIL_TO, subject)
                 return True
             except Exception as exc:

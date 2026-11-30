@@ -625,7 +625,6 @@
 
     headers.forEach((th) => {
       th.tabIndex = 0;
-      th.setAttribute("role", "button");
       th.setAttribute("aria-sort", "none");
       th.addEventListener("click", () => activate(th));
       th.addEventListener("keydown", (e) => {

@@ -379,3 +379,10 @@ class TestSsrfAndValidationHardening:
         with patch("dashboard.services.network_test.socket.getaddrinfo", return_value=imds_addrinfo):
             with pytest.raises(network_test.InvalidTargetError):
                 network_test.run_latency_test("rebind.example.internal", 80)
+
+    def test_run_latency_test_rejects_immediately_when_concurrency_saturated(self) -> None:
+        exhausted = threading.BoundedSemaphore(1)
+        exhausted.acquire()
+        with patch.object(network_test, "_TEST_CONCURRENCY_SEMAPHORE", exhausted):
+            with pytest.raises(network_test.InvalidTargetError, match="Too many concurrent"):
+                network_test.run_latency_test("10.0.0.5", 2575)

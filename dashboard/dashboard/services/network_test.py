@@ -177,7 +177,8 @@ def run_latency_test(
     validated_host = validate_host(host)
     validated_port = validate_port(port)
 
-    if not _TEST_CONCURRENCY_SEMAPHORE.acquire(timeout=10.0):
+    # Reject immediately instead of waiting so excess probes never tie up Gunicorn threads.
+    if not _TEST_CONCURRENCY_SEMAPHORE.acquire(blocking=False):
         raise InvalidTargetError("Too many concurrent network tests in progress — please retry shortly")
 
     try:
