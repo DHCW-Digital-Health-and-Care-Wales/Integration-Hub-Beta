@@ -573,7 +573,6 @@ def _build_bundle_ref_index(bundle: dict[str, Any]) -> dict[str, str]:
         rid = res.get("id")
         if isinstance(rtype, str) and isinstance(rid, str) and rtype and rid:
             refs[f"{rtype}/{rid}"] = summary
-            refs[f"urn:uuid:{rid}"] = summary
     return refs
 
 

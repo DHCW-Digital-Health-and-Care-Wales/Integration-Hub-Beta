@@ -62,8 +62,10 @@ def poll_status_url(
     content_location: str,
     headers: dict[str, str] | None = None,
     timeout_seconds: float = 5.0,
+    origin_url: str | None = None,
 ) -> SendResult:
     """Perform a single same-origin HTTP GET against an async FHIR Content-Location status URL."""
+    boundary_url = origin_url or base_url
     target = urllib.parse.urljoin(base_url, content_location.strip())
     scheme = urllib.parse.urlsplit(target).scheme.lower()
     if scheme not in _ALLOWED_SCHEMES:
@@ -71,7 +73,7 @@ def poll_status_url(
             ok=False, latency_ms=0.0, response_summary="", error=f"Unsupported status URL scheme: {scheme}"
         )
 
-    expected_origin = _origin_key(base_url)
+    expected_origin = _origin_key(boundary_url)
     if _origin_key(target) != expected_origin:
         return SendResult(
             ok=False,
@@ -79,6 +81,7 @@ def poll_status_url(
             response_summary="",
             error="Status URL origin differs from the originating endpoint (credentials not forwarded)",
             request_url=target,
+            origin_url=boundary_url,
             request_headers=dict(headers or {}),
         )
 
@@ -93,10 +96,12 @@ def poll_status_url(
             body = response.read().decode("utf-8", errors="replace")
             status = response.status
             resp_headers = _extract_headers(response.headers)
+            effective_url = response.geturl() or target
     except urllib.error.HTTPError as exc:
         latency_ms = (time.monotonic() - start) * 1000
         body = exc.read().decode("utf-8", errors="replace")
         resp_headers = _extract_headers(exc.headers)
+        effective_url = exc.geturl() or target
         outcome = parse_operation_outcome(body)
         err = f"HTTP {exc.code} — {outcome.primary_text}" if outcome else f"HTTP {exc.code}"
         return SendResult(
@@ -106,7 +111,8 @@ def poll_status_url(
             error=err,
             status_code=exc.code,
             response_headers=resp_headers,
-            request_url=target,
+            request_url=effective_url,
+            origin_url=boundary_url,
             request_headers=dict(headers or {}),
         )
     except (urllib.error.URLError, OSError, TimeoutError) as exc:
@@ -117,6 +123,7 @@ def poll_status_url(
             response_summary="",
             error=str(exc),
             request_url=target,
+            origin_url=boundary_url,
             request_headers=dict(headers or {}),
         )
 
@@ -130,7 +137,8 @@ def poll_status_url(
             error=f"HTTP {status} OperationOutcome — {outcome.primary_text}",
             status_code=status,
             response_headers=resp_headers,
-            request_url=target,
+            request_url=effective_url,
+            origin_url=boundary_url,
             request_headers=dict(headers or {}),
         )
     return SendResult(
@@ -139,7 +147,8 @@ def poll_status_url(
         response_summary=f"HTTP {status}: {body}",
         status_code=status,
         response_headers=resp_headers,
-        request_url=target,
+        request_url=effective_url,
+        origin_url=boundary_url,
         request_headers=dict(headers or {}),
     )
 
@@ -177,10 +186,12 @@ class HttpSender:
                 response_body = response.read().decode("utf-8", errors="replace")
                 status = response.status
                 resp_headers = _extract_headers(response.headers)
+                effective_url = response.geturl() or endpoint.url
         except urllib.error.HTTPError as exc:
             latency_ms = (time.monotonic() - start) * 1000
             response_body = exc.read().decode("utf-8", errors="replace")
             resp_headers = _extract_headers(exc.headers)
+            effective_url = exc.geturl() or endpoint.url
             outcome = parse_operation_outcome(response_body)
             error_msg = f"HTTP {exc.code} — {outcome.primary_text}" if outcome else f"HTTP {exc.code}"
             return SendResult(
@@ -190,7 +201,8 @@ class HttpSender:
                 error=error_msg,
                 status_code=exc.code,
                 response_headers=resp_headers,
-                request_url=endpoint.url,
+                request_url=effective_url,
+                origin_url=endpoint.url,
                 request_headers=headers_snapshot,
             )
         except (urllib.error.URLError, OSError, TimeoutError) as exc:
@@ -201,6 +213,7 @@ class HttpSender:
                 response_summary="",
                 error=str(exc),
                 request_url=endpoint.url,
+                origin_url=endpoint.url,
                 request_headers=headers_snapshot,
             )
 
@@ -214,7 +227,8 @@ class HttpSender:
                 error=f"HTTP {status} OperationOutcome — {outcome.primary_text}",
                 status_code=status,
                 response_headers=resp_headers,
-                request_url=endpoint.url,
+                request_url=effective_url,
+                origin_url=endpoint.url,
                 request_headers=headers_snapshot,
             )
 
@@ -224,6 +238,7 @@ class HttpSender:
             response_summary=f"HTTP {status}: {response_body}",
             status_code=status,
             response_headers=resp_headers,
-            request_url=endpoint.url,
+            request_url=effective_url,
+            origin_url=endpoint.url,
             request_headers=headers_snapshot,
         )

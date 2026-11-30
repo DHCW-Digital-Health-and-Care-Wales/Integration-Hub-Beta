@@ -187,7 +187,7 @@ _HL7_ADT_A40 = (
 _RISP_REST_JSON = json.dumps(
     {
         "messageContent": (
-            "MSH|^~\\&|328|7A3|WRRS|DHCW|20260115093000||ORU^R01|000001|P|2.5.1\r"
+            "MSH|^~\\&|350|7A3|WRRS|DHCW|20260115093000||ORU^R01|000001|P|2.5.1\r"
             "PID|1||9990000018^^^NHS^NH||TEST^CARYS||19850614|F\r"
             "OBR|1||RAD0001|CHEST^Chest X-Ray\r"
             "OBX|1|TX|IMP^Impression||No acute abnormality detected.||||||F"

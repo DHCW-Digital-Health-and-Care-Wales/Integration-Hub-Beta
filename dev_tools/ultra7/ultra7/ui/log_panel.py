@@ -164,13 +164,13 @@ class ResponseInspectorDialog(tk.Toplevel):
         self._status_pill.set_state(text=badge_text, tone=tone)
         self._meta_var.set(f"{self._entry.label}  ·  {result.latency_ms:.1f} ms  ·  {timestamp} UTC")
 
-        # Async 202 Content-Location polling button
+        # Async 202 Content-Location polling button (only for HTTP 202 responses)
         new_location = _find_header_ci(result.response_headers, "Content-Location")
-        if new_location:
-            self._content_location = new_location
-        elif result.status_code == 202 and self._content_location:
-            # Keep polling when a pending 202 status response omits Content-Location
-            if result.request_url:
+        if result.status_code == 202:
+            if new_location:
+                self._content_location = new_location
+            elif self._content_location and result.request_url:
+                # Keep polling when a pending 202 status response omits Content-Location
                 self._content_location = result.request_url
         else:
             self._content_location = ""
@@ -263,11 +263,12 @@ class ResponseInspectorDialog(tk.Toplevel):
             return
         self._poll_btn.configure(state="disabled", text="Polling…")
         base_url = self._entry.result.request_url
+        origin_url = self._entry.result.origin_url or base_url
         location = self._content_location
         headers = dict(self._entry.result.request_headers)
 
         def _worker() -> None:
-            res = poll_status_url(base_url, location, headers=headers)
+            res = poll_status_url(base_url, location, headers=headers, origin_url=origin_url)
             self._poll_queue.put(res)
 
         threading.Thread(target=_worker, daemon=True).start()

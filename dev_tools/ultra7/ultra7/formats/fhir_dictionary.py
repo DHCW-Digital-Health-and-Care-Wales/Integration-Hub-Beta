@@ -330,7 +330,7 @@ def inspect_fhir(content: str, fmt: MessageFormat) -> FhirInfo:
             ns, local = tag[1:].split("}", 1)
         else:
             local = tag
-        if local in KNOWN_FHIR_RESOURCES and (ns == FHIR_XML_NAMESPACE or _looks_like_fhir_xml(root)):
+        if local in KNOWN_FHIR_RESOURCES and (ns == FHIR_XML_NAMESPACE or (not ns and _looks_like_fhir_xml(root))):
             if local == "Bundle":
                 btype = ""
                 entry_count = 0

@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from defusedxml import ElementTree as ET
+
 import app as ultra7_app_module
 from ultra7.anonymise import anonymise_message
 from ultra7.formats.detect import validate_payload
@@ -119,6 +121,17 @@ class TestFhirDetectionAndDictionary(unittest.TestCase):
             self.assertTrue(info_xml.is_fhir, f"XML {res_type} should be detected as FHIR")
             self.assertEqual(info_xml.resource_type, res_type)
 
+    def test_non_fhir_namespace_xml_is_not_classified_as_fhir(self) -> None:
+        custom_xml = '<Patient xmlns="urn:custom"><id value="123"/></Patient>'
+        info = inspect_fhir(custom_xml, "xml")
+        self.assertFalse(info.is_fhir)
+
+    def test_risp_template_uses_allowed_oru_sender_code(self) -> None:
+        risp_tmpl = next(t for t in BUILTIN_TEMPLATES if t.id == "risp-rest-json")
+        hl7_content = json.loads(risp_tmpl.content)["messageContent"]
+        msh_fields = hl7_content.split("\r", 1)[0].split("|")
+        self.assertIn(msh_fields[2], {str(c) for c in range(350, 359)})
+
     def test_all_builtin_templates_are_valid_and_use_synthetic_nhs_numbers(self) -> None:
         self.assertGreaterEqual(len(BUILTIN_TEMPLATES), 5)
         for tmpl in BUILTIN_TEMPLATES:
@@ -168,6 +181,36 @@ class TestFhirStructureTreeAnnotations(unittest.TestCase):
         self.assertIsNone(err)
         entry_node = next(c for c in roots[0].children if c.label == "entry")
         sr_res = next(c for c in entry_node.children[0].children if c.label == "resource")
+        subj = next(c for c in sr_res.children if c.label == "subject")
+        ref = next(c for c in subj.children if c.label == "reference")
+        self.assertIn("unresolved", ref.description)
+
+    def test_urn_uuid_ref_does_not_resolve_via_fabricated_resource_id_alias(self) -> None:
+        mismatched = json.dumps({
+            "resourceType": "Bundle",
+            "type": "message",
+            "entry": [
+                {
+                    "fullUrl": "urn:uuid:11111111-1111-4111-8111-111111111111",
+                    "resource": {
+                        "resourceType": "Patient",
+                        "id": "22222222-2222-4222-8222-222222222222",
+                        "name": [{"family": "TEST", "given": ["Carys"]}],
+                    },
+                },
+                {
+                    "fullUrl": "urn:uuid:33333333-3333-4333-8333-333333333333",
+                    "resource": {
+                        "resourceType": "ServiceRequest",
+                        "subject": {"reference": "urn:uuid:22222222-2222-4222-8222-222222222222"},
+                    },
+                },
+            ],
+        })
+        roots, err = parse_json_structure(mismatched)
+        self.assertIsNone(err)
+        entry_node = next(c for c in roots[0].children if c.label == "entry")
+        sr_res = next(c for c in entry_node.children[1].children if c.label == "resource")
         subj = next(c for c in sr_res.children if c.label == "subject")
         ref = next(c for c in subj.children if c.label == "reference")
         self.assertIn("unresolved", ref.description)
@@ -324,6 +367,69 @@ class TestFhirHttpDeliveryAndPolling(unittest.TestCase):
             foreign_server.shutdown()
             foreign_server.server_close()
 
+    def test_redirected_post_uses_effective_url_for_relative_poll_location(self) -> None:
+        polled_paths: list[str] = []
+
+        class RedirectHandler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(length)
+                if self.path == "/v1/submit":
+                    self.send_response(303)
+                    self.send_header("Location", "/v2/fhir/submit")
+                    self.end_headers()
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+            def do_GET(self) -> None:  # noqa: N802
+                polled_paths.append(self.path)
+                if self.path == "/v2/fhir/submit":
+                    self.send_response(202)
+                    self.send_header("Content-Location", "status/job-99")
+                    self.end_headers()
+                    return
+                if self.path == "/v2/fhir/status/job-99":
+                    self.send_response(302)
+                    self.send_header("Location", "/v3/jobs/job-99")
+                    self.end_headers()
+                    return
+                body = b'{"status":"done"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), RedirectHandler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            port = server.server_address[1]
+            orig_url = f"http://127.0.0.1:{port}/v1/submit"
+            endpoint = Endpoint(kind="rest", url=orig_url)
+            proms_tmpl = next(t for t in BUILTIN_TEMPLATES if t.id == "proms-fhir-bundle")
+            post_res = RestSender().send(endpoint, create_message_from_template(proms_tmpl))
+            self.assertTrue(post_res.ok)
+            self.assertEqual(post_res.status_code, 202)
+            self.assertEqual(post_res.request_url, f"http://127.0.0.1:{port}/v2/fhir/submit")
+            self.assertEqual(post_res.origin_url, orig_url)
+
+            poll_res = poll_status_url(
+                post_res.request_url,
+                post_res.response_headers["Content-Location"],
+                origin_url=post_res.origin_url,
+            )
+            self.assertTrue(poll_res.ok)
+            self.assertEqual(poll_res.request_url, f"http://127.0.0.1:{port}/v3/jobs/job-99")
+            self.assertEqual(poll_res.origin_url, orig_url)
+            self.assertEqual(polled_paths, ["/v2/fhir/submit", "/v2/fhir/status/job-99", "/v3/jobs/job-99"])
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
 class TestFhirAndWpasAnonymiserAndUuidIteration(unittest.TestCase):
     def test_scrubs_fhir_bundle_human_name_text_reference_display_and_pas_crn(self) -> None:
@@ -417,6 +523,50 @@ class TestFhirAndWpasAnonymiserAndUuidIteration(unittest.TestCase):
         ):
             self.assertNotIn(leaked, scrubbed_fhir)
         self.assertIn("Scrubbed narrative", scrubbed_fhir)
+
+    def test_anonymiser_handles_wpas_dod_nested_divs_patient_ids_and_all_references(self) -> None:
+        wpas_dod = (
+            "<PromsEventRequest><DOD>2024-03-10</DOD><deathDate>2024-03-11</deathDate></PromsEventRequest>"
+        )
+        scrubbed_wpas = anonymise_message(wpas_dod, "xml", seed=20)
+        self.assertNotIn("2024-03-10", scrubbed_wpas)
+        self.assertNotIn("2024-03-11", scrubbed_wpas)
+
+        fhir_xml = (
+            '<fhir:Patient xmlns:fhir="http://hl7.org/fhir">'
+            '<fhir:text><fhir:status value="generated"/>'
+            '<div xmlns="http://www.w3.org/1999/xhtml"><div>Inner box</div><p>Secret Trailing Name</p></div>'
+            "</fhir:text>"
+            '<fhir:identifier><fhir:value value="HOSP-SECRET-99"/></fhir:identifier>'
+            '<fhir:maritalStatus><fhir:coding><fhir:code value="M"/>'
+            '<fhir:display value="Married"/></fhir:coding></fhir:maritalStatus>'
+            '<fhir:generalPractitioner>'
+            '<fhir:identifier><fhir:system value="urn:gp"/><fhir:value value="GP1"/></fhir:identifier>'
+            '<fhir:display value="Dr Secret GP"/></fhir:generalPractitioner>'
+            '<fhir:participant><fhir:actor><fhir:reference value="Practitioner/1"/>'
+            '<fhir:display value="Dr Actor Real"/></fhir:actor></fhir:participant>'
+            "</fhir:Patient>"
+        )
+        scrubbed_xml = anonymise_message(fhir_xml, "xml", seed=21)
+        # Must remain well-formed XML after scrubbing nested narrative divs
+        ET.fromstring(scrubbed_xml)
+        for leaked in ("Secret Trailing Name", "HOSP-SECRET-99", "Dr Secret GP", "Dr Actor Real"):
+            self.assertNotIn(leaked, scrubbed_xml)
+        # Clinical Coding display must NOT be overwritten
+        self.assertIn('value="Married"', scrubbed_xml)
+
+        fhir_json = json.dumps({
+            "resourceType": "Patient",
+            "maritalStatus": {"coding": [{"code": "M", "display": "Married"}]},
+            "generalPractitioner": [
+                {"identifier": {"system": "urn:gp", "value": "GP1"}, "display": "Dr Logical GP"}
+            ],
+            "participant": [{"actor": {"reference": "Practitioner/1", "display": "Dr Actor JSON"}}],
+        })
+        scrubbed_json = anonymise_message(fhir_json, "json", seed=22)
+        self.assertNotIn("Dr Logical GP", scrubbed_json)
+        self.assertNotIn("Dr Actor JSON", scrubbed_json)
+        self.assertIn("Married", scrubbed_json)
 
     def test_sync_identical_does_not_cascade_across_specs(self) -> None:
         content = "1|2"
@@ -604,17 +754,24 @@ class TestDesktopPolishUi(unittest.TestCase):
             self.assertEqual(dlg._poll_btn.winfo_manager(), "pack")
             self.assertEqual(dlg._content_location, "http://127.0.0.1:8086/fhir/status/job-1")
 
-            # Polling uses snapshotted request_headers from the SendResult
-            captured: list[dict[str, str]] = []
+            # Polling uses snapshotted request_headers and preserves origin_url
+            captured: list[tuple[dict[str, str], str | None]] = []
 
-            def _fake_poll(base_url: str, location: str, headers: dict[str, str] | None = None) -> SendResult:
-                captured.append(dict(headers or {}))
+            def _fake_poll(
+                base_url: str,
+                location: str,
+                headers: dict[str, str] | None = None,
+                origin_url: str | None = None,
+            ) -> SendResult:
+                captured.append((dict(headers or {}), origin_url))
                 return SendResult(
                     ok=True,
                     latency_ms=5.0,
                     status_code=200,
                     response_summary="Done",
+                    response_headers={"Content-Location": "/fhir/Patient/123"},
                     request_url=location,
+                    origin_url=origin_url or base_url,
                     request_headers=dict(headers or {}),
                 )
 
@@ -623,7 +780,24 @@ class TestDesktopPolishUi(unittest.TestCase):
                 res = dlg._poll_queue.get(timeout=2.0)
                 dlg._render_result(res, "12:00:02.000")
 
-            self.assertEqual(captured, [{"X-API-Key": "proj-a-key"}])
+            self.assertEqual(captured, [({"X-API-Key": "proj-a-key"}, "http://127.0.0.1:8086/fhir/status/job-1")])
+            # Completed HTTP 200 with Content-Location must NOT keep Poll Status visible
+            self.assertEqual(dlg._poll_btn.winfo_manager(), "")
+        finally:
+            dlg.destroy()
+
+    def test_response_inspector_ignores_content_location_on_http_200(self) -> None:
+        ok_200 = SendResult(
+            ok=True,
+            latency_ms=8.0,
+            response_summary="HTTP 200: ok",
+            status_code=200,
+            response_headers={"Content-Location": "/fhir/Patient/123"},
+            request_url="http://127.0.0.1:8086/fhir/Patient",
+        )
+        entry = LoggedEntry(timestamp="12:00:00.000", label="Patient", result=ok_200)
+        dlg = ResponseInspectorDialog(self.root, entry, get_theme("DHCW Light"))
+        try:
             self.assertEqual(dlg._poll_btn.winfo_manager(), "")
         finally:
             dlg.destroy()
@@ -674,6 +848,45 @@ class TestUltra7AppStartupAndDuplicate(unittest.TestCase):
                     assert app.current_project is not None
                     self.assertEqual(app.current_project.name, "Beta copy")
                     self.assertIn("Beta copy", store.list_projects())
+                finally:
+                    app.destroy()
+                    gc.collect()
+
+    def test_hidden_sidebar_startup_and_sanitized_project_rename(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ProjectStore(Path(tmp))
+            store.save(Project(name="Alpha.Test", messages=[Message(name="M1", format="hl7", content="MSH|^~\\&|A")]))
+            store.save(Project(name="Other", messages=[Message(name="M2", format="hl7", content="MSH|^~\\&|B")]))
+            prefs = AppPreferences(last_project="Alpha.Test", sidebar_visible=False, sidebar_width=280)
+
+            with (
+                mock.patch.object(ultra7_app_module, "load_preferences", return_value=prefs),
+                mock.patch.object(ultra7_app_module, "ProjectStore", return_value=store),
+            ):
+                app = ultra7_app_module.Ultra7App()
+                app.withdraw()
+                try:
+                    # Persisted hidden sidebar preserves saved width and idle sash restore does not error
+                    self.assertFalse(app._sidebar_visible)
+                    self.assertEqual(app._sidebar_expanded_width, 280)
+                    app._restore_initial_sidebar_sash()
+
+                    # Rename active project via its sanitized sidebar key ("Alpha_Test")
+                    with mock.patch.object(ultra7_app_module.simpledialog, "askstring", return_value="Alpha Renamed"):
+                        app._rename_project("Alpha_Test")
+
+                    self.assertIsNotNone(app.current_project)
+                    assert app.current_project is not None
+                    self.assertEqual(app.current_project.name, "Alpha Renamed")
+                    self.assertFalse(store.exists("Alpha_Test"))
+                    self.assertTrue(store.exists("Alpha Renamed"))
+
+                    # Rename inactive project -> active project stays selected in sidebar
+                    with mock.patch.object(ultra7_app_module.simpledialog, "askstring", return_value="Other Renamed"):
+                        app._rename_project("Other")
+
+                    self.assertEqual(app.current_project.name, "Alpha Renamed")
+                    self.assertEqual(app.sidebar._selected_name, "Alpha Renamed")
                 finally:
                     app.destroy()
                     gc.collect()

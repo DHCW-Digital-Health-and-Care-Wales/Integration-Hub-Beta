@@ -23,7 +23,7 @@ from ultra7.settings import (
     load_preferences,
     save_preferences,
 )
-from ultra7.storage import ProjectStore
+from ultra7.storage import ProjectStore, project_filename
 from ultra7.templates import BUILTIN_TEMPLATES, create_message_from_template
 from ultra7.ui.diff_dialog import DiffDialog
 from ultra7.ui.editor_pane import EditorPane
@@ -56,6 +56,11 @@ BG = "#F5F7FA"
 
 _SIDEBAR_EXPANDED_WIDTH = 240
 _EDITOR_LOG_SASH_HEIGHT = 500
+
+
+def _project_key(name: str) -> str:
+    """Return the normalized ProjectStore filename stem matching Sidebar rows."""
+    return Path(project_filename(name)).stem
 
 
 def _format_endpoint_summary(endpoint: Endpoint) -> str:
@@ -327,15 +332,25 @@ class Ultra7App(tk.Tk):
 
         self._set_project_controls_enabled(False)
         self._show_welcome_or_workspace()
-        self.after_idle(lambda: main.sashpos(0, self._sidebar_expanded_width))
+        self.after_idle(self._restore_initial_sidebar_sash)
+
+    def _restore_initial_sidebar_sash(self) -> None:
+        if self._sidebar_visible and len(self._main_pane.panes()) > 1:
+            self._main_pane.sashpos(0, self._sidebar_expanded_width)
 
     def _toggle_sidebar(self) -> None:
         if self._sidebar_visible:
-            self._sidebar_expanded_width = self._main_pane.sashpos(0)
+            if self._main_pane.winfo_ismapped() and len(self._main_pane.panes()) > 1:
+                pos = self._main_pane.sashpos(0)
+                if pos > 80:
+                    self._sidebar_expanded_width = pos
             self._main_pane.forget(self.sidebar)
         else:
             self._main_pane.insert(0, self.sidebar, weight=0)
-            self._main_pane.sashpos(0, self._sidebar_expanded_width)
+            if self._main_pane.winfo_ismapped() and len(self._main_pane.panes()) > 1:
+                self._main_pane.sashpos(0, self._sidebar_expanded_width)
+            else:
+                self.after_idle(self._restore_initial_sidebar_sash)
         self._sidebar_visible = not self._sidebar_visible
 
     def _toggle_structure_view(self) -> None:
@@ -702,12 +717,20 @@ class Ultra7App(tk.Tk):
         if not new_name or new_name.strip() == old_name:
             return
         new_name = new_name.strip()
-        if self.store.exists(new_name):
+        try:
+            old_file = project_filename(old_name)
+            new_file = project_filename(new_name)
+        except ValueError as exc:
+            messagebox.showerror("Ultra7", str(exc))
+            return
+        if new_file != old_file and self.store.exists(new_name):
             messagebox.showerror("Ultra7", f"A project named '{new_name}' already exists.")
             return
-        if self.current_project is not None and self.current_project.name == old_name:
+        active = self.current_project
+        is_active = active is not None and project_filename(active.name) == old_file
+        if is_active and active is not None:
             self._save_if_dirty()
-            project = self.current_project
+            project = active
         else:
             try:
                 project = self.store.load(old_name)
@@ -716,10 +739,14 @@ class Ultra7App(tk.Tk):
                 return
         project.name = new_name
         self.store.save(project)
-        self.store.delete(old_name)
-        self._refresh_sidebar(select=new_name)
-        if self.current_project is project:
+        if new_file != old_file:
+            self.store.delete(old_name)
+        if is_active:
+            self._refresh_sidebar(select=_project_key(new_name))
             self._load_project(project)
+        else:
+            active_key = _project_key(self.current_project.name) if self.current_project is not None else None
+            self._refresh_sidebar(select=active_key)
 
     def _duplicate_project(self, source_name: str) -> None:
         if self._is_endpoint_dialog_open():
