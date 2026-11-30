@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from dashboard.services.service_bus import get_namespace_snapshot
 
@@ -154,3 +155,59 @@ def test_demo_mode_namespace_snapshot_includes_topics_subscriptions_and_consumer
     sub_a = next(s for s in mpi_topic["subscriptions"] if s["name"] == "downstream-a")
     assert len(sub_a["consumer_apps"]) == 1
     assert snapshot["kpis"]["subscription_count"] == 5
+
+
+def test_get_queue_names_does_not_cache_empty_results_and_respects_invalidation() -> None:
+    from dashboard.services import service_bus  # noqa: PLC0415
+
+    with patch.object(
+        service_bus,
+        "get_queues",
+        side_effect=[[], [{"name": "sbq-a"}], [{"name": "sbq-b"}]],
+    ) as mock_get:
+        assert service_bus.get_queue_names() == []
+        # Empty result must not be cached — next call retries immediately.
+        assert service_bus.get_queue_names() == ["sbq-a"]
+        # Non-empty result is served from TTL cache.
+        assert service_bus.get_queue_names() == ["sbq-a"]
+        assert mock_get.call_count == 2
+
+        service_bus.invalidate_name_caches()
+        assert service_bus.get_queue_names() == ["sbq-b"]
+        assert mock_get.call_count == 3
+
+
+def test_get_queues_preserves_last_known_good_snapshot_on_transient_error() -> None:
+    from dashboard.services import service_bus  # noqa: PLC0415
+
+    q_obj = SimpleNamespace(
+        name="sbq-phw",
+        status="Active",
+        count_details=SimpleNamespace(
+            active_message_count=5,
+            dead_letter_message_count=1,
+            scheduled_message_count=0,
+        ),
+        message_count=6,
+        size_in_bytes=1024,
+        max_size_in_megabytes=1024,
+    )
+    client = SimpleNamespace(
+        queues=SimpleNamespace(
+            list_by_namespace=MagicMock(side_effect=[[q_obj], RuntimeError("ARM 503")])
+        )
+    )
+
+    with (
+        patch.object(service_bus.config, "AZURE_SUBSCRIPTION_ID", "sub-1"),
+        patch.object(service_bus.config, "AZURE_RESOURCE_GROUP", "rg-1"),
+        patch.object(service_bus.config, "AZURE_SERVICE_BUS_NAMESPACE", "sb-1"),
+        patch.object(service_bus, "_get_client", return_value=client),
+    ):
+        first = service_bus.get_queues()
+        second = service_bus.get_queues()
+
+    assert len(first) == 1
+    assert first[0]["name"] == "sbq-phw"
+    assert second == first
+    assert second is not first

@@ -22,8 +22,11 @@ from __future__ import annotations
 import copy
 import logging
 import time
-from datetime import datetime, timezone
+import uuid
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 from threading import Lock
+from typing import Any
 
 from dashboard import config
 from dashboard.services import alarm_pauses, cosmos_store
@@ -115,6 +118,288 @@ def save_config(partition_key: str, cfg: dict, config_doc_id: str = "config") ->
     ok = cosmos_store.upsert_document(partition_key, config_doc_id, cfg, doc_type="alarm_config")
     invalidate_config_cache(partition_key, config_doc_id)
     return ok
+
+
+def update_config_atomic(
+    partition_key: str,
+    mutator: Callable[[dict], Any],
+    config_doc_id: str = "config",
+    *,
+    max_attempts: int = 5,
+) -> tuple[Any, bool]:
+    """Read, mutate, and conditionally persist an alarm config using Cosmos ETag CAS.
+
+    Retries up to *max_attempts* on :class:`~dashboard.services.cosmos_store.CosmosConflictError`
+    so concurrent edits to different flows merge cleanly instead of clobbering each other.
+    Raises :class:`~dashboard.services.cosmos_store.CosmosUnavailableError` on read failure
+    and :class:`~dashboard.services.cosmos_store.CosmosConflictError` if retries are exhausted.
+    """
+    for attempt in range(max(1, max_attempts)):
+        doc, etag = cosmos_store.get_document_with_etag(partition_key, config_doc_id, strict=True)
+        cfg: dict = copy.deepcopy(doc) if doc else {"rules": {}}
+        cfg.setdefault("rules", {})
+        result = mutator(cfg)
+        try:
+            ok = cosmos_store.replace_document(
+                partition_key,
+                config_doc_id,
+                cfg,
+                etag=etag,
+                doc_type="alarm_config",
+            )
+        except cosmos_store.CosmosConflictError:
+            if attempt + 1 >= max(1, max_attempts):
+                raise
+            log.info(
+                "Retrying alarm config save for %s/%s after concurrent update (attempt %d/%d)",
+                partition_key,
+                config_doc_id,
+                attempt + 1,
+                max_attempts,
+            )
+            continue
+        invalidate_config_cache(partition_key, config_doc_id)
+        return result, ok
+    raise cosmos_store.CosmosConflictError(f"Failed to update {partition_key}/{config_doc_id} after retries.")
+
+
+# ---------------------------------------------------------------------------
+# Delivery-confirmed email leases & in-process fallback cooldowns
+# ---------------------------------------------------------------------------
+
+# Short lease held while ACS delivers an alert email. If the container is killed
+# mid-send, the lease expires automatically so the next evaluation retries rather
+# than silently suppressing alerts for the full 60-minute alerting gap.
+_EMAIL_LEASE_SECONDS = 120
+_CAS_MAX_ATTEMPTS = 5
+
+_local_state_lock = Lock()
+_local_cooldowns: dict[tuple[str, str], datetime] = {}
+_local_leases: dict[tuple[str, str], tuple[str, datetime]] = {}
+
+
+def reset_local_state_for_tests() -> None:
+    """Clear in-process fallback cooldowns and leases (used by unit tests)."""
+    with _local_state_lock:
+        _local_cooldowns.clear()
+        _local_leases.clear()
+
+
+def clear_local_rule_state(partition_key: str, rule_id: str) -> None:
+    """Drop in-process fallback cooldown/lease when a rule recovers to healthy."""
+    key = (partition_key, rule_id)
+    with _local_state_lock:
+        _local_cooldowns.pop(key, None)
+        _local_leases.pop(key, None)
+
+
+def _active_cooldown_or_lease_remaining(
+    rule_state: dict,
+    alerting_gap_minutes: int,
+    now: datetime,
+    *,
+    partition_key: str | None = None,
+    rule_id: str | None = None,
+) -> float | None:
+    """Return remaining suppression minutes if *rule_state* is in cooldown or active lease, else None."""
+    last_alarm_at = parse_log_analytics_datetime(rule_state.get("last_alarm_at"))
+    lease_until = parse_log_analytics_datetime(rule_state.get("email_lease_until"))
+
+    if partition_key and rule_id:
+        key = (partition_key, rule_id)
+        with _local_state_lock:
+            local_last = _local_cooldowns.get(key)
+            local_lease = _local_leases.get(key)
+        if local_last and (last_alarm_at is None or local_last > last_alarm_at):
+            last_alarm_at = local_last
+        if local_lease and (lease_until is None or local_lease[1] > lease_until):
+            lease_until = local_lease[1]
+
+    if last_alarm_at is not None:
+        mins_since = (now - last_alarm_at).total_seconds() / 60
+        if mins_since < alerting_gap_minutes:
+            return alerting_gap_minutes - mins_since
+
+    if lease_until is not None and lease_until > now:
+        return max(0.0, (lease_until - now).total_seconds() / 60)
+
+    return None
+
+
+def cooldown_remaining_minutes(
+    rule_state: dict,
+    alerting_gap_minutes: int,
+    now: datetime,
+    *,
+    partition_key: str | None = None,
+    rule_id: str | None = None,
+) -> float | None:
+    """Return remaining suppression minutes for a rule in cooldown or active email lease."""
+    return _active_cooldown_or_lease_remaining(
+        rule_state,
+        alerting_gap_minutes,
+        now,
+        partition_key=partition_key,
+        rule_id=rule_id,
+    )
+
+
+def claim_email_lease(
+    partition_key: str,
+    rule_id: str,
+    alerting_gap_minutes: int,
+    now: datetime,
+    state_doc_id: str = "state",
+) -> tuple[bool, str | None]:
+    """Atomically claim the right to send an alert email for ``(partition_key, rule_id)``.
+
+    Uses Cosmos ETag compare-and-swap when Cosmos is configured so only a single
+    replica/thread dispatches an email across rolling deployments or concurrent polls.
+    Falls back to an in-process lock/lease map when Cosmos is unconfigured or
+    transiently unreachable, preventing 30-second alert email storms during outages.
+    """
+    lease_id = uuid.uuid4().hex
+    lease_until = now + timedelta(seconds=_EMAIL_LEASE_SECONDS)
+    key = (partition_key, rule_id)
+
+    # Fast in-process guard against duplicate claims across local Gunicorn threads.
+    with _local_state_lock:
+        local_last = _local_cooldowns.get(key)
+        if local_last is not None and (now - local_last).total_seconds() / 60 < alerting_gap_minutes:
+            return False, None
+        local_lease = _local_leases.get(key)
+        if local_lease is not None and local_lease[1] > now:
+            return False, None
+        _local_leases[key] = (lease_id, lease_until)
+
+    if not cosmos_store.is_configured():
+        return True, lease_id
+
+    for attempt in range(_CAS_MAX_ATTEMPTS):
+        try:
+            doc, etag = cosmos_store.get_document_with_etag(partition_key, state_doc_id, strict=True)
+        except cosmos_store.CosmosUnavailableError:
+            log.warning(
+                "Cosmos unavailable claiming email lease for %s/%s — using local in-process lease",
+                partition_key,
+                rule_id,
+            )
+            return True, lease_id
+
+        state: dict = copy.deepcopy(doc) if doc else {"rules": {}}
+        state_rules: dict = state.setdefault("rules", {})
+        rule_state: dict = state_rules.setdefault(rule_id, {})
+
+        existing_last = parse_log_analytics_datetime(rule_state.get("last_alarm_at"))
+        existing_lease = parse_log_analytics_datetime(rule_state.get("email_lease_until"))
+        in_cooldown = existing_last is not None and (now - existing_last).total_seconds() / 60 < alerting_gap_minutes
+        in_lease = existing_lease is not None and existing_lease > now
+        if in_cooldown or in_lease:
+            with _local_state_lock:
+                cur = _local_leases.get(key)
+                if cur and cur[0] == lease_id:
+                    _local_leases.pop(key, None)
+                if existing_last is not None:
+                    _local_cooldowns[key] = existing_last
+            return False, None
+
+        rule_state["email_lease_id"] = lease_id
+        rule_state["email_lease_until"] = lease_until.isoformat()
+        try:
+            ok = cosmos_store.replace_document(
+                partition_key,
+                state_doc_id,
+                state,
+                etag=etag,
+                doc_type="alarm_state",
+            )
+        except cosmos_store.CosmosConflictError:
+            if attempt + 1 >= _CAS_MAX_ATTEMPTS:
+                with _local_state_lock:
+                    cur = _local_leases.get(key)
+                    if cur and cur[0] == lease_id:
+                        _local_leases.pop(key, None)
+                return False, None
+            continue
+
+        if not ok:
+            log.warning(
+                "Cosmos write failed claiming email lease for %s/%s — keeping local in-process lease",
+                partition_key,
+                rule_id,
+            )
+        return True, lease_id
+
+    return False, None
+
+
+def commit_email_delivery(
+    partition_key: str,
+    rule_id: str,
+    lease_id: str | None,
+    delivered: bool,
+    fired_at: datetime,
+    state_doc_id: str = "state",
+) -> None:
+    """Finalise an email lease after delivery completes or fails.
+
+    When *delivered* is ``True``, records ``last_alarm_at`` (starting the full
+    alerting-gap cooldown) and clears the lease. When ``False``, clears the lease
+    without recording ``last_alarm_at`` so the next evaluation retries delivery
+    rather than silently suppressing the alert for 60 minutes.
+    """
+    key = (partition_key, rule_id)
+    with _local_state_lock:
+        cur = _local_leases.get(key)
+        if cur is not None and (lease_id is None or cur[0] == lease_id):
+            _local_leases.pop(key, None)
+        if delivered:
+            _local_cooldowns[key] = fired_at
+
+    if not cosmos_store.is_configured():
+        return
+
+    for attempt in range(_CAS_MAX_ATTEMPTS):
+        try:
+            doc, etag = cosmos_store.get_document_with_etag(partition_key, state_doc_id, strict=True)
+        except cosmos_store.CosmosUnavailableError:
+            log.warning("Cosmos unavailable committing email delivery for %s/%s", partition_key, rule_id)
+            return
+
+        state: dict = copy.deepcopy(doc) if doc else {"rules": {}}
+        state_rules: dict = state.setdefault("rules", {})
+        rule_state: dict = state_rules.get(rule_id, {})
+
+        if delivered:
+            rule_state = state_rules.setdefault(rule_id, {})
+            rule_state["last_alarm_at"] = fired_at.isoformat()
+            rule_state.pop("email_lease_id", None)
+            rule_state.pop("email_lease_until", None)
+        else:
+            if not rule_state:
+                return
+            if lease_id is None or rule_state.get("email_lease_id") == lease_id:
+                rule_state.pop("email_lease_id", None)
+                rule_state.pop("email_lease_until", None)
+                if not rule_state:
+                    state_rules.pop(rule_id, None)
+            else:
+                return
+
+        try:
+            cosmos_store.replace_document(
+                partition_key,
+                state_doc_id,
+                state,
+                etag=etag,
+                doc_type="alarm_state",
+            )
+            return
+        except cosmos_store.CosmosConflictError:
+            if attempt + 1 >= _CAS_MAX_ATTEMPTS:
+                log.warning("Exhausted ETag retries committing email delivery for %s/%s", partition_key, rule_id)
+                return
+            continue
 
 
 def load_state(partition_key: str, state_doc_id: str = "state") -> dict:

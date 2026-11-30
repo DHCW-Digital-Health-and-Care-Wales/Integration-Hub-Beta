@@ -783,3 +783,52 @@ class TestTopicToTopicFlows:
         ):
             assert flow_health("phw-to-mpi", {}, flows, topics_warning) == "warning"
             assert flow_health("phw-to-mpi", {}, flows, topics_missing_post) == "unknown"
+
+
+class TestFlowsTtlAndFallbackResilience:
+    def test_get_flows_refreshes_after_ttl_and_preserves_last_good_on_outage(self) -> None:
+        from dashboard.services import flows as flows_mod  # noqa: PLC0415
+
+        discovered_v1: dict[str, dict] = {
+            "phw-to-mpi": {
+                "label": "PHW → MPI",
+                "source": "PHW",
+                "pre_queue": "sbq-phw-pre",
+                "post_queue": "sbq-phw-post",
+                "topic": None,
+                "subscriptions": [],
+                "destination": "MPI",
+            }
+        }
+        discovered_v2 = {
+            **discovered_v1,
+            "pims-to-mpi": {
+                "label": "PIMS → MPI",
+                "source": "PIMS",
+                "pre_queue": "sbq-pims-pre",
+                "post_queue": "sbq-pims-post",
+                "topic": None,
+                "subscriptions": [],
+                "destination": "MPI",
+            },
+        }
+
+        with (
+            patch.object(flows_mod, "discover_flows", side_effect=[discovered_v1, {}, discovered_v2]),
+            patch.object(flows_mod, "get_queue_names", return_value=[]),
+            patch.object(flows_mod, "get_topic_names", return_value=[]),
+            patch.object(flows_mod, "_enrich_with_subscriptions"),
+        ):
+            first = flows_mod.get_flows()
+            assert set(first) == {"phw-to-mpi"}
+
+            # Expire TTL and hit a transient outage — must retain last-known-good FLOWS.
+            flows_mod._flows_timestamp = 0.0
+            during_outage = flows_mod.get_flows()
+            assert set(during_outage) == {"phw-to-mpi"}
+            assert during_outage["phw-to-mpi"]["pre_queue"] == "sbq-phw-pre"
+
+            # Once ARM recovers and TTL expires, newly deployed flow appears.
+            flows_mod._flows_timestamp = 0.0
+            recovered = flows_mod.get_flows()
+            assert set(recovered) == {"phw-to-mpi", "pims-to-mpi"}

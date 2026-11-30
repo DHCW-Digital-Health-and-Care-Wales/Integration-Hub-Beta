@@ -273,25 +273,73 @@ def save_flow_alarm_form(form: MultiDict, workflow_id: str) -> dict[int, str | N
     Returns ``{alarm_no: new_rule_id_or_None}`` for every alarm type that was saved.
     Raises :class:`AlarmConfigPersistenceError` if Cosmos cannot be read or written so
     a transient read outage never overwrites other flows' rules with an empty config.
+    When Cosmos DB is active and handlers are unmocked, uses ETag optimistic concurrency
+    so concurrent edits to different flows merge cleanly instead of clobbering each other.
     """
-    from dashboard.services.cosmos_store import CosmosUnavailableError  # noqa: PLC0415
+    from dashboard.services import alarm1, alarm2, alarm3, alarm_base, cosmos_store  # noqa: PLC0415
+
+    partition_keys = {1: alarm1.COSMOS_PK, 2: alarm2.COSMOS_PK, 3: alarm3.COSMOS_PK}
+    real_loaders = {
+        1: alarm1.load_alarm_config,
+        2: alarm2.load_alarm2_config,
+        3: alarm3.load_alarm3_config,
+    }
+    real_savers = {
+        1: alarm1.save_alarm_config,
+        2: alarm2.save_alarm2_config,
+        3: alarm3.save_alarm3_config,
+    }
 
     new_ids: dict[int, str | None] = {}
     for alarm_no, (cache_key, load, save, apply, known_rules) in _alarm_handlers().items():
         scoped = _scoped_form(form, ALARM_PREFIXES[alarm_no])
         if not scoped:
             continue
-        try:
-            cfg = _load_config_strict(load)
-        except CosmosUnavailableError as exc:
-            raise AlarmConfigPersistenceError(
-                "Could not load existing alarm configuration from storage — save aborted to prevent data loss."
-            ) from exc
-        rules_cfg = cfg.setdefault("rules", {})
-        _seed_known_rules(rules_cfg, known_rules, workflow_id)
-        new_ids[alarm_no] = apply(scoped, rules_cfg, workflow_id)
-        if save(cfg) is False:
-            raise AlarmConfigPersistenceError("Could not persist alarm configuration to storage. Please retry.")
+
+        use_atomic_etag = (
+            cosmos_store.is_configured()
+            and load is real_loaders[alarm_no]
+            and save is real_savers[alarm_no]
+        )
+
+        if use_atomic_etag:
+            def _mutate(
+                cfg: dict,
+                *,
+                _scoped: ImmutableMultiDict = scoped,
+                _apply: Callable[[ImmutableMultiDict, dict, str], str | None] = apply,
+                _known: list[dict] = known_rules,
+            ) -> str | None:
+                rules_cfg = cfg.setdefault("rules", {})
+                _seed_known_rules(rules_cfg, _known, workflow_id)
+                return _apply(_scoped, rules_cfg, workflow_id)
+
+            try:
+                created_id, saved_ok = alarm_base.update_config_atomic(partition_keys[alarm_no], _mutate)
+            except cosmos_store.CosmosUnavailableError as exc:
+                raise AlarmConfigPersistenceError(
+                    "Could not load existing alarm configuration from storage — save aborted to prevent data loss."
+                ) from exc
+            except cosmos_store.CosmosConflictError as exc:
+                raise AlarmConfigPersistenceError(
+                    "Alarm configuration was modified concurrently — please retry."
+                ) from exc
+            if not saved_ok:
+                raise AlarmConfigPersistenceError("Could not persist alarm configuration to storage. Please retry.")
+            new_ids[alarm_no] = created_id
+        else:
+            try:
+                cfg = _load_config_strict(load)
+            except cosmos_store.CosmosUnavailableError as exc:
+                raise AlarmConfigPersistenceError(
+                    "Could not load existing alarm configuration from storage — save aborted to prevent data loss."
+                ) from exc
+            rules_cfg = cfg.setdefault("rules", {})
+            _seed_known_rules(rules_cfg, known_rules, workflow_id)
+            new_ids[alarm_no] = apply(scoped, rules_cfg, workflow_id)
+            if save(cfg) is False:
+                raise AlarmConfigPersistenceError("Could not persist alarm configuration to storage. Please retry.")
+
         with cache.cache_lock:
             cache.cache_data[cache_key]["ts"] = 0.0
             cache.cache_data[cache_key]["data"] = None

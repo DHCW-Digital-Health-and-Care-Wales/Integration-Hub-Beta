@@ -10,10 +10,12 @@ Container Apps API is unavailable or not configured).
 from __future__ import annotations
 
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
 from dashboard import config
+from dashboard.services import service_bus
 from dashboard.services.arm import (  # noqa: PLC0415 (deferred to avoid circular at load time)
     discover_flows,
     get_subscription_consumers_by_topic,
@@ -370,9 +372,20 @@ def _merge_subscription_records(
     return [merged[name] for name in sorted(merged)]
 
 
-# Module-level default — populated lazily on first access
+# Module-level default — populated lazily on first access and refreshed after TTL
+_FLOWS_TTL_SECONDS = 300.0
+_FLOWS_DEGRADED_RETRY_SECONDS = 30.0
 FLOWS: dict[str, dict] = {}
+_flows_timestamp: float = 0.0
 _flows_lock = Lock()
+
+
+def _reset_flows_for_tests() -> None:
+    """Clear cached flow definitions and TTL timestamp (used by unit tests)."""
+    global FLOWS, _flows_timestamp  # noqa: PLW0603
+    with _flows_lock:
+        FLOWS = {}
+        _flows_timestamp = 0.0
 
 
 def get_flows() -> dict[str, dict]:
@@ -383,21 +396,22 @@ def get_flows() -> dict[str, dict]:
     2. Fall back to static ``_FLOW_DEFS`` with suffix-based queue matching
        if the Container Apps API is not configured or unreachable.
 
-    Results are cached in the module-level ``FLOWS`` dict until
-    ``refresh_flows()`` is called.
+    Results are cached in the module-level ``FLOWS`` dict for
+    ``_FLOWS_TTL_SECONDS`` (or until ``refresh_flows()`` is called).
     """
     global FLOWS  # noqa: PLW0602
-    if FLOWS:
+    now = time.monotonic()
+    if FLOWS and (now - _flows_timestamp) < _FLOWS_TTL_SECONDS:
         return FLOWS
     with _flows_lock:
-        if not FLOWS:
+        if not FLOWS or (time.monotonic() - _flows_timestamp) >= _FLOWS_TTL_SECONDS:
             _refresh_flows_unlocked()
         return FLOWS
 
 
 def _refresh_flows_unlocked() -> dict[str, dict]:
     """Re-discover flows and atomically replace ``FLOWS`` (caller holds ``_flows_lock``)."""
-    global FLOWS  # noqa: PLW0603
+    global FLOWS, _flows_timestamp  # noqa: PLW0603
 
     # --- Demo mode: return synthetic flows without hitting Azure ---
     if config.DEMO_MODE:
@@ -405,6 +419,7 @@ def _refresh_flows_unlocked() -> dict[str, dict]:
 
         log.info("DEMO_MODE active — using %d synthetic flow(s)", len(DEMO_FLOWS))
         FLOWS = DEMO_FLOWS
+        _flows_timestamp = time.monotonic()
         return FLOWS
 
     # --- Primary: Container App env var discovery ---
@@ -413,6 +428,7 @@ def _refresh_flows_unlocked() -> dict[str, dict]:
         log.info("Using %d flow(s) from Container App discovery", len(discovered))
         _enrich_with_subscriptions(discovered)
         FLOWS = discovered
+        _flows_timestamp = time.monotonic()
         return FLOWS
 
     # --- Fallback: static definitions + suffix matching ---
@@ -422,14 +438,22 @@ def _refresh_flows_unlocked() -> dict[str, dict]:
     if queue_names or topic_names:
         log.info("Resolved %d queues and %d topics from Service Bus namespace", len(queue_names), len(topic_names))
         FLOWS = _resolve_flows_from_suffix(queue_names, topic_names)
+        _flows_timestamp = time.monotonic()
+    elif FLOWS:
+        # Both ARM discovery and Service Bus name lookups returned empty; keep the
+        # last-known-good flow map and retry again after a short degraded interval.
+        log.warning("Transient discovery outage — retaining %d last-known-good flow(s)", len(FLOWS))
+        _flows_timestamp = time.monotonic() - (_FLOWS_TTL_SECONDS - _FLOWS_DEGRADED_RETRY_SECONDS)
     else:
         log.warning("No queues or topics found — using flow definitions without queue mapping")
         FLOWS = _resolve_flows_from_suffix([], [])
+        _flows_timestamp = time.monotonic() - (_FLOWS_TTL_SECONDS - _FLOWS_DEGRADED_RETRY_SECONDS)
     return FLOWS
 
 
 def refresh_flows() -> dict[str, dict]:
     """Re-discover flows from Azure and update the cached FLOWS."""
+    service_bus.invalidate_name_caches()
     with _flows_lock:
         return _refresh_flows_unlocked()
 
