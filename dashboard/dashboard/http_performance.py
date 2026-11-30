@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import os
 from typing import Any
+from urllib.parse import urlparse
 
-from flask import Flask, Response, request
+from flask import Flask, Response, abort, request
 from flask_compress import Compress
 from werkzeug.security import safe_join
 
@@ -19,6 +20,7 @@ _FINGERPRINTED_CACHE_CONTROL = "public, max-age=31536000, immutable"
 # Un-fingerprinted static URLs (e.g. fonts referenced from CSS) keep a short cache.
 _DEFAULT_STATIC_CACHE_CONTROL = "public, max-age=3600"
 _VERSION_CACHE_KEY = "http_performance_asset_versions"
+_MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 def _asset_version(app: Flask, filename: str) -> str | None:
@@ -64,12 +66,44 @@ def register(app: Flask) -> None:
         if version:
             values["v"] = version
 
+    @app.before_request
+    def _enforce_same_origin_csrf() -> None:
+        """Block cross-site state-changing browser requests using Fetch Metadata / Origin headers."""
+        if request.method not in _MUTATING_METHODS:
+            return
+        sec_fetch_site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sec_fetch_site and sec_fetch_site not in ("same-origin", "none"):
+            abort(403)
+        origin = (request.headers.get("Origin") or "").strip()
+        if origin:
+            origin_host = (urlparse(origin).netloc or "").lower()
+            if not origin_host or origin_host != request.host.lower():
+                abort(403)
+
     @app.after_request
-    def _static_cache_headers(response: Response) -> Response:
-        if request.endpoint != "static" or response.status_code not in (200, 304):
-            return response
-        if "v" in request.args:
-            response.headers["Cache-Control"] = _FINGERPRINTED_CACHE_CONTROL
-        else:
-            response.headers["Cache-Control"] = _DEFAULT_STATIC_CACHE_CONTROL
+    def _static_cache_and_security_headers(response: Response) -> Response:
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        if request.is_secure:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+            # Ensure session cookies set over HTTPS carry the Secure flag without breaking HTTP dev/tests.
+            cookies = response.headers.getlist("Set-Cookie")
+            if cookies:
+                updated_cookies = [
+                    c if "; secure" in c.lower() else f"{c}; Secure"
+                    for c in cookies
+                ]
+                del response.headers["Set-Cookie"]
+                for cookie in updated_cookies:
+                    response.headers.add("Set-Cookie", cookie)
+
+        if request.endpoint == "static" and response.status_code in (200, 304):
+            if "v" in request.args:
+                response.headers["Cache-Control"] = _FINGERPRINTED_CACHE_CONTROL
+            else:
+                response.headers["Cache-Control"] = _DEFAULT_STATIC_CACHE_CONTROL
+        elif request.endpoint != "static":
+            response.headers.setdefault("Cache-Control", "no-store, max-age=0")
         return response

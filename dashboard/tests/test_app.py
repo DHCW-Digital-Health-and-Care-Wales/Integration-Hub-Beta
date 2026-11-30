@@ -1452,3 +1452,31 @@ class TestUIQuickWins:
             html = resp.get_data(as_text=True)
             for marker in ("lego-panel", "enhanced-ui.js", "alternate_ui.js", "lamp-modal", "mc-modal"):
                 assert marker not in html, f"Unexpected easter egg marker {marker!r} on {route}"
+
+    def test_set_language_rejects_protocol_relative_open_redirect(self, client: FlaskClient) -> None:
+        resp = client.post(
+            "/set-language",
+            data={"lang": "cy"},
+            headers={"Referer": "https://dashboard.example//evil.example/phish"},
+        )
+        assert resp.status_code == 302
+        assert resp.headers["Location"] == "/"
+
+    def test_accessibility_and_frontend_hardening_hooks(self, client: FlaskClient) -> None:
+        with (
+            patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
+            patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
+            patch("dashboard.routes.pages.get_container_apps_metrics", return_value=EMPTY_CONTAINER_METRICS),
+        ):
+            index_html = client.get("/").get_data(as_text=True)
+            flows_html = client.get("/flows").get_data(as_text=True)
+        with patch("dashboard.routes.pages.cache.cached_nowait", return_value=EMPTY_NAMESPACE_SNAPSHOT):
+            sb_html = client.get("/service-bus").get_data(as_text=True)
+
+        assert 'class="skip-to-main"' in index_html
+        assert 'aria-current="page"' in index_html
+        assert 'type="button" id="theme-toggle"' in index_html
+        assert 'role="link"' not in index_html
+        assert "window.QUEUE_WARN_THRESHOLD" in flows_html
+        assert "window.QUEUE_CRIT_THRESHOLD" in flows_html
+        assert 'initSortableTable("queue-inventory-table")' in sb_html

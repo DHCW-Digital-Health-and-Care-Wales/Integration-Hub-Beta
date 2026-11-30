@@ -46,7 +46,14 @@ def set_language() -> Response:
 
     parsed = urlparse(referrer.replace("\\", "/"))
     path = parsed.path or "/"
+    # Reject scheme-relative redirects (e.g. "//evil.com" via "https://host/\evil.com")
+    # and any path that does not start with a single "/".
+    if not path.startswith("/") or path.startswith("//"):
+        return make_response(redirect(url_for("index")))
     target = f"{path}?{parsed.query}" if parsed.query else path
+    reparsed = urlparse(target)
+    if reparsed.scheme or reparsed.netloc:
+        return make_response(redirect(url_for("index")))
     return make_response(redirect(target))
 
 
@@ -125,6 +132,8 @@ def flows_page() -> str:
         flow_pauses=alarm_pauses.current_flow_summary([f["id"] for f in status.get("flows", []) if f.get("id")]),
         refresh_interval=config.API_CACHE_TTL,
         data_is_stale=cache.is_cache_stale("status"),
+        queue_warn_threshold=config.QUEUE_WARNING_THRESHOLD,
+        queue_crit_threshold=config.QUEUE_CRITICAL_THRESHOLD,
     )
 
 

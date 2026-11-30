@@ -21,6 +21,7 @@ timestamp is cleared so the next inactivity event fires immediately.
 
 from __future__ import annotations
 
+import html
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -244,16 +245,17 @@ def _send_alarm_email(
     if not email_alerts_enabled:
         return
 
+    from dashboard.services.alarm_time_utils import PERIOD_LABELS  # noqa: PLC0415
+
     period = get_current_period(now)
-    period_label = {
-        "day": "Day (Mon–Fri 09:00–17:00)",
-        "evening": "Evening (Mon–Fri 17:00–09:00)",
-        "weekend": "Weekend (Fri 17:00–Mon 09:00)",
-    }.get(period, period.title())
+    period_label = PERIOD_LABELS.get(period, period.title())
     last_msg_str = last_msg.strftime("%d %b %Y  %H:%M:%S UTC") if last_msg else "Never / unknown"
     duration_str = _format_duration(minutes_since)
 
-    subject = f"[Integration Hub] Alarm 1 — {display_name} inactivity ({duration_str})"
+    safe_subject_name = re.sub(r"[\r\n]+", " ", display_name).strip()
+    escaped_name = html.escape(display_name, quote=True)
+    escaped_wf = html.escape(workflow_id, quote=True)
+    subject = f"[Integration Hub] Alarm 1 — {safe_subject_name} inactivity ({duration_str})"
     body = f"""<html><body style="font-family:Arial,sans-serif;color:#333;max-width:600px;">
 <h2 style="color:#c0392b;border-bottom:2px solid #c0392b;padding-bottom:8px;">
   &#x26A0; Integration Hub — Alarm 1: Message Inactivity
@@ -266,11 +268,11 @@ def _send_alarm_email(
               background:#f9f9f9;border:1px solid #ddd;border-radius:4px;">
   <tr style="background:#fff;">
     <td style="font-weight:bold;width:180px;border-bottom:1px solid #eee;">Rule</td>
-    <td style="border-bottom:1px solid #eee;">{display_name}</td>
+    <td style="border-bottom:1px solid #eee;">{escaped_name}</td>
   </tr>
   <tr style="background:#fff;">
     <td style="font-weight:bold;border-bottom:1px solid #eee;">Workflow ID</td>
-    <td style="border-bottom:1px solid #eee;font-family:monospace;">{workflow_id}</td>
+    <td style="border-bottom:1px solid #eee;font-family:monospace;">{escaped_wf}</td>
   </tr>
   <tr>
     <td style="font-weight:bold;border-bottom:1px solid #eee;">Last Message (UTC)</td>

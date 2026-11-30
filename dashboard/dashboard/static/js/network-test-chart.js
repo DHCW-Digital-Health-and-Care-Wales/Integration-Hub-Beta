@@ -59,9 +59,11 @@
     var hoverIdx = -1;
 
     function sizeCanvas() {
+      dpr = window.devicePixelRatio || 1;
       var rect = canvas.parentElement.getBoundingClientRect();
       var w = Math.round(rect.width);
       var h = Math.round(rect.height);
+      if (w <= 0 || h <= 0) return;
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       canvas.style.width = w + 'px';
@@ -277,6 +279,7 @@
       COLORS = getThemeColors();
       var w = cssWidth();
       var h = cssHeight();
+      if (w <= 0 || h <= 0) return;
       ctx.clearRect(0, 0, w, h);
       if (!samples.length) return;
 

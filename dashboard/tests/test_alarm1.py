@@ -134,3 +134,24 @@ class TestGetLastMessageTimesTwoStage:
         assert fallback_kwargs["timespan"] == timedelta(days=alarm1._FULL_LOOKBACK_DAYS)
         assert '"quiet-flow"' in fallback_kwargs["query"]
         assert '"phw-to-mpi"' not in fallback_kwargs["query"]
+
+
+class TestAlarm1EmailSanitisation:
+    def test_escapes_html_and_strips_crlf_from_subject(self) -> None:
+        with patch("dashboard.services.alarm1.send_alert_email", return_value=True) as mock_send:
+            alarm1._send_alarm_email(
+                "r1",
+                "wf-<b>1</b>",
+                "<script>alert(1)</script>\r\nInjected",
+                120.0,
+                60,
+                LAST_MSG_30_AGO,
+                NOW,
+                email_alerts_enabled=True,
+            )
+        subject, html_body = mock_send.call_args.args
+        assert "\r" not in subject
+        assert "\n" not in subject
+        assert "<script>" not in html_body
+        assert "&lt;script&gt;" in html_body
+        assert "&lt;b&gt;" in html_body

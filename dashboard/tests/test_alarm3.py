@@ -139,3 +139,24 @@ class TestGetFailureCounts:
         assert "ago(60m)" in query
         # Out-of-hours email was suppressed because email_ooh_enabled=False.
         mock_send.assert_not_called()
+
+
+class TestAlarm3EmailSanitisation:
+    def test_escapes_html_and_strips_crlf_from_subject(self) -> None:
+        with patch("dashboard.services.alarm3.send_alert_email", return_value=True) as mock_send:
+            alarm3._send_alarm3_email(
+                "r3",
+                "<img src=x onerror=alert(1)>\r\nHeader",
+                5,
+                3,
+                15,
+                "wf-<svg>",
+                datetime(2026, 6, 27, 12, 0, tzinfo=timezone.utc),
+                email_alerts_enabled=True,
+            )
+        subject, html_body = mock_send.call_args.args
+        assert "\r" not in subject
+        assert "\n" not in subject
+        assert "<img" not in html_body
+        assert "&lt;img" in html_body
+        assert "&lt;svg&gt;" in html_body

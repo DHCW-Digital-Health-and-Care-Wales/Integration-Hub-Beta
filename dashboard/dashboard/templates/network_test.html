@@ -256,9 +256,26 @@
       : '<span style="color:var(--accent-red);"><i class="bi bi-x-circle-fill"></i> {{ _("Unreachable") }}</span>';
   }
 
+  function parseJsonResponse(response) {
+    return response.text().then(function (text) {
+      var data = {};
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch (err) {
+          data = {};
+        }
+      }
+      return { ok: response.ok, data: data };
+    });
+  }
+
   function collapseExpanded() {
     var existing = document.querySelector('.net-test-detail-row');
     if (existing) existing.remove();
+    document.querySelectorAll('.net-test-row').forEach(function (el) {
+      el.setAttribute('aria-expanded', 'false');
+    });
     document.querySelectorAll('.net-test-chevron').forEach(function (el) {
       el.classList.remove('bi-chevron-down');
       el.classList.add('bi-chevron-right');
@@ -275,7 +292,7 @@
     showError('');
     var url = '/api/network-test/history?host=' + encodeURIComponent(host) + '&port=' + encodeURIComponent(port);
     fetch(url, { method: 'DELETE' })
-      .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+      .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
           showError(res.data.error || '{{ _("Failed to delete endpoint data.") }}');
@@ -294,8 +311,10 @@
   function csvCell(value) {
     if (value === null || value === undefined) return '';
     var str = String(value);
+    // Neutralise spreadsheet formula injection (CSV / DDE formula triggers).
+    if (/^[=+\-@\t\r]/.test(str)) str = "'" + str;
     // Quote any value containing a comma, quote, or newline, per RFC 4180.
-    return /[",\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
+    return /[",\r\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
   }
 
   function samplesToCsv(samples) {
@@ -323,8 +342,10 @@
     var blob = new Blob([samplesToCsv(samples)], { type: 'text/csv;charset=utf-8;' });
     var url = URL.createObjectURL(blob);
     var link = document.createElement('a');
+    var safeHost = String(host).replace(/[^a-zA-Z0-9._-]/g, '_');
+    var safePort = String(port).replace(/[^0-9]/g, '');
     link.href = url;
-    link.download = 'network-test-' + host + '-' + port + '.csv';
+    link.download = 'network-test-' + safeHost + '-' + safePort + '.csv';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -332,6 +353,7 @@
   }
 
   function insertDetailRow(row, key, host, port) {
+    row.setAttribute('aria-expanded', 'true');
     row.querySelector('.net-test-chevron').classList.remove('bi-chevron-right');
     row.querySelector('.net-test-chevron').classList.add('bi-chevron-down');
 
@@ -402,8 +424,12 @@
     });
 
     fetch('/api/network-test/history?host=' + encodeURIComponent(host) + '&port=' + encodeURIComponent(port))
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
       .then(function (data) {
+        if (expandedKey !== key || chartInstances[key] !== chart) return;
         var samples = data.samples || [];
         currentSamples = samples;
         var emptyEl = document.getElementById('chart-empty-' + id);
@@ -434,20 +460,31 @@
     endpoints.forEach(function (ep) {
       var key = rowKey(ep.host, ep.port);
       var latest = ep.latest || {};
+      var lossNum = latest.loss_percent !== undefined && latest.loss_percent !== null ? Number(latest.loss_percent) : NaN;
+      var lossText = Number.isFinite(lossNum) ? lossNum + '%' : '—';
       var row = document.createElement('tr');
       row.className = 'net-test-row';
       row.style.cursor = 'pointer';
+      row.tabIndex = 0;
+      row.setAttribute('aria-expanded', key === expandedKey ? 'true' : 'false');
       row.dataset.host = ep.host;
       row.dataset.port = ep.port;
       row.innerHTML =
         '<td><i class="bi bi-chevron-right net-test-chevron"></i></td>' +
         '<td>' + escapeHtml(ep.description || (ep.host + ':' + ep.port)) + '</td>' +
         '<td>' + statusCell(latest) + '</td>' +
-        '<td>' + fmtLatency(latest.avg_latency_ms) + '</td>' +
-        '<td>' + (latest.loss_percent !== undefined ? latest.loss_percent + '%' : '—') + '</td>' +
-        '<td style="color:var(--text-muted); font-size:0.75rem;">' + fmtRelativeTime(latest.timestamp) + '</td>' +
+        '<td>' + escapeHtml(fmtLatency(latest.avg_latency_ms)) + '</td>' +
+        '<td>' + escapeHtml(lossText) + '</td>' +
+        '<td style="color:var(--text-muted); font-size:0.75rem;">' + escapeHtml(fmtRelativeTime(latest.timestamp)) + '</td>' +
         '<td></td>';
       row.addEventListener('click', function () { toggleRow(row, key, ep.host, ep.port); });
+      row.addEventListener('keydown', function (event) {
+        if (event.target && event.target.closest('button')) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          toggleRow(row, key, ep.host, ep.port);
+        }
+      });
 
       var rerunBtn = document.createElement('button');
       rerunBtn.type = 'button';
@@ -468,7 +505,10 @@
 
   function refreshEndpointList() {
     return fetch('/api/network-test/list')
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
       .then(function (data) { renderEndpointTable(data.endpoints || []); })
       .catch(function () { /* list is best-effort — leave the table as-is on failure */ });
   }
@@ -492,7 +532,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ host: host, port: port })
     })
-      .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+      .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
           showError(res.data.error || '{{ _("Test failed.") }}');

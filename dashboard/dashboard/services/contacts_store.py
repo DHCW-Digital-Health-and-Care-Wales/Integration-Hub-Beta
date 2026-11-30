@@ -66,6 +66,7 @@ DEFAULT_PAGE_SIZE = 25
 CONTACT_RETENTION_DAYS = config.CONTACT_RETENTION_DAYS
 
 _CSV_REQUIRED_FIELDS = ("first_name", "last_name", "organisation_type", "organisation_name")
+MAX_CSV_ROWS = 1000
 
 
 class InvalidContactError(ValueError):
@@ -536,6 +537,9 @@ def parse_csv(file_content: str) -> tuple[list[dict[str, Any]], list[str]]:
     valid_rows: list[dict[str, Any]] = []
     errors: list[str] = []
     for row_number, row in enumerate(reader, start=2):  # row 1 is the header
+        if row_number - 1 > MAX_CSV_ROWS:
+            errors.append(f"CSV exceeds the maximum of {MAX_CSV_ROWS} rows; remaining rows were skipped.")
+            break
         flow_ids_raw = _column(row, "flow_ids")
         flow_ids = [f.strip() for f in flow_ids_raw.split(";") if f.strip()] if flow_ids_raw else []
         try:

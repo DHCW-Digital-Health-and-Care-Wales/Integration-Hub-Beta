@@ -3,7 +3,11 @@
 {% block title %}{{ _("Flow Detail") }}{% endblock %}
 
 {% block head %}
-<script>window.REFRESH_INTERVAL = {{ refresh_interval }};</script>
+<script>
+  window.REFRESH_INTERVAL = {{ refresh_interval }};
+  window.QUEUE_WARN_THRESHOLD = {{ queue_warn_threshold | default(10) }};
+  window.QUEUE_CRIT_THRESHOLD = {{ queue_crit_threshold | default(50) }};
+</script>
 {% endblock %}
 
 {% block content %}
@@ -320,15 +324,15 @@
         {% endif %}
 
         {% if post.name %}
-        <div class="pipeline-arrow"><div class="pipeline-arrow-line {{ post.health }}"></div></div>
+        <div class="pipeline-arrow"><div class="pipeline-arrow-line {{ post.health }}" data-arrow="post"></div></div>
         <div class="pipeline-node">
           <div class="pipeline-node-box {{ post.health }}" data-queue="post" style="min-width:100px;">
             <div style="font-size:0.6rem; opacity:0.7; margin-bottom:1px;">{{ _("POST-QUEUE") }}</div>
             {{ post.name }}
           </div>
           <div class="pipeline-node-count" style="font-size:0.7rem;">
-            <span style="color: {% if post.health == 'critical' %}var(--accent-red){% elif post.health == 'warning' %}var(--accent-amber){% else %}var(--text-muted){% endif %}">{{ post.active }} {{ _("active") }}</span>
-            {% if post.dlq > 0 %}<span class="dlq-badge"> · {{ post.dlq }} DLQ</span>{% endif %}
+            <span style="color: {% if post.health == 'critical' %}var(--accent-red){% elif post.health == 'warning' %}var(--accent-amber){% else %}var(--text-muted){% endif %}"><span data-queue-active="post">{{ post.active }}</span> {{ _("active") }}</span>
+            <span class="dlq-badge" data-dlq-pill="post"{% if post.dlq <= 0 %} style="display:none"{% endif %}> · <span data-queue-dlq="post">{{ post.dlq }}</span> DLQ</span>
           </div>
         </div>
         {% elif flow.post_topic %}
@@ -498,13 +502,11 @@
             {{ pre.name }}
           </div>
           <div class="pipeline-node-count" style="font-size:0.7rem;">
-            <span data-queue-active="pre" style="color: {% if pre.health == 'critical' %}var(--accent-red){% elif pre.health == 'warning' %}var(--accent-amber){% else %}var(--text-muted){% endif %}">
-              {{ pre.active }} {{ _("active") }}
-            </span>
-            {% if pre.dlq > 0 %}<span class="dlq-badge"> · {{ pre.dlq }} DLQ</span>{% endif %}
+            <span style="color: {% if pre.health == 'critical' %}var(--accent-red){% elif pre.health == 'warning' %}var(--accent-amber){% else %}var(--text-muted){% endif %}"><span data-queue-active="pre">{{ pre.active }}</span> {{ _("active") }}</span>
+            <span class="dlq-badge" data-dlq-pill="pre"{% if pre.dlq <= 0 %} style="display:none"{% endif %}> · <span data-queue-dlq="pre">{{ pre.dlq }}</span> DLQ</span>
           </div>
         </div>
-        <div class="pipeline-arrow"><div class="pipeline-arrow-line {{ pre.health }}"></div></div>
+        <div class="pipeline-arrow"><div class="pipeline-arrow-line {{ pre.health }}" data-arrow="pre"></div></div>
         {% endif %}
 
         <!-- 3. TRANSFORMER (conditional) -->
@@ -527,13 +529,11 @@
             {{ post.name }}
           </div>
           <div class="pipeline-node-count" style="font-size:0.7rem;">
-            <span data-queue-active="post" style="color: {% if post.health == 'critical' %}var(--accent-red){% elif post.health == 'warning' %}var(--accent-amber){% else %}var(--text-muted){% endif %}">
-              {{ post.active }} {{ _("active") }}
-            </span>
-            {% if post.dlq > 0 %}<span class="dlq-badge"> · {{ post.dlq }} DLQ</span>{% endif %}
+            <span style="color: {% if post.health == 'critical' %}var(--accent-red){% elif post.health == 'warning' %}var(--accent-amber){% else %}var(--text-muted){% endif %}"><span data-queue-active="post">{{ post.active }}</span> {{ _("active") }}</span>
+            <span class="dlq-badge" data-dlq-pill="post"{% if post.dlq <= 0 %} style="display:none"{% endif %}> · <span data-queue-dlq="post">{{ post.dlq }}</span> DLQ</span>
           </div>
         </div>
-        <div class="pipeline-arrow"><div class="pipeline-arrow-line {{ post.health }}"></div></div>
+        <div class="pipeline-arrow"><div class="pipeline-arrow-line {{ post.health }}" data-arrow="post"></div></div>
         {% endif %}
 
         <!-- 5. SENDER -->
@@ -868,9 +868,10 @@
 <script src="{{ url_for('static', filename='js/app-history.js') }}"></script>
 <script>
   // Pre-apply filter from URL param (e.g. ?filter=healthy)
+  const _allowedFilters = new Set(['all', 'healthy', 'warning', 'critical']);
   const _urlFilter = new URLSearchParams(window.location.search).get('filter');
-  if (_urlFilter) {
-    const _btn = document.querySelector(`.flow-filter-btn[data-filter="${_urlFilter}"]`);
+  if (_urlFilter && _allowedFilters.has(_urlFilter)) {
+    const _btn = document.querySelector(`.flow-filter-btn[data-filter="${CSS.escape(_urlFilter)}"]`);
     if (_btn) setFlowFilter(_btn, _urlFilter);
   }
 </script>

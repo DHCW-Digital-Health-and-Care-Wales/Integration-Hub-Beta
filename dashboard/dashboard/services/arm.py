@@ -27,6 +27,7 @@ import copy
 import logging
 import re
 import time
+import zlib
 from collections.abc import Mapping
 from threading import Lock
 
@@ -399,16 +400,16 @@ def _classify_app(env: dict[str, str]) -> str:
     """
     has_ingress_queue = bool(env.get("INGRESS_QUEUE_NAME"))
     has_egress_queue = bool(env.get("EGRESS_QUEUE_NAME"))
-    has_egress_topic = bool(env.get("EGRESS_TOPIC_NAME"))
+    has_egress_topic = bool(_egress_topics(env))
     has_ingress_topic = bool(env.get("INGRESS_TOPIC_NAME"))
 
     if has_ingress_topic and (has_egress_queue or has_egress_topic):
         return "subscription_transformer"
     if has_ingress_topic:
         return "subscription_sender"
-    if has_ingress_queue and has_egress_queue:
+    if has_ingress_queue and (has_egress_queue or has_egress_topic):
         return "transformer"
-    if has_ingress_queue and not has_egress_queue:
+    if has_ingress_queue and not has_egress_queue and not has_egress_topic:
         return "sender"
     if (has_egress_queue or has_egress_topic) and not has_ingress_queue:
         return "server"
@@ -487,6 +488,7 @@ def _build_flow(workflow_id: str, apps: list[dict]) -> dict:
         t_app = transformers[0]
         pre_queue = t_app["env"].get("INGRESS_QUEUE_NAME")
         post_queue = t_app["env"].get("EGRESS_QUEUE_NAME")
+        post_topic = next(iter(_egress_topics(t_app["env"])), None)
         # Prefer display name from metadata, fall back to Container App name
         meta_tfr = _DISPLAY_META.get(workflow_id, {}).get("transformer")
         if meta_tfr:
@@ -498,7 +500,7 @@ def _build_flow(workflow_id: str, apps: list[dict]) -> dict:
     elif subscription_transformers:
         st_app = subscription_transformers[0]
         post_queue = st_app["env"].get("EGRESS_QUEUE_NAME")
-        post_topic = st_app["env"].get("EGRESS_TOPIC_NAME")
+        post_topic = next(iter(_egress_topics(st_app["env"])), None)
         meta_tfr = _DISPLAY_META.get(workflow_id, {}).get("transformer")
         if meta_tfr:
             transformer_name = meta_tfr
@@ -557,7 +559,7 @@ def _build_flow(workflow_id: str, apps: list[dict]) -> dict:
 
     # Display metadata
     meta = _DISPLAY_META.get(workflow_id, {})
-    colour_idx = hash(workflow_id) % len(_AUTO_COLOURS)
+    colour_idx = zlib.crc32(workflow_id.encode("utf-8")) % len(_AUTO_COLOURS)
 
     return {
         "label": meta.get("label", workflow_id.replace("-", " ").title()),
@@ -655,6 +657,9 @@ def discover_flows(force: bool = False) -> dict[str, dict]:
     configured, which lets the caller fall back to static definitions.
     """
     global _cached_flows, _cached_apps, _cache_timestamp  # noqa: PLW0603
+
+    if config.DEMO_MODE:
+        return {}
 
     if not _is_configured():
         log.warning("Container Apps not configured — flow discovery disabled")

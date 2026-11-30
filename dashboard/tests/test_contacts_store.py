@@ -649,3 +649,14 @@ class TestImportContacts:
             pytest.raises(contacts_store.ContactPersistenceError),
         ):
             contacts_store.delete_contact("abc-123")
+
+    def test_parse_csv_enforces_max_rows_cap(self) -> None:
+        header = "first_name,last_name,email,phone_number,organisation_type,organisation_name,flow_ids,notes\n"
+        body = "".join(f"User{i},Test,u{i}@example.nhs.uk,,Team,Hub,,\n" for i in range(5))
+        with (
+            patch.object(contacts_store, "MAX_CSV_ROWS", 3),
+            patch.object(contacts_store, "get_flows", return_value={}),
+        ):
+            valid_rows, errors = contacts_store.parse_csv(header + body)
+        assert len(valid_rows) == 3
+        assert any("maximum of 3 rows" in err for err in errors)

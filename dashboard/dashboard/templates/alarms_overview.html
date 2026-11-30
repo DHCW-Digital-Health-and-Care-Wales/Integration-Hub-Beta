@@ -18,15 +18,15 @@
     </div>
     <div class="d-flex align-items-center gap-3">
       <span id="poll-indicator" class="poll-indicator">
-        <i class="bi bi-clock me-1"></i><span id="poll-indicator-text">{{ _("Auto-refresh active") }}</span>
+        <i id="poll-indicator-icon" class="bi bi-clock me-1"></i><span id="poll-indicator-text">{{ _("Auto-refresh active") }}</span>
       </span>
       {{ pause_indicator(pause_summary) }}
       <a href="{{ url_for('alarms_by_flow_page') }}" class="btn-dash">
         <i class="bi bi-diagram-3"></i> {{ _("View by Flow") }}
       </a>
-      <a href="{{ url_for('alarms_overview_page') }}?refresh=1" class="btn-dash">
+      <button type="button" class="btn-dash" onclick="alarmsPollNow()">
         <i class="bi bi-arrow-repeat"></i> {{ _("Refresh") }}
-      </a>
+      </button>
     </div>
   </div>
 
@@ -425,7 +425,9 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .spin { display: inline-block; animation: spin 0.8s linear infinite; }
 </style>
+{% endblock %}
 
+{% block scripts %}
 <script>
 (function () {
   var POLL_INTERVAL = {{ refresh_interval }} * 1000;
@@ -517,11 +519,13 @@
     pill.classList.toggle('pause-indicator--scheduled', !summary.active && summary.scheduled > 0);
   }
 
-  function setIndicator(state, text) {
+  function setIndicator(state, iconClass, text) {
     var ind = el('poll-indicator');
+    var icon = el('poll-indicator-icon');
     var txt = el('poll-indicator-text');
     ind.className = 'poll-indicator' + (state ? ' ' + state : '');
-    txt.innerHTML = text;
+    if (icon) icon.className = iconClass;
+    txt.textContent = text;
   }
 
   function startCountdown() {
@@ -530,14 +534,14 @@
       if (!lastUpdatedAt || document.hidden) return;
       var secs = Math.round((Date.now() - lastUpdatedAt) / 1000);
       var label = secs < 60 ? secs + 's ago' : Math.floor(secs / 60) + 'm ago';
-      setIndicator('', '<i class="bi bi-clock me-1"></i>Updated ' + label);
+      setIndicator('', 'bi bi-clock me-1', 'Updated ' + label);
     }, 5000);
   }
 
   function fetchStatus(force) {
     if ((!force && document.hidden) || fetchInFlight) return;
     fetchInFlight = true;
-    setIndicator('updating', '<i class="bi bi-arrow-repeat spin me-1"></i>Updating\u2026');
+    setIndicator('updating', 'bi bi-arrow-repeat spin me-1', 'Updating\u2026');
 
     fetch('/api/alarms/status')
       .then(function(r) {
@@ -550,12 +554,12 @@
         updateCard(3, data.alarm3 || []);
         updatePauseIndicator(data.pause_summary);
         lastUpdatedAt = Date.now();
-        setIndicator('', '<i class="bi bi-check-circle me-1"></i>Updated just now');
+        setIndicator('', 'bi bi-check-circle me-1', 'Updated just now');
         startCountdown();
       })
       .catch(function(err) {
         console.warn('Alarm poll failed:', err);
-        setIndicator('error', '<i class="bi bi-exclamation-triangle me-1"></i>Update failed');
+        setIndicator('error', 'bi bi-exclamation-triangle me-1', 'Update failed');
       })
       .finally(function() {
         fetchInFlight = false;
@@ -577,7 +581,7 @@
     if (fetchInFlight) return;
     fetchInFlight = true;
     clearInterval(pollTimer);
-    setIndicator('updating', '<i class="bi bi-arrow-repeat spin me-1"></i>Updating\u2026');
+    setIndicator('updating', 'bi bi-arrow-repeat spin me-1', 'Updating\u2026');
     fetch('/api/alarms/status?refresh=1')
       .then(function(r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -589,12 +593,12 @@
         updateCard(3, data.alarm3 || []);
         updatePauseIndicator(data.pause_summary);
         lastUpdatedAt = Date.now();
-        setIndicator('', '<i class="bi bi-check-circle me-1"></i>Refreshed');
+        setIndicator('', 'bi bi-check-circle me-1', 'Refreshed');
         startCountdown();
       })
       .catch(function(err) {
         console.warn('Manual refresh failed:', err);
-        setIndicator('error', '<i class="bi bi-exclamation-triangle me-1"></i>Update failed');
+        setIndicator('error', 'bi bi-exclamation-triangle me-1', 'Update failed');
       })
       .finally(function() {
         fetchInFlight = false;

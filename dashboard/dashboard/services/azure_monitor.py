@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 # Azure Container App naming rules: lowercase letters, digits, hyphens;
 # 1–32 characters; must start and end with a letter or digit.
 _CONTAINER_APP_NAME_RE = re.compile(r"[a-z0-9]([a-z0-9\-]{0,30}[a-z0-9])?$")
+_RESOURCE_ID_RE = re.compile(r"\A/[a-zA-Z0-9/_\-.]{1,512}\Z")
 
 _CONTAINER_METRICS_MAX_WORKERS = 8
 _AZURE_SDK_CONNECTION_TIMEOUT = 10
@@ -98,6 +99,16 @@ def _credentials_configured() -> bool:
     return bool(config.AZURE_LOG_ANALYTICS_WORKSPACE_ID)
 
 
+def _app_insights_resource_filter() -> str:
+    rid = config.AZURE_APP_INSIGHTS_RESOURCE_ID
+    if not rid:
+        return ""
+    if not _RESOURCE_ID_RE.fullmatch(rid):
+        log.warning("Ignoring invalid AZURE_APP_INSIGHTS_RESOURCE_ID: %r", rid)
+        return ""
+    return f"\n    | where _ResourceId =~ '{rid}'"
+
+
 def _parse_dimensions(raw_dimensions: object) -> dict:
     if isinstance(raw_dimensions, dict):
         return raw_dimensions
@@ -126,9 +137,7 @@ def get_exceptions(hours: int = 24) -> list[dict]:
         log.warning("Log Analytics workspace not configured — returning empty list")
         return []
 
-    resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
-        resource_filter = f"\n    | where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
+    resource_filter = _app_insights_resource_filter()
 
     query = f"""
     AppExceptions
@@ -186,6 +195,9 @@ def get_messages_today(
     custom dimension matches one of the values are returned.
     Falls back to *workflow_id* filtering if *microservice_ids* is empty.
     """
+    if config.DEMO_MODE:
+        return []
+
     if not _credentials_configured():
         log.warning("Log Analytics credentials not configured — returning empty list")
         return []
@@ -197,16 +209,17 @@ def get_messages_today(
         # Sanitise each id — only allow alphanumeric, hyphens, underscores
         safe_ids = [re.sub(r"[^a-zA-Z0-9\-_]", "", mid) for mid in microservice_ids]
         safe_ids = [s for s in safe_ids if s]
-        if safe_ids:
-            conditions = " or ".join(f'Properties has "{sid}"' for sid in safe_ids)
-            wf_filter = f"\n    | where {conditions}"
+        if not safe_ids:
+            return []
+        conditions = " or ".join(f'Properties has "{sid}"' for sid in safe_ids)
+        wf_filter = f"\n    | where {conditions}"
     elif workflow_id:
         safe_wf = re.sub(r"[^a-zA-Z0-9\-_]", "", workflow_id)
+        if not safe_wf:
+            return []
         wf_filter = f'\n    | where Properties has "{safe_wf}"'
 
-    resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
-        resource_filter = f"\n    | where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
+    resource_filter = _app_insights_resource_filter()
 
     query = f"""
     AppTraces
@@ -292,7 +305,7 @@ def _zero_fill_series(points: list[dict], hours: int, bin_minutes: int) -> list[
 
     filled: list[dict] = []
     epoch = aligned_start_epoch
-    end_epoch = int(now.timestamp()) + bin_secs
+    end_epoch = (int(now.timestamp()) // bin_secs) * bin_secs
     while epoch <= end_epoch:
         ts = datetime.fromtimestamp(epoch, tz=timezone.utc)
         filled.append({"time": ts.isoformat(), "value": real.get(epoch, 0)})
@@ -333,6 +346,9 @@ def get_hl7_throughput_metrics(
     bin_size, bin_minutes = _resolve_throughput_bin(hours)
     empty: dict = {"incoming": [], "outgoing": [], "timespan": f"{hours}h", "bin_minutes": bin_minutes}
 
+    if config.DEMO_MODE:
+        return empty
+
     workspace_id = config.AZURE_LOG_ANALYTICS_WORKSPACE_ID
     if not workspace_id:
         log.warning("Log Analytics workspace not configured — skipping HL7 throughput metrics")
@@ -350,9 +366,7 @@ def get_hl7_throughput_metrics(
         if safe_svc:
             filters += f'\n    | where tostring(Properties["workflow_id"]) == "{safe_svc}"'
 
-    resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
-        resource_filter = f"\n    | where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
+    resource_filter = _app_insights_resource_filter()
 
     query = f"""
     AppMetrics
@@ -424,13 +438,14 @@ def get_throughput_filter_options() -> dict:
     """
     empty: dict = {"health_boards": [], "services": []}
 
+    if config.DEMO_MODE:
+        return empty
+
     workspace_id = config.AZURE_LOG_ANALYTICS_WORKSPACE_ID
     if not workspace_id:
         return empty
 
-    resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
-        resource_filter = f"\n    | where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
+    resource_filter = _app_insights_resource_filter()
 
     query = f"""
     AppMetrics
@@ -477,6 +492,9 @@ def get_retry_delay_metrics_by_flow(hours: int = 1, min_delay_seconds: float = 6
     receiver when exponential backoff is scheduled after a failed processing
     attempt.
     """
+    if config.DEMO_MODE:
+        return []
+
     if not _credentials_configured():
         log.warning("Log Analytics workspace not configured — returning empty retry-delay list")
         return []
@@ -496,9 +514,7 @@ def get_retry_delay_metrics_by_flow(hours: int = 1, min_delay_seconds: float = 6
     if not math.isfinite(query_min_delay) or query_min_delay < 0:
         query_min_delay = 60.0
 
-    resource_filter = ""
-    if config.AZURE_APP_INSIGHTS_RESOURCE_ID:
-        resource_filter = f"\n    | where _ResourceId =~ '{config.AZURE_APP_INSIGHTS_RESOURCE_ID}'"
+    resource_filter = _app_insights_resource_filter()
 
     query = f"""
     AppMetrics

@@ -425,8 +425,11 @@ def _resolve_end(payload: Mapping[str, Any], start: datetime) -> datetime | None
             raise PauseError("End time must be after the start time.")
         return end
     if end_mode == END_DURATION:
+        raw_minutes = payload.get("duration_minutes", 0)
+        if isinstance(raw_minutes, bool):
+            raise PauseError("Duration must be a whole number of minutes.")
         try:
-            minutes = int(payload.get("duration_minutes", 0))
+            minutes = int(raw_minutes)
         except (TypeError, ValueError) as exc:
             raise PauseError("Duration must be a whole number of minutes.") from exc
         if minutes < 1 or minutes > MAX_DURATION_MINUTES:

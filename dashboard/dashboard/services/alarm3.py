@@ -25,6 +25,7 @@ Status values returned per rule:
 
 from __future__ import annotations
 
+import html
 import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -243,7 +244,10 @@ def _send_alarm3_email(
         return
 
     window_label = _window_label(window_minutes)
-    subject = f"[Integration Hub] Alarm 3 — {display_name} message failures ({failure_count} failed)"
+    safe_subject_name = re.sub(r"[\r\n]+", " ", display_name).strip()
+    escaped_name = html.escape(display_name, quote=True)
+    escaped_wf = html.escape(workflow_id, quote=True)
+    subject = f"[Integration Hub] Alarm 3 — {safe_subject_name} message failures ({failure_count} failed)"
     body = f"""<html><body style="font-family:Arial,sans-serif;color:#333;max-width:600px;">
 <h2 style="color:#c0392b;border-bottom:2px solid #c0392b;padding-bottom:8px;">
   &#x26A0; Integration Hub — Alarm 3: Message Processing Failures
@@ -256,11 +260,11 @@ def _send_alarm3_email(
               background:#f9f9f9;border:1px solid #ddd;border-radius:4px;">
   <tr style="background:#fff;">
     <td style="font-weight:bold;width:180px;border-bottom:1px solid #eee;">Rule</td>
-    <td style="border-bottom:1px solid #eee;">{display_name}</td>
+    <td style="border-bottom:1px solid #eee;">{escaped_name}</td>
   </tr>
   <tr>
     <td style="font-weight:bold;border-bottom:1px solid #eee;">Workflow ID</td>
-    <td style="border-bottom:1px solid #eee;font-family:monospace;">{workflow_id}</td>
+    <td style="border-bottom:1px solid #eee;font-family:monospace;">{escaped_wf}</td>
   </tr>
   <tr style="background:#fff;">
     <td style="font-weight:bold;border-bottom:1px solid #eee;">Failures Detected</td>

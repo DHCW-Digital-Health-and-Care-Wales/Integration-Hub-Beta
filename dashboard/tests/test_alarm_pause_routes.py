@@ -273,3 +273,19 @@ def test_patch_cached_rows_uses_copy_on_write_without_mutating_existing_snapshot
     assert patched_list[0]["status"] == "paused"
     # Existing snapshot held by concurrent readers must remain untouched.
     assert original_row["status"] == "critical"
+
+
+def test_pause_now_rejects_boolean_duration_and_normalises_null_reason(client: FlaskClient) -> None:
+    resp_bool = client.post(
+        "/alarm1/pause/rule-1",
+        json={"duration_minutes": True, "reason": "test", "requested_by": "Alex"},
+    )
+    assert resp_bool.status_code == 400
+
+    with patch("dashboard.routes.alarms.pause_alarm_rule", return_value={"pause_id": "p-null"}) as mock_pause:
+        resp_null = client.post(
+            "/alarm1/pause/rule-1",
+            json={"duration_minutes": 30, "reason": None, "requested_by": None},
+        )
+    assert resp_null.status_code == 200
+    assert mock_pause.call_args.args == ("rule-1", 30, "", "")

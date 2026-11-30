@@ -136,7 +136,10 @@
   <!-- Logs collapsible section -->
   {% if trace_data.logs %}
   <div class="queue-table-wrapper">
-    <div class="queue-table-header" style="cursor:pointer; user-select:none;" onclick="toggleLogs()">
+    <div id="logs-toggle-header" class="queue-table-header" style="cursor:pointer; user-select:none;"
+         role="button" tabindex="0" aria-expanded="false" aria-controls="logs-panel"
+         onclick="toggleLogs()"
+         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleLogs();}">
       <h6><i class="bi bi-journal-text me-1"></i> {{ _("Trace Logs") }} ({{ trace_data.logs | length }})</h6>
       <span id="logs-toggle-icon" style="color:var(--text-muted);"><i class="bi bi-chevron-right"></i></span>
     </div>
@@ -200,20 +203,26 @@
   var container = document.getElementById('waterfall-container');
   if (!container || !spans.length) return;
 
-  var traceStartMs = traceStartIso ? new Date(traceStartIso).getTime() : null;
+  var parsedTraceStart = traceStartIso ? new Date(traceStartIso).getTime() : NaN;
+  var traceStartMs = Number.isFinite(parsedTraceStart) ? parsedTraceStart : null;
 
   // Compute the total time window (start of first span → end of last span)
-  var windowMs = totalDurationMs || 1;
+  var windowMs = (typeof totalDurationMs === 'number' && Number.isFinite(totalDurationMs) && totalDurationMs > 0)
+    ? totalDurationMs
+    : 1;
   if (traceStartMs !== null) {
     var maxEnd = traceStartMs;
     spans.forEach(function (s) {
       if (s.start_time) {
         var t = new Date(s.start_time).getTime();
-        var d = typeof s.duration === 'number' ? s.duration : 0;
-        if (t + d > maxEnd) maxEnd = t + d;
+        var d = (typeof s.duration === 'number' && Number.isFinite(s.duration)) ? s.duration : 0;
+        if (Number.isFinite(t) && t + d > maxEnd) maxEnd = t + d;
       }
     });
-    windowMs = maxEnd - traceStartMs || totalDurationMs || 1;
+    var computedWindow = maxEnd - traceStartMs;
+    if (Number.isFinite(computedWindow) && computedWindow > 0) {
+      windowMs = computedWindow;
+    }
   }
 
   // Axis labels
@@ -231,11 +240,13 @@
     var leftPct = 0;
     if (s.start_time && traceStartMs !== null) {
       var spanStartMs = new Date(s.start_time).getTime();
-      leftPct = Math.max(0, ((spanStartMs - traceStartMs) / windowMs) * 100);
+      if (Number.isFinite(spanStartMs)) {
+        leftPct = Math.min(100, Math.max(0, ((spanStartMs - traceStartMs) / windowMs) * 100));
+      }
     }
 
-    var dur = typeof s.duration === 'number' ? s.duration : null;
-    var widthPct = (dur !== null && windowMs > 0) ? Math.max(0.5, (dur / windowMs) * 100) : 0;
+    var dur = (typeof s.duration === 'number' && Number.isFinite(s.duration)) ? s.duration : null;
+    var widthPct = (dur !== null && windowMs > 0) ? Math.min(100 - leftPct, Math.max(0.5, (dur / windowMs) * 100)) : 0;
     var isPoint = (widthPct === 0);
 
     var ok = s.success === true || s.success === 'True' || s.success === 1;
@@ -252,7 +263,7 @@
           + escAttr(labelText) + '</div>';
 
     // Track
-    html += '<div style="flex:1;position:relative;height:18px;background:rgba(255,255,255,0.04);border-radius:3px;">';
+    html += '<div style="flex:1;position:relative;height:18px;background:var(--track-bg);border-radius:3px;">';
 
     if (isPoint) {
       // Point marker when no duration data
@@ -272,9 +283,11 @@
 function toggleLogs() {
   var panel = document.getElementById('logs-panel');
   var icon  = document.getElementById('logs-toggle-icon');
+  var hdr   = document.getElementById('logs-toggle-header');
   if (!panel) return;
   var collapsed = panel.style.display === 'none';
   panel.style.display = collapsed ? '' : 'none';
+  if (hdr) hdr.setAttribute('aria-expanded', String(collapsed));
   if (icon) icon.innerHTML = collapsed
     ? '<i class="bi bi-chevron-down"></i>'
     : '<i class="bi bi-chevron-right"></i>';

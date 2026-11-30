@@ -710,3 +710,32 @@ def test_discover_flows_returns_deep_copy_isolating_cache_from_caller_mutation()
         second = arm.discover_flows(force=False)
 
     assert second["wds-to-mpi"]["subscriptions"] == []
+
+
+def test_discover_flows_returns_empty_in_demo_mode() -> None:
+    with (
+        patch.object(arm.config, "DEMO_MODE", True),
+        patch.object(arm, "_list_container_apps") as mock_list,
+    ):
+        assert arm.discover_flows(force=True) == {}
+    mock_list.assert_not_called()
+
+
+def test_classify_app_treats_queue_to_topic_as_transformer() -> None:
+    assert (
+        arm._classify_app({"INGRESS_QUEUE_NAME": "sbq-in", "EGRESS_TOPIC_NAME": "sbt-out"})
+        == "transformer"
+    )
+    assert (
+        arm._classify_app({"INGRESS_QUEUE_NAME": "sbq-in", "WRRS_TOPIC_NAME": "sbt-wrrs"})
+        == "transformer"
+    )
+
+
+def test_build_flow_assigns_deterministic_auto_colour() -> None:
+    import zlib  # noqa: PLC0415
+
+    apps = [_app("custom-srv", {"WORKFLOW_ID": "custom-flow-xyz", "EGRESS_QUEUE_NAME": "sbq-custom"})]
+    flow = arm._build_flow("custom-flow-xyz", apps)
+    expected = arm._AUTO_COLOURS[zlib.crc32(b"custom-flow-xyz") % len(arm._AUTO_COLOURS)]
+    assert flow["colour"] == expected

@@ -15,7 +15,8 @@
   --border-glow:     #3b82f640;
   --text-primary:    #f1f5f9;
   --text-muted:      #94a3b8;
-  --text-dim:        #64748b;
+  --text-dim:        #8496ad;
+  --track-bg:        rgba(255,255,255,0.06);
   --accent-blue:     #3b82f6;
   --accent-green:    #22c55e;
   --accent-amber:    #f59e0b;
@@ -44,7 +45,8 @@
   --border-glow:     #3b82f640;
   --text-primary:    #0f172a;
   --text-muted:      #475569;
-  --text-dim:        #94a3b8;
+  --text-dim:        #5b6b7f;
+  --track-bg:        rgba(15,23,42,0.08);
   --accent-blue:     #2563eb;
   --accent-green:    #16a34a;
   --accent-amber:    #d97706;
@@ -67,6 +69,23 @@
    disappears on the light theme's white modal background. */
 [data-theme="light"] .btn-close-white {
   filter: none;
+}
+
+.skip-to-main {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 10000;
+  padding: 0.5rem 1rem;
+  background: var(--accent-blue);
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 0 0 6px 0;
+}
+.skip-to-main:focus {
+  left: 0;
 }
 
 /* ---------- Reset & Base ---------- */
@@ -763,6 +782,9 @@ table.dash-table thead th {
   padding: 0.65rem 1rem;
   border-bottom: 1px solid var(--border-color);
   white-space: nowrap;
+}
+
+table.dash-table thead th[data-sort] {
   cursor: pointer;
   user-select: none;
 }
@@ -772,7 +794,7 @@ table.dash-table thead th {
   color: #334155;
 }
 
-table.dash-table thead th:hover { color: var(--text-primary); }
+table.dash-table thead th[data-sort]:hover { color: var(--text-primary); }
 table.dash-table thead th .sort-icon { opacity: 0.4; font-size: 0.65rem; }
 table.dash-table thead th.sorted .sort-icon { opacity: 1; color: var(--accent-blue); }
 

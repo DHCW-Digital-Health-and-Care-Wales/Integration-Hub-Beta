@@ -78,6 +78,8 @@
   var currentHours = 24; // Default to last 24 hours
   var currentHealthBoard = null;
   var currentService = null;
+  var activeRequestId = 0;
+  var activeController = null;
 
   // Hover state
   var hoverPos = null;
@@ -136,9 +138,11 @@
   // ═══════════════════════════════════════════════════════════════════════════
 
   function sizeCanvas() {
+    dpr = window.devicePixelRatio || 1;
     var rect = canvas.parentElement.getBoundingClientRect();
     var w = Math.round(rect.width);
     var h = Math.round(rect.height);
+    if (w <= 0 || h <= 0) return;
 
     canvas.width = w * dpr;
     canvas.height = h * dpr;
@@ -202,6 +206,17 @@
     fetchState = 'loading';
     errorMessage = '';
 
+    var reqId = ++activeRequestId;
+    if (activeController) {
+      activeController.abort();
+      activeController = null;
+    }
+    var fetchOpts = {};
+    if (typeof AbortController === 'function') {
+      activeController = new AbortController();
+      fetchOpts.signal = activeController.signal;
+    }
+
     var url = '/api/hl7-throughput?hours=' + hours;
     if (currentHealthBoard) {
       url += '&health_board=' + encodeURIComponent(currentHealthBoard);
@@ -210,12 +225,13 @@
       url += '&service=' + encodeURIComponent(currentService);
     }
 
-    fetch(url)
+    fetch(url, fetchOpts)
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       })
       .then(function (data) {
+        if (reqId !== activeRequestId) return;
         chartData = data;
         preparedData = prepareData(data);
         fetchState = 'loaded';
@@ -226,6 +242,7 @@
         draw();
       })
       .catch(function (err) {
+        if (reqId !== activeRequestId || (err && err.name === 'AbortError')) return;
         console.error('HL7 chart data fetch failed:', err);
         chartData = null;
         preparedData = null;
@@ -325,6 +342,7 @@
   function draw() {
     var w = cssWidth();
     var h = cssHeight();
+    if (w <= 0 || h <= 0) return;
 
     if (fetchState === 'idle' || fetchState === 'loading') {
       return;
@@ -622,7 +640,8 @@
     document.querySelectorAll('.hl7-ts-btn').forEach(function (btn) {
       btn.classList.remove('active');
     });
-    document.querySelector('[data-hours="' + hours + '"].hl7-ts-btn').classList.add('active');
+    var targetBtn = document.querySelector('[data-hours="' + CSS.escape(String(hours)) + '"].hl7-ts-btn');
+    if (targetBtn) targetBtn.classList.add('active');
     currentHours = hours;
     fetchData(currentHours);
   };

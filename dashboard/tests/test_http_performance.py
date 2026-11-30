@@ -34,6 +34,16 @@ def client(static_dir: Path) -> Generator[FlaskClient, None, None]:
     def page() -> str:
         return render_template_string("{{ url_for('static', filename='js/app.js') }}")
 
+    @flask_app.route("/mutate", methods=["POST"])
+    def mutate():  # type: ignore[no-untyped-def]
+        return jsonify({"ok": True})
+
+    @flask_app.route("/set-cookie")
+    def set_cookie():  # type: ignore[no-untyped-def]
+        resp = jsonify({"ok": True})
+        resp.set_cookie("demo", "1")
+        return resp
+
     with flask_app.test_client() as c:
         yield c
 
@@ -95,3 +105,39 @@ class TestCompression:
     def test_no_compression_without_accept_encoding(self, client: FlaskClient) -> None:
         response = client.get("/big", headers={"Accept-Encoding": "identity"})
         assert "Content-Encoding" not in response.headers
+
+
+class TestSecurityHeadersAndCsrf:
+    def test_security_headers_and_no_store_on_non_static(self, client: FlaskClient) -> None:
+        resp = client.get("/big")
+        assert resp.headers["X-Content-Type-Options"] == "nosniff"
+        assert resp.headers["X-Frame-Options"] == "DENY"
+        assert resp.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+        assert "Permissions-Policy" in resp.headers
+        assert resp.headers["Cache-Control"] == "no-store, max-age=0"
+
+    def test_https_sets_hsts_and_secure_cookie_flag(self, client: FlaskClient) -> None:
+        resp = client.get("/set-cookie", base_url="https://dashboard.example")
+        assert "Strict-Transport-Security" in resp.headers
+        set_cookie = resp.headers.get("Set-Cookie", "")
+        assert "Secure" in set_cookie
+
+    def test_csrf_blocks_cross_site_sec_fetch_site(self, client: FlaskClient) -> None:
+        resp = client.post("/mutate", headers={"Sec-Fetch-Site": "cross-site"})
+        assert resp.status_code == 403
+
+    def test_csrf_blocks_mismatched_origin(self, client: FlaskClient) -> None:
+        resp = client.post(
+            "/mutate",
+            base_url="https://dashboard.example",
+            headers={"Origin": "https://evil.example"},
+        )
+        assert resp.status_code == 403
+
+    def test_csrf_allows_same_origin_post(self, client: FlaskClient) -> None:
+        resp = client.post(
+            "/mutate",
+            base_url="https://dashboard.example",
+            headers={"Sec-Fetch-Site": "same-origin", "Origin": "https://dashboard.example"},
+        )
+        assert resp.status_code == 200

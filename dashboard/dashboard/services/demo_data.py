@@ -128,9 +128,9 @@ DEMO_FLOWS: dict[str, dict] = {
         "post_queue": None,
         "topic": "demo-sbt-mpi-hl7-input",
         "subscriptions": [
-            {"name": "downstream-a", "active_message_count": 0, "dead_letter_message_count": 0},
-            {"name": "downstream-b", "active_message_count": 3, "dead_letter_message_count": 0},
-            {"name": "downstream-c", "active_message_count": 72, "dead_letter_message_count": 2},
+            {"name": "downstream-a", "status": "Active", "active_message_count": 0, "dead_letter_message_count": 0},
+            {"name": "downstream-b", "status": "Active", "active_message_count": 3, "dead_letter_message_count": 0},
+            {"name": "downstream-c", "status": "Active", "active_message_count": 72, "dead_letter_message_count": 2},
         ],
         "destination": "Downstream Systems",
         "colour": "#f59e0b",

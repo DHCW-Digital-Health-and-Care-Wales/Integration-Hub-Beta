@@ -308,6 +308,28 @@ class TestErrorHandling(unittest.TestCase):
             result = get_trace("abc123")
         self.assertFalse(result["ok"])
 
+    def test_rejects_operation_id_with_trailing_newline(self) -> None:
+        with (
+            patch.object(traces.config, "AZURE_LOG_ANALYTICS_WORKSPACE_ID", "ws-id"),
+            patch("dashboard.services.traces._get_logs_client") as mock_factory,
+        ):
+            result = get_trace("abc123\n")
+        self.assertFalse(result["ok"])
+        mock_factory.assert_not_called()
+
+    def test_ignores_invalid_app_insights_resource_id(self) -> None:
+        table = FakeTable([], [])
+        client = _make_client([table])
+        with (
+            patch.object(traces.config, "AZURE_LOG_ANALYTICS_WORKSPACE_ID", "ws-id"),
+            patch.object(traces.config, "AZURE_APP_INSIGHTS_RESOURCE_ID", "'; drop table AppTraces"),
+            patch("dashboard.services.traces._get_logs_client", return_value=client),
+        ):
+            get_trace("abc123")
+        query = client.query_workspace.call_args.kwargs["query"]
+        self.assertNotIn("drop table", query)
+        self.assertNotIn("_ResourceId", query)
+
 
 if __name__ == "__main__":
     unittest.main()

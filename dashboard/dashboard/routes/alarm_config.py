@@ -109,11 +109,21 @@ def _add_requested(form: ImmutableMultiDict) -> bool:
     return bool((form.get("new_workflow_id") or "").strip())
 
 
+_MAX_DISPLAY_NAME_LEN = 120
+_MAX_THRESHOLD_MINUTES = 43200  # 30 days (matches Log Analytics lookback window)
+_MAX_ALERTING_GAP_MINUTES = 10080  # 7 days
+
+
+def _clean_display_name(raw: str | None, fallback: str = "") -> str:
+    cleaned = re.sub(r"[\r\n\t]+", " ", (raw or "")).strip()[:_MAX_DISPLAY_NAME_LEN]
+    return cleaned or fallback
+
+
 def _apply_common_fields(entry: dict, form: ImmutableMultiDict, rid: str) -> None:
     entry["alarm_enabled"] = f"enabled_{rid}" in form
     entry["email_alerts_enabled"] = f"email_{rid}" in form
     entry["email_ooh_enabled"] = f"email_ooh_{rid}" in form and entry["email_alerts_enabled"]
-    entry["display_name"] = (form.get(f"display_name_{rid}") or "").strip()
+    entry["display_name"] = _clean_display_name(form.get(f"display_name_{rid}"))
 
 
 def _apply_alarm1_form(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: str) -> str | None:
@@ -122,22 +132,36 @@ def _apply_alarm1_form(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: s
     for rid in _submitted_rule_ids(form, rules_cfg, workflow_id):
         entry = rules_cfg[rid]
         _apply_common_fields(entry, form, rid)
-        entry["alerting_gap_minutes"] = parse_int_form_field(form, f"alerting_gap_{rid}", 60)
-        entry["day_threshold_minutes"] = parse_int_form_field(form, f"day_threshold_{rid}", 60)
-        entry["evening_threshold_minutes"] = parse_int_form_field(form, f"evening_threshold_{rid}", 120)
-        entry["weekend_threshold_minutes"] = parse_int_form_field(form, f"weekend_threshold_{rid}", 240)
+        entry["alerting_gap_minutes"] = parse_int_form_field(
+            form, f"alerting_gap_{rid}", 60, maximum=_MAX_ALERTING_GAP_MINUTES
+        )
+        entry["day_threshold_minutes"] = parse_int_form_field(
+            form, f"day_threshold_{rid}", 60, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["evening_threshold_minutes"] = parse_int_form_field(
+            form, f"evening_threshold_{rid}", 120, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["weekend_threshold_minutes"] = parse_int_form_field(
+            form, f"weekend_threshold_{rid}", 240, maximum=_MAX_THRESHOLD_MINUTES
+        )
 
     if not _add_requested(form):
         return None
     new_rid = generate_alarm1_rule_id(workflow_id, set(rules_cfg))
     rules_cfg[new_rid] = {
-        "display_name": (form.get("new_display_name") or "").strip(),
+        "display_name": _clean_display_name(form.get("new_display_name")),
         "alarm_enabled": "new_enabled" in form,
         "workflow_id": workflow_id,
-        "day_threshold_minutes": parse_int_form_field(form, "new_day_threshold", 60),
-        "evening_threshold_minutes": parse_int_form_field(form, "new_evening_threshold", 120),
-        "weekend_threshold_minutes": parse_int_form_field(form, "new_weekend_threshold", 240),
-        "alerting_gap_minutes": parse_int_form_field(form, "new_alerting_gap", 60),
+        "day_threshold_minutes": parse_int_form_field(form, "new_day_threshold", 60, maximum=_MAX_THRESHOLD_MINUTES),
+        "evening_threshold_minutes": parse_int_form_field(
+            form, "new_evening_threshold", 120, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "weekend_threshold_minutes": parse_int_form_field(
+            form, "new_weekend_threshold", 240, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "alerting_gap_minutes": parse_int_form_field(
+            form, "new_alerting_gap", 60, maximum=_MAX_ALERTING_GAP_MINUTES
+        ),
         "email_alerts_enabled": False,
         "email_ooh_enabled": False,
     }
@@ -145,27 +169,43 @@ def _apply_alarm1_form(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: s
 
 
 def _apply_alarm2_form(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: str) -> str | None:
-    """Apply Alarm 2 (outgoing volume) deletions/updates/addition; return the new rule id, if any."""
+    """Apply Alarm 2 (outgoing inactivity) deletions/updates/addition; return the new rule id, if any."""
     _apply_deletions(form, rules_cfg, workflow_id)
     for rid in _submitted_rule_ids(form, rules_cfg, workflow_id):
         entry = rules_cfg[rid]
         _apply_common_fields(entry, form, rid)
-        entry["day_threshold_minutes"] = parse_int_form_field(form, f"day_threshold_{rid}", 60, minimum=0)
-        entry["evening_threshold_minutes"] = parse_int_form_field(form, f"evening_threshold_{rid}", 120, minimum=0)
-        entry["weekend_threshold_minutes"] = parse_int_form_field(form, f"weekend_threshold_{rid}", 240, minimum=0)
-        entry["alerting_gap_minutes"] = parse_int_form_field(form, f"alerting_gap_{rid}", 60, minimum=1)
+        entry["day_threshold_minutes"] = parse_int_form_field(
+            form, f"day_threshold_{rid}", 60, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["evening_threshold_minutes"] = parse_int_form_field(
+            form, f"evening_threshold_{rid}", 120, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["weekend_threshold_minutes"] = parse_int_form_field(
+            form, f"weekend_threshold_{rid}", 240, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["alerting_gap_minutes"] = parse_int_form_field(
+            form, f"alerting_gap_{rid}", 60, minimum=1, maximum=_MAX_ALERTING_GAP_MINUTES
+        )
 
     if not _add_requested(form):
         return None
     new_rid = generate_rule_id(workflow_id, set(rules_cfg))
     rules_cfg[new_rid] = {
-        "display_name": (form.get("new_display_name") or "").strip() or workflow_id,
+        "display_name": _clean_display_name(form.get("new_display_name"), fallback=workflow_id),
         "alarm_enabled": "new_enabled" in form,
         "workflow_id": workflow_id,
-        "day_threshold_minutes": parse_int_form_field(form, "new_day_threshold", 60, minimum=0),
-        "evening_threshold_minutes": parse_int_form_field(form, "new_evening_threshold", 120, minimum=0),
-        "weekend_threshold_minutes": parse_int_form_field(form, "new_weekend_threshold", 240, minimum=0),
-        "alerting_gap_minutes": parse_int_form_field(form, "new_alerting_gap", 60, minimum=1),
+        "day_threshold_minutes": parse_int_form_field(
+            form, "new_day_threshold", 60, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "evening_threshold_minutes": parse_int_form_field(
+            form, "new_evening_threshold", 120, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "weekend_threshold_minutes": parse_int_form_field(
+            form, "new_weekend_threshold", 240, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "alerting_gap_minutes": parse_int_form_field(
+            form, "new_alerting_gap", 60, minimum=1, maximum=_MAX_ALERTING_GAP_MINUTES
+        ),
         "email_alerts_enabled": False,
         "email_ooh_enabled": False,
     }
@@ -178,20 +218,28 @@ def _apply_alarm3_form(form: ImmutableMultiDict, rules_cfg: dict, workflow_id: s
     for rid in _submitted_rule_ids(form, rules_cfg, workflow_id):
         entry = rules_cfg[rid]
         _apply_common_fields(entry, form, rid)
-        entry["window_duration_minutes"] = parse_int_form_field(form, f"window_duration_{rid}", 15, minimum=1)
-        entry["threshold"] = parse_int_form_field(form, f"threshold_{rid}", 1, minimum=1)
-        entry["alerting_gap_minutes"] = parse_int_form_field(form, f"alerting_gap_{rid}", 60, minimum=1)
+        entry["window_duration_minutes"] = parse_int_form_field(
+            form, f"window_duration_{rid}", 15, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        )
+        entry["threshold"] = parse_int_form_field(form, f"threshold_{rid}", 1, minimum=1, maximum=1_000_000)
+        entry["alerting_gap_minutes"] = parse_int_form_field(
+            form, f"alerting_gap_{rid}", 60, minimum=1, maximum=_MAX_ALERTING_GAP_MINUTES
+        )
 
     if not _add_requested(form):
         return None
     new_rid = generate_alarm3_rule_id(workflow_id, set(rules_cfg))
     rules_cfg[new_rid] = {
-        "display_name": (form.get("new_display_name") or "").strip() or f"{workflow_id} Failures",
+        "display_name": _clean_display_name(form.get("new_display_name"), fallback=f"{workflow_id} Failures"),
         "alarm_enabled": "new_enabled" in form,
         "workflow_id": workflow_id,
-        "window_duration_minutes": parse_int_form_field(form, "new_window_duration", 15, minimum=1),
-        "threshold": parse_int_form_field(form, "new_threshold", 1, minimum=1),
-        "alerting_gap_minutes": parse_int_form_field(form, "new_alerting_gap", 60, minimum=1),
+        "window_duration_minutes": parse_int_form_field(
+            form, "new_window_duration", 15, minimum=1, maximum=_MAX_THRESHOLD_MINUTES
+        ),
+        "threshold": parse_int_form_field(form, "new_threshold", 1, minimum=1, maximum=1_000_000),
+        "alerting_gap_minutes": parse_int_form_field(
+            form, "new_alerting_gap", 60, minimum=1, maximum=_MAX_ALERTING_GAP_MINUTES
+        ),
         "email_alerts_enabled": False,
         "email_ooh_enabled": False,
     }

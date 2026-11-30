@@ -269,3 +269,11 @@
 
 </div><!-- /page-wrapper -->
 {% endblock %}
+
+{% block scripts %}
+<script>
+  if (typeof window.initSortableTable === "function") {
+    window.initSortableTable("queue-inventory-table");
+  }
+</script>
+{% endblock %}

@@ -27,6 +27,7 @@ _DOC_TYPE = "flow_source_server"
 
 _MAX_DESCRIPTION_LENGTH = 200
 _CSV_REQUIRED_FIELDS = ("description", "url", "port")
+MAX_CSV_ROWS = 1000
 
 
 class InvalidSourceError(ValueError):
@@ -269,6 +270,9 @@ def parse_csv(file_content: str) -> tuple[list[dict[str, Any]], list[str]]:
     errors: list[str] = []
     seen_at_row: dict[tuple[str, int], int] = {}  # duplicate key -> first row number seen
     for row_number, row in enumerate(reader, start=2):  # row 1 is the header
+        if row_number - 1 > MAX_CSV_ROWS:
+            errors.append(f"CSV exceeds the maximum of {MAX_CSV_ROWS} rows; remaining rows were skipped.")
+            break
         try:
             source = _validate_source(
                 row.get(normalized_fields["description"], ""),

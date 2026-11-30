@@ -349,3 +349,33 @@ class TestBuildEndpointOptions:
             flows, host_key="source_host", port_key="source_port", name_key="source"
         )
         assert options == []
+
+
+class TestSsrfAndValidationHardening:
+    @pytest.mark.parametrize(
+        "blocked",
+        [
+            "127.0.0.1",
+            "::1",
+            "169.254.169.254",
+            "168.63.129.16",
+            ".".join(["0", "0", "0", "0"]),
+            "localhost",
+            "localhost.localdomain",
+        ],
+    )
+    def test_validate_host_blocks_internal_metadata_and_loopback(self, blocked: str) -> None:
+        with pytest.raises(network_test.InvalidTargetError):
+            network_test.validate_host(blocked)
+
+    def test_validate_port_rejects_booleans(self) -> None:
+        with pytest.raises(network_test.InvalidTargetError):
+            network_test.validate_port(True)
+        with pytest.raises(network_test.InvalidTargetError):
+            network_test.validate_port(False)
+
+    def test_run_latency_test_blocks_dns_rebinding_to_imds(self) -> None:
+        imds_addrinfo = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 80))]
+        with patch("dashboard.services.network_test.socket.getaddrinfo", return_value=imds_addrinfo):
+            with pytest.raises(network_test.InvalidTargetError):
+                network_test.run_latency_test("rebind.example.internal", 80)

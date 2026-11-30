@@ -365,3 +365,46 @@ class TestPersistenceSafety:
         saved_rule = saves[1].call_args[0][0]["rules"]["phw-to-mpi"]
         assert saved_rule["deleted"] is True
         assert saved_rule["alarm_enabled"] is False
+
+    def test_display_name_sanitised_and_thresholds_clamped(
+        self, client: FlaskClient, saves: dict[int, MagicMock]
+    ) -> None:
+        dirty_name = "PHW\r\nInjected\t" + ("x" * 200)
+        a2_rules = [
+            {
+                "id": "phw-to-mpi",
+                "display_name": "PHW Volume",
+                "workflow_id": "phw-to-mpi",
+                "alarm_enabled": True,
+                "day_threshold_minutes": 60,
+                "evening_threshold_minutes": 120,
+                "weekend_threshold_minutes": 240,
+                "alerting_gap_minutes": 60,
+                "email_alerts_enabled": False,
+                "email_ooh_enabled": False,
+            }
+        ]
+        with (
+            patch("dashboard.routes.alarm_config.get_alarm2_config_page_data", return_value=a2_rules),
+            patch("dashboard.routes.alarm_config.load_alarm2_config", side_effect=lambda: _stored(a2_rules)),
+        ):
+            resp = client.post(
+                "/alarms/config?flow=phw-to-mpi",
+                data={
+                    "a1-display_name_phw-to-mpi": dirty_name,
+                    "a1-day_threshold_phw-to-mpi": "999999",
+                    "a1-alerting_gap_phw-to-mpi": "999999",
+                    "a2-alerting_gap_phw-to-mpi": "60",
+                    "a2-day_threshold_phw-to-mpi": "0",
+                },
+            )
+        assert resp.status_code == 200
+        saved_a1 = saves[1].call_args[0][0]["rules"]["phw-to-mpi"]
+        assert "\r" not in saved_a1["display_name"]
+        assert "\n" not in saved_a1["display_name"]
+        assert len(saved_a1["display_name"]) <= 120
+        assert saved_a1["day_threshold_minutes"] == 43200
+        assert saved_a1["alerting_gap_minutes"] == 10080
+
+        saved_a2 = saves[2].call_args[0][0]["rules"]["phw-to-mpi"]
+        assert saved_a2["day_threshold_minutes"] == 1

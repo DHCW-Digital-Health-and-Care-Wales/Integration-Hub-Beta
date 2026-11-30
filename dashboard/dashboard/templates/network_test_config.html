@@ -212,7 +212,13 @@
   function refreshSources() {
     return fetch('/api/network-test/sources')
       .then(parseJsonResponse)
-      .then(function (res) { renderSources((res.data && res.data.sources) || []); })
+      .then(function (res) {
+        if (!res.ok) {
+          showError((res.data && res.data.error) || '{{ _("Failed to load configured sources.") }}');
+          return;
+        }
+        renderSources((res.data && res.data.sources) || []);
+      })
       .catch(function () {
         showError('{{ _("Could not reach the dashboard API — check your connection and try again.") }}');
       });

@@ -62,8 +62,17 @@
   function loadOptions() {
     if (options) return Promise.resolve(options);
     return fetch(cfg.urls.options)
-      .then((r) => r.json())
-      .then((data) => { options = data; return data; });
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then((data) => {
+        if (!data || !Array.isArray(data.rule_options) || !Array.isArray(data.flow_options)) {
+          throw new Error('Invalid pause options response');
+        }
+        options = data;
+        return data;
+      });
   }
 
   /** Rebuild the rule dropdown, single-flow dropdown and multi-flow checkbox list. */
@@ -214,7 +223,11 @@
     $('pmEndAt').value = '';
     selectDuration(60);
     $('pmReason').value = '';
-    $('pmRequestedBy').value = localStorage.getItem(REQUESTED_BY_KEY) || '';
+    try {
+      $('pmRequestedBy').value = localStorage.getItem(REQUESTED_BY_KEY) || '';
+    } catch (_) {
+      $('pmRequestedBy').value = '';
+    }
     showError('');
     refreshVisibility();
   }
@@ -279,13 +292,25 @@
     return { payload: payload };
   }
 
-  /** POST JSON and resolve to {status, data} (data is the parsed JSON response). */
+  /** POST JSON and resolve to {ok, status, data} (safely handles non-JSON error bodies). */
   function postJson(url, body) {
     return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
-    }).then((r) => r.json().then((data) => ({ status: r.status, data: data })));
+    }).then((r) =>
+      r.text().then((text) => {
+        let data = {};
+        if (text) {
+          try {
+            data = JSON.parse(text);
+          } catch (_) {
+            data = {};
+          }
+        }
+        return { ok: r.ok, status: r.status, data: data };
+      }),
+    );
   }
 
   /* ── Modal wiring ── */
@@ -325,7 +350,9 @@
     showError('');
     const btn = this;
     btn.disabled = true;
-    localStorage.setItem(REQUESTED_BY_KEY, built.payload.requested_by);
+    try {
+      localStorage.setItem(REQUESTED_BY_KEY, built.payload.requested_by);
+    } catch (_) { /* ignore storage quota/privacy errors */ }
     postJson(cfg.urls.create, built.payload)
       .then(function (res) {
         if (res.data.ok) {

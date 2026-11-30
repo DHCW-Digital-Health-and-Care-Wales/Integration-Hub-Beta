@@ -67,12 +67,15 @@ def api_refresh() -> Response:
     discover_flows(force=True)
     # Rebuild the flow definitions too, so flow tag changes (which do not restart any app) show immediately.
     active_flows = get_active_flows(force_refresh=True)
-    # Bust every cache entry (including Cosmos read caches)
+    # Bust cached operational data (preserving housekeeping keys like contacts_purge).
     alarm_base.invalidate_config_cache()
     alarm_pauses.invalidate_pauses_cache()
     contacts_store.invalidate_contacts_cache()
     with cache.cache_lock:
-        for entry in cache.cache_data.values():
+        for key, entry in cache.cache_data.items():
+            if key == "contacts_purge":
+                continue
+            entry["data"] = None
             entry["ts"] = 0.0
     data = get_cached_status(force=True)
     return jsonify({"refreshed": True, "active_flows": list(active_flows.keys()), **data})
@@ -129,9 +132,9 @@ def api_messages() -> Response:
         if not microservice_ids:
             microservice_ids = ["__no_match__"]
 
-    filter_cache_fragment = f"{entity_type}_{entity_name}" if entity_type and entity_name else "all"
+    filter_cache_fragment = f"{entity_type}|{entity_name}" if entity_type and entity_name else "all"
     messages = cache.cached_nowait(
-        f"messages_{filter_cache_fragment}",
+        f"messages|{filter_cache_fragment}",
         lambda: get_messages_today(microservice_ids=microservice_ids),
         ttl=config.API_CACHE_TTL,
     )
@@ -154,7 +157,7 @@ def api_servicebus_metrics() -> Response:
     entity_type = request.args.get("entity_type", "").strip().lower() or None
     entity_name = request.args.get("entity_name", "").strip() or None
     ttl = config.API_CACHE_TTL if timespan_hours <= 1 else (60 if timespan_hours <= 24 else 300)
-    cache_key = f"sb_metrics_{timespan_hours}_{entity_type or ''}_{entity_name or queue or ''}"
+    cache_key = f"sb_metrics|{timespan_hours}|{entity_type or ''}|{entity_name or queue or ''}"
     metrics = cache.cached_nowait(
         cache_key,
         lambda: get_message_metrics(
@@ -183,7 +186,7 @@ def api_hl7_throughput() -> Response:
     health_board = request.args.get("health_board", "").strip() or None
     service = request.args.get("service", "").strip() or None
     ttl = 60 if timespan_hours <= 24 else 300
-    cache_key = f"hl7_throughput_{timespan_hours}_{health_board or ''}_{service or ''}"
+    cache_key = f"hl7_throughput|{timespan_hours}|{health_board or ''}|{service or ''}"
     metrics = cache.cached_nowait(
         cache_key,
         lambda: get_hl7_throughput_metrics(

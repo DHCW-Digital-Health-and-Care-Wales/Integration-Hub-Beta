@@ -410,3 +410,11 @@ class TestImportSources:
             pytest.raises(flow_sources.SourcePersistenceError),
         ):
             flow_sources.delete_source("src-1")
+
+    def test_parse_csv_enforces_max_rows_cap(self) -> None:
+        header = "description,url,port\n"
+        body = "".join(f"Server {i},10.0.0.{i + 1},2575\n" for i in range(5))
+        with patch.object(flow_sources, "MAX_CSV_ROWS", 3):
+            valid_rows, errors = flow_sources.parse_csv(header + body)
+        assert len(valid_rows) == 3
+        assert any("maximum of 3 rows" in err for err in errors)

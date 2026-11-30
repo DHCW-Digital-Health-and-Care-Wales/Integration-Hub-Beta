@@ -36,3 +36,7 @@ class TestParseIntFormField:
     def test_allows_zero_when_minimum_is_zero(self) -> None:
         form = ImmutableMultiDict({"threshold": "0"})
         assert parse_int_form_field(form, "threshold", 60, minimum=0) == 0
+
+    def test_clamps_to_explicit_maximum(self) -> None:
+        form = ImmutableMultiDict({"threshold": "999999"})
+        assert parse_int_form_field(form, "threshold", 60, minimum=1, maximum=43200) == 43200

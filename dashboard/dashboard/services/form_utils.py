@@ -16,15 +16,17 @@ def parse_int_form_field(
     field: str,
     default: int,
     minimum: int = 1,
+    maximum: int | None = None,
 ) -> int:
-    """Parse an integer field from a submitted form, clamped to a minimum.
+    """Parse an integer field from a submitted form, clamped to ``[minimum, maximum]``.
 
-    If the field is missing, returns ``max(minimum, default)``.
+    If the field is missing, returns ``default`` clamped to the bounds.
     If the value is present but not a valid integer, returns ``default``.
-    Mirrors the previous per-route ``_int`` closures; alarm1's implicit
-    ``max(1, ...)`` is preserved via the ``minimum=1`` default.
     """
     try:
-        return max(minimum, int(form.get(field, default)))
+        value = max(minimum, int(form.get(field, default)))
+        if maximum is not None:
+            value = min(maximum, value)
+        return value
     except (ValueError, TypeError):
         return default

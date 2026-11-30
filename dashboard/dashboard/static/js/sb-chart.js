@@ -87,6 +87,8 @@
   var fetchState = 'idle'; // 'idle' | 'loading' | 'loaded' | 'error'
   var errorMessage = '';
   var currentHours = 1;
+  var activeRequestId = 0;
+  var activeController = null;
 
   // Hover state
   var hoverPos = null; // {x, y} in CSS pixels
@@ -167,9 +169,6 @@
 
     // Initial data fetch
     fetchData(currentHours);
-
-    // Expose fetchData globally so external controls (e.g. queue dropdown) can trigger a reload
-    window.fetchData = fetchData;
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -177,9 +176,11 @@
   // ═══════════════════════════════════════════════════════════════════════════
 
   function sizeCanvas() {
+    dpr = window.devicePixelRatio || 1;
     var rect = canvas.parentElement.getBoundingClientRect();
     var w = Math.round(rect.width);
     var h = Math.round(rect.height);
+    if (w <= 0 || h <= 0) return;
 
     canvas.width = w * dpr;
     canvas.height = h * dpr;
@@ -228,18 +229,30 @@
     fetchState = 'loading';
     errorMessage = '';
 
+    var reqId = ++activeRequestId;
+    if (activeController) {
+      activeController.abort();
+      activeController = null;
+    }
+    var fetchOpts = {};
+    if (typeof AbortController === 'function') {
+      activeController = new AbortController();
+      fetchOpts.signal = activeController.signal;
+    }
+
     var url = '/api/servicebus-metrics?hours=' + hours;
     if (window.__chartEntityType && window.__chartEntityName) {
       url += '&entity_type=' + encodeURIComponent(window.__chartEntityType);
       url += '&entity_name=' + encodeURIComponent(window.__chartEntityName);
     }
 
-    fetch(url)
+    fetch(url, fetchOpts)
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       })
       .then(function (data) {
+        if (reqId !== activeRequestId) return;
         chartData = {
           incoming: attachTimestamps(data && data.incoming),
           outgoing: attachTimestamps(data && data.outgoing),
@@ -253,6 +266,7 @@
         draw();
       })
       .catch(function (err) {
+        if (reqId !== activeRequestId || (err && err.name === 'AbortError')) return;
         console.error('Chart data fetch failed:', err);
         chartData = null;
         cachedLayer = null;
@@ -358,7 +372,7 @@
 
     // Draw static layers onto offscreen canvas
     drawBackground(baseCtx, areaWidth, areaHeight);
-    drawGrid(baseCtx, incoming, minTime, maxTime, yMax, areaWidth, areaHeight);
+    drawGrid(baseCtx, incoming.length ? incoming : outgoing, minTime, maxTime, yMax, areaWidth, areaHeight);
     drawSeries(baseCtx, inCoords, COLORS.incoming, COLORS.incomingFill, areaHeight);
     drawSeries(baseCtx, outCoords, COLORS.outgoing, COLORS.outgoingFill, areaHeight);
 
@@ -374,6 +388,10 @@
   }
 
   function draw() {
+    var w = cssWidth();
+    var h = cssHeight();
+    if (w <= 0 || h <= 0) return;
+
     if (fetchState === 'error') {
       drawEmpty(errorMessage || 'Failed to load metrics');
       return;
@@ -383,9 +401,6 @@
     if (baseDirty) {
       renderBaseLayer();
     }
-
-    var w = cssWidth();
-    var h = cssHeight();
 
     if (!cachedLayer || !cachedLayer.hasData) {
       drawEmpty('No message data for this period');
