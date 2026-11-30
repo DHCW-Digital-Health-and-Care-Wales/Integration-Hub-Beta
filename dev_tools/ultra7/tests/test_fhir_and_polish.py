@@ -11,7 +11,9 @@ import tkinter as tk
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
+import app as ultra7_app_module
 from ultra7.anonymise import anonymise_message
 from ultra7.formats.detect import validate_payload
 from ultra7.formats.fhir_dictionary import inspect_fhir, parse_operation_outcome
@@ -19,29 +21,37 @@ from ultra7.formats.highlighting import configure_tags, highlight
 from ultra7.formats.structure import parse_json_structure
 from ultra7.help_content import build_help_topics, search_help_topics
 from ultra7.iteration import apply_iteration, apply_iterations
-from ultra7.models import Endpoint, IterationSpec
+from ultra7.models import Endpoint, IterationSpec, Message, Project
 from ultra7.nhs_number import is_valid_nhs_number
 from ultra7.senders.base import SendResult
 from ultra7.senders.connectivity import INTEGRATION_HUB_PRESETS
 from ultra7.senders.http_sender import poll_status_url
 from ultra7.senders.rest_sender import RestSender
 from ultra7.settings import AppPreferences, load_preferences, save_preferences
+from ultra7.storage import ProjectStore
 from ultra7.templates import BUILTIN_TEMPLATES, create_message_from_template
 from ultra7.ui.editor_pane import EditorPane
 from ultra7.ui.endpoint_dialog import EndpointDialog
 from ultra7.ui.iteration_dialog import IterationDialog
-from ultra7.ui.log_panel import LogPanel, _format_log_detail
+from ultra7.ui.log_panel import LoggedEntry, LogPanel, ResponseInspectorDialog, _format_log_detail
+from ultra7.ui.mock_receiver_dialog import MockReceiverDialog
 from ultra7.ui.sidebar import Sidebar
 from ultra7.ui.themes import get_theme
 
+_TK_OK: bool | None = None
+
 
 def _tk_available() -> bool:
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        return False
-    root.destroy()
-    return True
+    global _TK_OK  # noqa: PLW0603
+    if _TK_OK is None:
+        try:
+            root = tk.Tk()
+            root.withdraw()
+            root.destroy()
+            _TK_OK = True
+        except tk.TclError:
+            _TK_OK = False
+    return _TK_OK
 
 
 class TestFhirDetectionAndDictionary(unittest.TestCase):
@@ -98,6 +108,16 @@ class TestFhirDetectionAndDictionary(unittest.TestCase):
         assert parsed_xml is not None
         self.assertFalse(parsed_xml.has_error)
         self.assertIn("Accepted", parsed_xml.primary_text)
+
+    def test_detects_full_r4_r4b_resource_types(self) -> None:
+        for res_type in ("AllergyIntolerance", "Immunization", "Medication", "Coverage", "SupplyDelivery"):
+            info_json = inspect_fhir(json.dumps({"resourceType": res_type, "id": "1"}), "json")
+            self.assertTrue(info_json.is_fhir, f"JSON {res_type} should be detected as FHIR")
+            self.assertEqual(info_json.resource_type, res_type)
+
+            info_xml = inspect_fhir(f'<{res_type} xmlns="http://hl7.org/fhir"><id value="1"/></{res_type}>', "xml")
+            self.assertTrue(info_xml.is_fhir, f"XML {res_type} should be detected as FHIR")
+            self.assertEqual(info_xml.resource_type, res_type)
 
     def test_all_builtin_templates_are_valid_and_use_synthetic_nhs_numbers(self) -> None:
         self.assertGreaterEqual(len(BUILTIN_TEMPLATES), 5)
@@ -237,6 +257,73 @@ class TestFhirHttpDeliveryAndPolling(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_poll_blocks_cross_origin_and_redirects_and_snapshots_headers(self) -> None:
+        foreign_hits: list[dict[str, str]] = []
+
+        class ForeignHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                foreign_hits.append(dict(self.headers.items()))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        foreign_server = http.server.HTTPServer(("127.0.0.1", 0), ForeignHandler)
+        foreign_port = foreign_server.server_address[1]
+        threading.Thread(target=foreign_server.serve_forever, daemon=True).start()
+
+        class PrimaryHandler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(length)
+                self.send_response(202)
+                self.send_header("Content-Location", "/status/redirect")
+                self.end_headers()
+
+            def do_GET(self) -> None:  # noqa: N802
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{foreign_port}/steal")
+                self.end_headers()
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        primary_server = http.server.HTTPServer(("127.0.0.1", 0), PrimaryHandler)
+        primary_port = primary_server.server_address[1]
+        threading.Thread(target=primary_server.serve_forever, daemon=True).start()
+
+        try:
+            url = f"http://127.0.0.1:{primary_port}/fhir/r4/$process-message"
+            endpoint = Endpoint(kind="rest", url=url, headers={"X-API-Key": "secret-token"})
+            proms_tmpl = next(t for t in BUILTIN_TEMPLATES if t.id == "proms-fhir-bundle")
+            post_res = RestSender().send(endpoint, create_message_from_template(proms_tmpl))
+            self.assertEqual(post_res.request_headers.get("X-API-Key"), "secret-token")
+
+            # Cross-origin Content-Location is refused immediately
+            blocked_direct = poll_status_url(
+                url,
+                f"http://127.0.0.1:{foreign_port}/steal",
+                headers=post_res.request_headers,
+            )
+            self.assertFalse(blocked_direct.ok)
+            self.assertIn("origin differs", blocked_direct.error or "")
+
+            # Cross-origin 302 redirect is refused before hitting the foreign server
+            blocked_redirect = poll_status_url(
+                url,
+                "/status/redirect",
+                headers=post_res.request_headers,
+            )
+            self.assertFalse(blocked_redirect.ok)
+            self.assertIn("cross-origin", blocked_redirect.error or "")
+            self.assertEqual(foreign_hits, [])
+        finally:
+            primary_server.shutdown()
+            primary_server.server_close()
+            foreign_server.shutdown()
+            foreign_server.server_close()
+
 
 class TestFhirAndWpasAnonymiserAndUuidIteration(unittest.TestCase):
     def test_scrubs_fhir_bundle_human_name_text_reference_display_and_pas_crn(self) -> None:
@@ -299,14 +386,46 @@ class TestFhirAndWpasAnonymiserAndUuidIteration(unittest.TestCase):
             self.assertNotIn(leaked, scrubbed_wpas)
 
         fhir_xml = (
-            '<Patient xmlns="http://hl7.org/fhir">'
-            '<identifier><system value="https://fhir.nhs.uk/Id/nhs-number"/><value value="9434765919"/></identifier>'
-            '<telecom><system value="email"/><value value="real@nhs.wales"/></telecom>'
-            "</Patient>"
+            '<fhir:Patient xmlns:fhir="http://hl7.org/fhir">'
+            '<fhir:text><fhir:status value="generated"/>'
+            '<div xmlns="http://www.w3.org/1999/xhtml"><p>Real Narrative Jane</p></div></fhir:text>'
+            '<fhir:identifier><fhir:system value="https://fhir.nhs.uk/Id/nhs-number"/>'
+            '<fhir:value value="9434765919"/></fhir:identifier>'
+            '<fhir:identifier><fhir:system value="https://fhir.sbuhb.nhs.wales/Id/central-pas-identifier"/>'
+            '<fhir:value value="SB889900"/></fhir:identifier>'
+            '<fhir:name><fhir:text value="RealFam, RealGiv"/><fhir:family value="RealFam"/></fhir:name>'
+            '<fhir:telecom><fhir:system value="email"/><fhir:value value="real@nhs.wales"/></fhir:telecom>'
+            '<fhir:telecom><fhir:system value="phone"/><fhir:value value="07111222333"/></fhir:telecom>'
+            '<fhir:address><fhir:text value="99 Secret Rd, RealTown"/>'
+            '<fhir:line value="99 Secret Rd"/></fhir:address>'
+            '<fhir:subject><fhir:reference value="Patient/1"/>'
+            '<fhir:display value="RealRef Display"/></fhir:display></fhir:subject>'
+            "</fhir:Patient>"
         )
         scrubbed_fhir = anonymise_message(fhir_xml, "xml", seed=13)
-        self.assertNotIn("9434765919", scrubbed_fhir)
-        self.assertNotIn("real@nhs.wales", scrubbed_fhir)
+        for leaked in (
+            "Real Narrative Jane",
+            "9434765919",
+            "SB889900",
+            "RealFam",
+            "RealGiv",
+            "real@nhs.wales",
+            "07111222333",
+            "99 Secret Rd",
+            "RealTown",
+            "RealRef Display",
+        ):
+            self.assertNotIn(leaked, scrubbed_fhir)
+        self.assertIn("Scrubbed narrative", scrubbed_fhir)
+
+    def test_sync_identical_does_not_cascade_across_specs(self) -> None:
+        content = "1|2"
+        specs = [
+            IterationSpec(start=0, end=1, mode="increment", step=1, sync_identical=True),
+            IterationSpec(start=2, end=3, mode="increment", step=1, sync_identical=True),
+        ]
+        rendered = apply_iterations(content, specs, iteration_index=1)
+        self.assertEqual(rendered, "2|3")
 
     def test_uuid_iteration_with_sync_identical_rotates_all_bundle_references(self) -> None:
         proms_tmpl = next(t for t in BUILTIN_TEMPLATES if t.id == "proms-fhir-bundle")
@@ -453,6 +572,111 @@ class TestDesktopPolishUi(unittest.TestCase):
         self.assertEqual(panel._sent_pill.cget("text"), "2 sent")
         self.assertEqual(panel._ok_pill.cget("text"), "1 OK")
         self.assertEqual(panel._err_pill.cget("text"), "1 ERR")
+
+    def test_response_inspector_retains_poll_on_202_and_uses_snapshotted_headers(self) -> None:
+        initial = SendResult(
+            ok=True,
+            latency_ms=10.0,
+            response_summary="HTTP 202",
+            status_code=202,
+            response_headers={"Content-Location": "/fhir/status/job-1"},
+            request_url="http://127.0.0.1:8086/fhir",
+            request_headers={"X-API-Key": "proj-a-key"},
+        )
+        entry = LoggedEntry(timestamp="12:00:00.000", label="PROMS", result=initial)
+        dlg = ResponseInspectorDialog(self.root, entry, get_theme("DHCW Light"))
+        try:
+            self.assertEqual(dlg._poll_btn.winfo_manager(), "pack")
+            self.assertEqual(dlg._content_location, "/fhir/status/job-1")
+
+            # Pending 202 response without Content-Location must keep the Poll button visible
+            pending_202 = SendResult(
+                ok=True,
+                latency_ms=12.0,
+                response_summary="HTTP 202",
+                status_code=202,
+                response_headers={"Content-Type": "application/fhir+json"},
+                request_url="http://127.0.0.1:8086/fhir/status/job-1",
+                request_headers={"X-API-Key": "proj-a-key"},
+            )
+            dlg._entry = LoggedEntry(timestamp="12:00:01.000", label="PROMS [poll]", result=pending_202)
+            dlg._render_result(pending_202, "12:00:01.000")
+            self.assertEqual(dlg._poll_btn.winfo_manager(), "pack")
+            self.assertEqual(dlg._content_location, "http://127.0.0.1:8086/fhir/status/job-1")
+
+            # Polling uses snapshotted request_headers from the SendResult
+            captured: list[dict[str, str]] = []
+
+            def _fake_poll(base_url: str, location: str, headers: dict[str, str] | None = None) -> SendResult:
+                captured.append(dict(headers or {}))
+                return SendResult(
+                    ok=True,
+                    latency_ms=5.0,
+                    status_code=200,
+                    response_summary="Done",
+                    request_url=location,
+                    request_headers=dict(headers or {}),
+                )
+
+            with mock.patch("ultra7.ui.log_panel.poll_status_url", side_effect=_fake_poll):
+                dlg._start_poll()
+                res = dlg._poll_queue.get(timeout=2.0)
+                dlg._render_result(res, "12:00:02.000")
+
+            self.assertEqual(captured, [{"X-API-Key": "proj-a-key"}])
+            self.assertEqual(dlg._poll_btn.winfo_manager(), "")
+        finally:
+            dlg.destroy()
+
+    def test_mock_receiver_preserves_custom_port_after_stop(self) -> None:
+        dlg = MockReceiverDialog(self.root, on_import_message=lambda _m: None, theme=get_theme("DHCW Light"))
+        try:
+            dlg._port_var.set("2699")
+            dlg._set_config_locked(True)
+            dlg._set_config_locked(False)
+            self.assertEqual(dlg._port_var.get(), "2699")
+        finally:
+            dlg._on_close()
+
+
+@unittest.skipUnless(_tk_available(), "requires a Tk display")
+class TestUltra7AppStartupAndDuplicate(unittest.TestCase):
+    def test_startup_restores_last_project_hides_log_and_duplicates_safely(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ProjectStore(Path(tmp))
+            store.save(Project(name="Alpha", messages=[Message(name="M1", format="hl7", content="MSH|^~\\&|A")]))
+            store.save(Project(name="Beta", messages=[Message(name="M2", format="hl7", content="MSH|^~\\&|B")]))
+            prefs = AppPreferences(last_project="Alpha", log_visible=False)
+
+            with (
+                mock.patch.object(ultra7_app_module, "load_preferences", return_value=prefs),
+                mock.patch.object(ultra7_app_module, "ProjectStore", return_value=store),
+            ):
+                app = ultra7_app_module.Ultra7App()
+                app.withdraw()
+                try:
+                    # Restoring last_project unpacks welcome panel cleanly before mapping
+                    self.assertEqual(app._welcome_panel.winfo_manager(), "")
+                    self.assertEqual(app._body_pane.winfo_manager(), "pack")
+                    # log_visible=False keeps log_panel hidden at startup
+                    self.assertEqual(app.log_panel.winfo_manager(), "")
+
+                    # Edit Alpha (dirty), then duplicate inactive Beta -> Alpha edits must be saved
+                    app.editor_pane._refresh_listbox(select=0)
+                    app.editor_pane.text.delete("1.0", tk.END)
+                    app.editor_pane.text.insert("1.0", "MSH|^~\\&|UPDATED_ALPHA")
+                    app._mark_dirty()
+                    app._duplicate_project("Beta")
+
+                    reloaded_alpha = store.load("Alpha")
+                    self.assertEqual(reloaded_alpha.messages[0].content, "MSH|^~\\&|UPDATED_ALPHA")
+                    self.assertIsNotNone(app.current_project)
+                    assert app.current_project is not None
+                    self.assertEqual(app.current_project.name, "Beta copy")
+                    self.assertIn("Beta copy", store.list_projects())
+                finally:
+                    app.destroy()
+                    gc.collect()
 
 
 if __name__ == "__main__":

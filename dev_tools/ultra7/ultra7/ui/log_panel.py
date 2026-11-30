@@ -9,7 +9,6 @@ import tkinter as tk
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from tkinter import filedialog, messagebox, ttk
-from typing import Callable
 
 from ultra7.formats.detect import detect_format
 from ultra7.formats.fhir_dictionary import parse_operation_outcome
@@ -54,7 +53,6 @@ class ResponseInspectorDialog(tk.Toplevel):
         parent: tk.Misc,
         entry: LoggedEntry,
         theme: Theme,
-        get_request_headers: Callable[[], dict[str, str]] | None = None,
     ) -> None:
         super().__init__(parent)
         self.title(f"Response Inspector — {entry.label}")
@@ -62,7 +60,6 @@ class ResponseInspectorDialog(tk.Toplevel):
         self.transient(parent)  # type: ignore[call-overload]
         self._theme = theme
         self._entry = entry
-        self._get_request_headers = get_request_headers
         self._poll_queue: queue.Queue[SendResult] = queue.Queue()
         self._headers_visible = False
         self.configure(bg=theme.bg)
@@ -168,7 +165,16 @@ class ResponseInspectorDialog(tk.Toplevel):
         self._meta_var.set(f"{self._entry.label}  ·  {result.latency_ms:.1f} ms  ·  {timestamp} UTC")
 
         # Async 202 Content-Location polling button
-        self._content_location = _find_header_ci(result.response_headers, "Content-Location")
+        new_location = _find_header_ci(result.response_headers, "Content-Location")
+        if new_location:
+            self._content_location = new_location
+        elif result.status_code == 202 and self._content_location:
+            # Keep polling when a pending 202 status response omits Content-Location
+            if result.request_url:
+                self._content_location = result.request_url
+        else:
+            self._content_location = ""
+
         if self._content_location and result.request_url:
             self._poll_btn.pack(side=tk.RIGHT, padx=(4, 0))
             attach_tooltip(self._poll_btn, f"GET {self._content_location}")
@@ -258,7 +264,7 @@ class ResponseInspectorDialog(tk.Toplevel):
         self._poll_btn.configure(state="disabled", text="Polling…")
         base_url = self._entry.result.request_url
         location = self._content_location
-        headers = self._get_request_headers() if self._get_request_headers is not None else {}
+        headers = dict(self._entry.result.request_headers)
 
         def _worker() -> None:
             res = poll_status_url(base_url, location, headers=headers)
@@ -290,14 +296,9 @@ class ResponseInspectorDialog(tk.Toplevel):
 class LogPanel(ttk.Frame):
     """Read-only, auto-scrolling log of send attempts with semantic stat pills and Response Inspector."""
 
-    def __init__(
-        self,
-        parent: tk.Misc,
-        get_request_headers: Callable[[], dict[str, str]] | None = None,
-    ) -> None:
+    def __init__(self, parent: tk.Misc) -> None:
         super().__init__(parent)
         self._theme: Theme = get_theme(DEFAULT_THEME_NAME)
-        self._get_request_headers = get_request_headers
         self._entries_by_line: dict[int, LoggedEntry] = {}
         self._latencies: list[float] = []
         self._ok_count = 0
@@ -391,9 +392,7 @@ class LogPanel(ttk.Frame):
         if entry is not None:
             menu.add_command(
                 label="Inspect Response…",
-                command=lambda: ResponseInspectorDialog(
-                    self, entry, self._theme, get_request_headers=self._get_request_headers
-                ),
+                command=lambda: ResponseInspectorDialog(self, entry, self._theme),
             )
             menu.add_command(
                 label="Copy Response Body",
@@ -446,9 +445,7 @@ class LogPanel(ttk.Frame):
         line_num = int(index.split(".", 1)[0])
         entry = self._entries_by_line.get(line_num)
         if entry is not None:
-            ResponseInspectorDialog(
-                self, entry, self._theme, get_request_headers=self._get_request_headers
-            )
+            ResponseInspectorDialog(self, entry, self._theme)
 
     def append_info(self, text: str) -> None:
         """Log a plain informational line (e.g. announcing an in-progress send)."""

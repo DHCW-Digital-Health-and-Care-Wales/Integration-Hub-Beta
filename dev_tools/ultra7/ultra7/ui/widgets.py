@@ -94,6 +94,8 @@ def attach_tooltip(widget: tk.Widget, text: str) -> Tooltip:
 def center_window(win: tk.Toplevel, parent: tk.Misc) -> None:
     """Center a transient Toplevel cleanly over *parent* without forcing an unsafe update()."""
     try:
+        if not parent.winfo_ismapped():
+            return
         win.update_idletasks()
         pw = parent.winfo_width()
         ph = parent.winfo_height()

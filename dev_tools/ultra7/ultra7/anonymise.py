@@ -78,14 +78,54 @@ _XML_CDATA_RE = re.compile(
 _XML_LEAF_RE = re.compile(rf"(<([A-Za-z_][\w:.-]*){_TAG_ATTRS_PART}>)([^<>]+)(</\2>)")
 _XML_OPEN_TAG_RE = re.compile(r"<([A-Za-z_][\w:.-]*)((?:\s(?:\"[^\"]*\"|'[^']*'|[^<>\"'])*)?)(/?)>")
 _XML_VALUE_ATTR_RE = re.compile(r'(\bvalue\s*=\s*)(["\'])([^"\']*)\2')
+_NS_PREFIX = r"(?:[A-Za-z_][\w.-]*:)?"
 _FHIR_XML_IDENT_RE = re.compile(
-    r"(<identifier\b[^>]*>)(.*?)(</identifier>)",
+    rf"(<({_NS_PREFIX}identifier)\b[^>]*?(?<!/)>)(.*?)(</\2>)",
     re.DOTALL | re.IGNORECASE,
 )
 _FHIR_XML_TELECOM_RE = re.compile(
-    r"(<telecom\b[^>]*>)(.*?)(</telecom>)",
+    rf"(<({_NS_PREFIX}telecom)\b[^>]*?(?<!/)>)(.*?)(</\2>)",
     re.DOTALL | re.IGNORECASE,
 )
+_FHIR_XML_NAME_RE = re.compile(
+    rf"(<({_NS_PREFIX}name)\b[^>]*?(?<!/)>)(.*?)(</\2>)",
+    re.DOTALL | re.IGNORECASE,
+)
+_FHIR_XML_ADDRESS_RE = re.compile(
+    rf"(<({_NS_PREFIX}address)\b[^>]*?(?<!/)>)(.*?)(</\2>)",
+    re.DOTALL | re.IGNORECASE,
+)
+_FHIR_XML_PERSON_REF_RE = re.compile(
+    rf"(<({_NS_PREFIX}(?:focus|subject|patient|requester|performer|contact|individual))\b[^>]*?(?<!/)>)(.*?)(</\2>)",
+    re.DOTALL | re.IGNORECASE,
+)
+_FHIR_XML_TEXT_RE = re.compile(
+    rf"(<({_NS_PREFIX}text)\b[^>]*?(?<!/)>)(.*?)(</\2>)",
+    re.DOTALL | re.IGNORECASE,
+)
+_FHIR_XML_VALUE_TAG_RE = re.compile(
+    rf"(<{_NS_PREFIX}value\b[^>]*\bvalue\s*=\s*)(['\"])([^'\"]*)\2",
+    re.IGNORECASE,
+)
+_FHIR_XML_TEXT_CHILD_RE = re.compile(
+    rf"(<{_NS_PREFIX}text\b[^>]*\bvalue\s*=\s*)(['\"])([^'\"]*)\2",
+    re.IGNORECASE,
+)
+_FHIR_XML_LINE_CHILD_RE = re.compile(
+    rf"(<{_NS_PREFIX}line\b[^>]*\bvalue\s*=\s*)(['\"])([^'\"]*)\2",
+    re.IGNORECASE,
+)
+_FHIR_XML_DISPLAY_CHILD_RE = re.compile(
+    rf"(<{_NS_PREFIX}display\b[^>]*\bvalue\s*=\s*)(['\"])([^'\"]*)\2",
+    re.IGNORECASE,
+)
+_FHIR_XML_DIV_RE = re.compile(
+    rf"(<({_NS_PREFIX}div)\b[^>]*?(?<!/)>)(.*?)(</\2>)",
+    re.DOTALL | re.IGNORECASE,
+)
+_FHIR_XML_REF_CHILD_RE = re.compile(rf"<{_NS_PREFIX}reference\b", re.IGNORECASE)
+_FHIR_XML_EMAIL_SYS_RE = re.compile(r"""\bvalue\s*=\s*(['"])email\1""", re.IGNORECASE)
+_FHIR_XML_URL_SYS_RE = re.compile(r"""\bvalue\s*=\s*(['"])url\1""", re.IGNORECASE)
 
 
 def anonymise_message(content: str, message_format: MessageFormat, seed: int | None = None) -> str:
@@ -292,31 +332,94 @@ def _anonymise_xml(content: str, rng: random.Random) -> str:
         return f"<{full_name}{new_attrs}{slash}>"
 
     def _scrub_fhir_xml_identifier(match: re.Match[str]) -> str:
-        open_tag, inner, close_tag = match.groups()
+        open_tag, _tag_name, inner, close_tag = match.groups()
         inner_low = inner.lower()
         if "nhs-number" in inner_low:
-            new_inner = re.sub(
-                r'(<value\b[^>]*\bvalue\s*=\s*)(["\'])([^"\']*)\2',
-                lambda m: f"{m.group(1)}{m.group(2)}{generate_nhs_number(rng, spaced=' ' in m.group(3))}{m.group(2)}",
+            new_inner = _FHIR_XML_VALUE_TAG_RE.sub(
+                lambda m: (
+                    f"{m.group(1)}{m.group(2)}"
+                    f"{generate_nhs_number(rng, spaced=' ' in m.group(3))}{m.group(2)}"
+                )
+                if m.group(3).strip()
+                else m.group(0),
                 inner,
             )
             return f"{open_tag}{new_inner}{close_tag}"
         if "central-pas-identifier" in inner_low or "/pas" in inner_low or "/crn" in inner_low:
-            new_inner = re.sub(
-                r'(<value\b[^>]*\bvalue\s*=\s*)(["\'])([^"\']*)\2',
-                lambda m: f"{m.group(1)}{m.group(2)}TEST{rng.randint(100000, 999999)}{m.group(2)}",
+            new_inner = _FHIR_XML_VALUE_TAG_RE.sub(
+                lambda m: f"{m.group(1)}{m.group(2)}TEST{rng.randint(100000, 999999)}{m.group(2)}"
+                if m.group(3).strip()
+                else m.group(0),
                 inner,
             )
             return f"{open_tag}{new_inner}{close_tag}"
         return match.group(0)
 
     def _scrub_fhir_xml_telecom(match: re.Match[str]) -> str:
-        open_tag, inner, close_tag = match.groups()
-        is_email = 'value="email"' in inner.lower() or "value='email'" in inner.lower()
-        replacement = "test.patient@example.test" if is_email else rng.choice(_SYNTHETIC_PHONES)
-        new_inner = re.sub(
-            r'(<value\b[^>]*\bvalue\s*=\s*)(["\'])([^"\']*)\2',
-            lambda m: f"{m.group(1)}{m.group(2)}{replacement}{m.group(2)}",
+        open_tag, _tag_name, inner, close_tag = match.groups()
+        if _FHIR_XML_EMAIL_SYS_RE.search(inner):
+            replacement = "test.patient@example.test"
+        elif _FHIR_XML_URL_SYS_RE.search(inner):
+            replacement = "https://example.test"
+        else:
+            replacement = rng.choice(_SYNTHETIC_PHONES)
+        new_inner = _FHIR_XML_VALUE_TAG_RE.sub(
+            lambda m: f"{m.group(1)}{m.group(2)}{replacement}{m.group(2)}" if m.group(3).strip() else m.group(0),
+            inner,
+        )
+        return f"{open_tag}{new_inner}{close_tag}"
+
+    def _scrub_fhir_xml_name(match: re.Match[str]) -> str:
+        open_tag, _tag_name, inner, close_tag = match.groups()
+        new_inner = _FHIR_XML_TEXT_CHILD_RE.sub(
+            lambda m: (
+                f"{m.group(1)}{m.group(2)}"
+                f"{rng.choice(_SYNTHETIC_SURNAMES)}, {rng.choice(_SYNTHETIC_GIVENS)}{m.group(2)}"
+            )
+            if m.group(3).strip()
+            else m.group(0),
+            inner,
+        )
+        return f"{open_tag}{new_inner}{close_tag}"
+
+    def _scrub_fhir_xml_address(match: re.Match[str]) -> str:
+        open_tag, _tag_name, inner, close_tag = match.groups()
+        new_inner = _FHIR_XML_LINE_CHILD_RE.sub(
+            lambda m: f"{m.group(1)}{m.group(2)}{rng.choice(_SYNTHETIC_STREETS)}{m.group(2)}"
+            if m.group(3).strip()
+            else m.group(0),
+            inner,
+        )
+        new_inner = _FHIR_XML_TEXT_CHILD_RE.sub(
+            lambda m: (
+                f"{m.group(1)}{m.group(2)}"
+                f"{rng.choice(_SYNTHETIC_STREETS)}, {rng.choice(_SYNTHETIC_CITIES)}{m.group(2)}"
+            )
+            if m.group(3).strip()
+            else m.group(0),
+            new_inner,
+        )
+        return f"{open_tag}{new_inner}{close_tag}"
+
+    def _scrub_fhir_xml_person_ref(match: re.Match[str]) -> str:
+        open_tag, _tag_name, inner, close_tag = match.groups()
+        if not _FHIR_XML_REF_CHILD_RE.search(inner):
+            return match.group(0)
+        new_inner = _FHIR_XML_DISPLAY_CHILD_RE.sub(
+            lambda m: (
+                f"{m.group(1)}{m.group(2)}"
+                f"{rng.choice(_SYNTHETIC_SURNAMES)}, {rng.choice(_SYNTHETIC_GIVENS)}{m.group(2)}"
+            )
+            if m.group(3).strip()
+            else m.group(0),
+            inner,
+        )
+        return f"{open_tag}{new_inner}{close_tag}"
+
+    def _scrub_fhir_xml_narrative(match: re.Match[str]) -> str:
+        open_tag, _tag_name, inner, close_tag = match.groups()
+        new_inner = _FHIR_XML_DIV_RE.sub(
+            lambda m: f"{m.group(1)}Scrubbed narrative{m.group(4)}",
             inner,
         )
         return f"{open_tag}{new_inner}{close_tag}"
@@ -326,6 +429,10 @@ def _anonymise_xml(content: str, rng: random.Random) -> str:
     result = _XML_OPEN_TAG_RE.sub(_replace_value_attr, result)
     result = _FHIR_XML_IDENT_RE.sub(_scrub_fhir_xml_identifier, result)
     result = _FHIR_XML_TELECOM_RE.sub(_scrub_fhir_xml_telecom, result)
+    result = _FHIR_XML_NAME_RE.sub(_scrub_fhir_xml_name, result)
+    result = _FHIR_XML_ADDRESS_RE.sub(_scrub_fhir_xml_address, result)
+    result = _FHIR_XML_PERSON_REF_RE.sub(_scrub_fhir_xml_person_ref, result)
+    result = _FHIR_XML_TEXT_RE.sub(_scrub_fhir_xml_narrative, result)
     return result
 
 

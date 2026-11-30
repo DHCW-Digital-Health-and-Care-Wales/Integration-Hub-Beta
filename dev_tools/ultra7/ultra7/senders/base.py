@@ -18,6 +18,7 @@ class SendResult:
     status_code: int | None = None
     response_headers: dict[str, str] = field(default_factory=dict)
     request_url: str = ""
+    request_headers: dict[str, str] = field(default_factory=dict)
 
 
 class Sender(Protocol):

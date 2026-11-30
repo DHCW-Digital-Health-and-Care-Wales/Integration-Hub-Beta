@@ -5,6 +5,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import Any
 
 from ultra7.formats.fhir_dictionary import parse_operation_outcome
 from ultra7.models import Endpoint
@@ -19,26 +20,76 @@ def _extract_headers(headers_obj: object) -> dict[str, str]:
     return {str(k): str(v) for k, v in headers_obj.items()}  # type: ignore[union-attr]
 
 
+def _origin_key(url: str) -> tuple[str, str, int | None]:
+    parts = urllib.parse.urlsplit(url)
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    if port is None:
+        port = 443 if scheme == "https" else (80 if scheme == "http" else None)
+    return (scheme, host, port)
+
+
+class _SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject cross-origin or HTTPS-to-HTTP downgrade redirects when polling with credentials."""
+
+    def __init__(self, expected_origin: tuple[str, str, int | None]) -> None:
+        super().__init__()
+        self._expected_origin = expected_origin
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        resolved = urllib.parse.urljoin(req.full_url, newurl)
+        if _origin_key(resolved) != self._expected_origin:
+            raise urllib.error.URLError(
+                f"Blocked cross-origin redirect during status polling: {resolved}"
+            )
+        return super().redirect_request(req, fp, code, msg, headers, resolved)
+
+
 def poll_status_url(
     base_url: str,
     content_location: str,
     headers: dict[str, str] | None = None,
     timeout_seconds: float = 5.0,
 ) -> SendResult:
-    """Perform a single HTTP GET against an async FHIR Content-Location status URL."""
+    """Perform a single same-origin HTTP GET against an async FHIR Content-Location status URL."""
     target = urllib.parse.urljoin(base_url, content_location.strip())
     scheme = urllib.parse.urlsplit(target).scheme.lower()
     if scheme not in _ALLOWED_SCHEMES:
         return SendResult(
             ok=False, latency_ms=0.0, response_summary="", error=f"Unsupported status URL scheme: {scheme}"
         )
+
+    expected_origin = _origin_key(base_url)
+    if _origin_key(target) != expected_origin:
+        return SendResult(
+            ok=False,
+            latency_ms=0.0,
+            response_summary="",
+            error="Status URL origin differs from the originating endpoint (credentials not forwarded)",
+            request_url=target,
+            request_headers=dict(headers or {}),
+        )
+
     req_headers = dict(headers or {})
     if not any(k.lower() == "accept" for k in req_headers):
         req_headers["Accept"] = "application/fhir+json, application/json;q=0.9, */*;q=0.5"
     request = urllib.request.Request(target, headers=req_headers, method="GET")
+    opener = urllib.request.build_opener(_SameOriginRedirectHandler(expected_origin))
     start = time.monotonic()
     try:
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310  # nosec B310
+        with opener.open(request, timeout=timeout_seconds) as response:
             body = response.read().decode("utf-8", errors="replace")
             status = response.status
             resp_headers = _extract_headers(response.headers)
@@ -56,10 +107,18 @@ def poll_status_url(
             status_code=exc.code,
             response_headers=resp_headers,
             request_url=target,
+            request_headers=dict(headers or {}),
         )
     except (urllib.error.URLError, OSError, TimeoutError) as exc:
         latency_ms = (time.monotonic() - start) * 1000
-        return SendResult(ok=False, latency_ms=latency_ms, response_summary="", error=str(exc), request_url=target)
+        return SendResult(
+            ok=False,
+            latency_ms=latency_ms,
+            response_summary="",
+            error=str(exc),
+            request_url=target,
+            request_headers=dict(headers or {}),
+        )
 
     latency_ms = (time.monotonic() - start) * 1000
     outcome = parse_operation_outcome(body)
@@ -72,6 +131,7 @@ def poll_status_url(
             status_code=status,
             response_headers=resp_headers,
             request_url=target,
+            request_headers=dict(headers or {}),
         )
     return SendResult(
         ok=True,
@@ -80,6 +140,7 @@ def poll_status_url(
         status_code=status,
         response_headers=resp_headers,
         request_url=target,
+        request_headers=dict(headers or {}),
     )
 
 
@@ -108,6 +169,7 @@ class HttpSender:
             headers=headers,
             method="POST",
         )
+        headers_snapshot = dict(headers)
 
         start = time.monotonic()
         try:
@@ -129,11 +191,17 @@ class HttpSender:
                 status_code=exc.code,
                 response_headers=resp_headers,
                 request_url=endpoint.url,
+                request_headers=headers_snapshot,
             )
         except (urllib.error.URLError, OSError, TimeoutError) as exc:
             latency_ms = (time.monotonic() - start) * 1000
             return SendResult(
-                ok=False, latency_ms=latency_ms, response_summary="", error=str(exc), request_url=endpoint.url
+                ok=False,
+                latency_ms=latency_ms,
+                response_summary="",
+                error=str(exc),
+                request_url=endpoint.url,
+                request_headers=headers_snapshot,
             )
 
         latency_ms = (time.monotonic() - start) * 1000
@@ -147,6 +215,7 @@ class HttpSender:
                 status_code=status,
                 response_headers=resp_headers,
                 request_url=endpoint.url,
+                request_headers=headers_snapshot,
             )
 
         return SendResult(
@@ -156,4 +225,5 @@ class HttpSender:
             status_code=status,
             response_headers=resp_headers,
             request_url=endpoint.url,
+            request_headers=headers_snapshot,
         )

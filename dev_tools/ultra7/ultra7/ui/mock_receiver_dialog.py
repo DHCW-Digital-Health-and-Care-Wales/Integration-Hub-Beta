@@ -207,16 +207,19 @@ class MockReceiverDialog(tk.Toplevel):
         self._http_content_type = ctype
         self._http_body_var.set(body)
 
-    def _on_proto_change(self, proto: str) -> None:
-        if self._server is not None:
-            return
-        is_mllp = proto == "mllp"
-        self._port_var.set("2599" if is_mllp else "8090")
+    def _sync_protocol_controls(self, is_mllp: bool) -> None:
         self._ack_combo.configure(state="readonly" if is_mllp else "disabled")
         self._http_preset_combo.configure(state="disabled" if is_mllp else "readonly")
         http_state = "disabled" if is_mllp else "normal"
         self._http_status_entry.configure(state=http_state)
         self._http_body_entry.configure(state=http_state)
+
+    def _on_proto_change(self, proto: str) -> None:
+        if self._server is not None:
+            return
+        is_mllp = proto == "mllp"
+        self._port_var.set("2599" if is_mllp else "8090")
+        self._sync_protocol_controls(is_mllp)
 
     def _set_config_locked(self, locked: bool) -> None:
         is_mllp = self._proto_var.get() == "mllp"
@@ -230,7 +233,7 @@ class MockReceiverDialog(tk.Toplevel):
             self._http_status_entry.configure(state="disabled")
             self._http_body_entry.configure(state="disabled")
         else:
-            self._on_proto_change("mllp" if is_mllp else "http")
+            self._sync_protocol_controls(is_mllp)
 
     def _toggle_server(self) -> None:
         if self._server is not None:

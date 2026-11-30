@@ -319,15 +319,15 @@ class Ultra7App(tk.Tk):
         )
         self.send_controls.pack(fill=tk.X, padx=4, pady=4)
 
-        self.log_panel = LogPanel(bottom, get_request_headers=self._require_headers)
-        self.log_panel.pack(fill=tk.BOTH, expand=True, padx=4, pady=(0, 4))
+        self.log_panel = LogPanel(bottom)
+        if self._log_visible:
+            self.log_panel.pack(fill=tk.BOTH, expand=True, padx=4, pady=(0, 4))
 
         body.add(bottom, weight=1)
 
         self._set_project_controls_enabled(False)
         self._show_welcome_or_workspace()
         self.after_idle(lambda: main.sashpos(0, self._sidebar_expanded_width))
-        self.after_idle(lambda: body.winfo_ismapped() and body.sashpos(0, self._saved_log_sash))
 
     def _toggle_sidebar(self) -> None:
         if self._sidebar_visible:
@@ -649,16 +649,20 @@ class Ultra7App(tk.Tk):
 
     def _show_welcome_or_workspace(self) -> None:
         if self.current_project is None:
-            if self._body_pane.winfo_ismapped():
-                self._body_pane.pack_forget()
-            if not self._welcome_panel.winfo_ismapped():
+            self._body_pane.pack_forget()
+            if self._welcome_panel.winfo_manager() != "pack":
                 self._welcome_panel.pack(fill=tk.BOTH, expand=True)
         else:
-            if self._welcome_panel.winfo_ismapped():
-                self._welcome_panel.pack_forget()
-            if not self._body_pane.winfo_ismapped():
+            self._welcome_panel.pack_forget()
+            if self._body_pane.winfo_manager() != "pack":
                 self._body_pane.pack(fill=tk.BOTH, expand=True)
+            if self._log_visible:
+                if self.log_panel.winfo_manager() != "pack":
+                    self.log_panel.pack(fill=tk.BOTH, expand=True, padx=4, pady=(0, 4))
                 self.after_idle(lambda: self._body_pane.sashpos(0, self._saved_log_sash))
+            else:
+                self.log_panel.pack_forget()
+                self.after_idle(self._collapse_log_sash)
 
     def _create_quick_start_project(self, preset_name: str) -> None:
         """One-click welcome flow: create a pre-configured project with a matching synthetic template."""
@@ -720,17 +724,16 @@ class Ultra7App(tk.Tk):
     def _duplicate_project(self, source_name: str) -> None:
         if self._is_endpoint_dialog_open():
             return
-        if self.current_project is not None and self.current_project.name == source_name:
-            self._save_if_dirty()
+        self._save_if_dirty()
         try:
             src = self.store.load(source_name)
         except (OSError, ValueError, KeyError) as exc:
             messagebox.showerror("Ultra7", f"Could not duplicate project '{source_name}': {exc}")
             return
-        copy_name = f"{source_name} (copy)"
+        copy_name = f"{source_name} copy"
         suffix = 2
         while self.store.exists(copy_name):
-            copy_name = f"{source_name} (copy {suffix})"
+            copy_name = f"{source_name} copy {suffix}"
             suffix += 1
         cloned = Project.from_dict(src.to_dict())
         cloned.name = copy_name
@@ -895,11 +898,6 @@ class Ultra7App(tk.Tk):
             return Endpoint()
         return self.current_project.endpoint
 
-    def _require_headers(self) -> dict[str, str]:
-        if self.current_project is None:
-            return {}
-        return dict(self.current_project.endpoint.headers)
-
     def _configure_endpoint(self) -> None:
         if self._is_endpoint_dialog_open():
             return
@@ -969,9 +967,8 @@ class Ultra7App(tk.Tk):
         self.log_panel.append_info(text)
 
     def _apply_initial_log_hidden(self) -> None:
-        if self.log_panel.winfo_ismapped():
-            self.log_panel.pack_forget()
-            self._collapse_log_sash()
+        self.log_panel.pack_forget()
+        self._collapse_log_sash()
 
     def _collapse_log_sash(self) -> None:
         if self._body_pane.winfo_ismapped():
@@ -980,7 +977,7 @@ class Ultra7App(tk.Tk):
                 self._body_pane.sashpos(0, max(120, total_h - 46))
 
     def _toggle_log_panel(self) -> None:
-        if self.log_panel.winfo_ismapped():
+        if self._log_visible:
             if self._body_pane.winfo_ismapped():
                 pos = self._body_pane.sashpos(0)
                 if pos > 100:
