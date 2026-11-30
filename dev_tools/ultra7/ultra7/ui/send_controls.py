@@ -14,6 +14,7 @@ from ultra7.models import Endpoint, Message, MllpMode, Project
 from ultra7.senders import get_sender
 from ultra7.senders.base import SendResult
 from ultra7.senders.mllp_sender import MllpSender, MllpStreamSession
+from ultra7.ui.widgets import attach_tooltip
 
 # Queue item: (message_name, SendResult) for a completed send, (info_text, None) for a
 # plain informational line, or (None, None) as a sentinel for "job finished".
@@ -111,6 +112,16 @@ class SendControls(ttk.Frame):
         self._status_var = tk.StringVar(value="")
         ttk.Label(controls_row, textvariable=self._status_var, style="Muted.TLabel").pack(side=tk.LEFT, padx=10)
 
+        attach_tooltip(self._repeat_entry, "Number of times to send all enabled messages (triggers iteration fields)")
+        attach_tooltip(self._delay_entry, "Pause in milliseconds between consecutive sends")
+        attach_tooltip(
+            self._mllp_mode_combo,
+            "MLLP delivery: Per message (new TCP), Stream (1 persistent TCP), or Pipelined burst",
+        )
+        attach_tooltip(self._send_btn, "Send all enabled messages for Repeat rounds")
+        attach_tooltip(self._send_once_btn, "Send highlighted message(s) once immediately (Cmd/Ctrl+Return)")
+        attach_tooltip(self._cancel_btn, "Stop the active send or batch run immediately")
+
     def _handle_setting_change(self, _event: tk.Event) -> None:
         if self._on_change is not None:
             self._on_change()
@@ -175,7 +186,7 @@ class SendControls(ttk.Frame):
         return None
 
     def _start_send(self) -> None:
-        if self._worker is not None:
+        if self._worker is not None or not self._project_enabled:
             return
         messages = [m for m in self._get_messages() if m.enabled]
         if not messages:
@@ -196,7 +207,7 @@ class SendControls(ttk.Frame):
         self.after(100, self._poll_queue)
 
     def _start_send_once(self) -> None:
-        if self._worker is not None:
+        if self._worker is not None or not self._project_enabled:
             return
         messages = self._get_selected_messages()
         if not messages:
@@ -328,16 +339,18 @@ class SendControls(ttk.Frame):
 
         session: MllpStreamSession = sender.open_stream(endpoint)
         self._queue.put((f"Pipelining {len(planned)} MLLP frame(s) on 1 stream to {destination}", None))
+        current_label = planned[0][0]
         try:
             try:
                 session.connect()
-                for _label, outgoing in planned:
+                for label, outgoing in planned:
                     if self._cancel_event.is_set():
                         return False
+                    current_label = label
                     session.send_frame(outgoing)
             except (OSError, TimeoutError) as exc:
                 err = SendResult(ok=False, latency_ms=0.0, response_summary="", error=str(exc))
-                self._queue.put((planned[0][0], err))
+                self._queue.put((current_label, err))
                 return True
 
             for label, _outgoing in planned:
@@ -364,6 +377,9 @@ class SendControls(ttk.Frame):
                 if self._cancel_event.is_set():
                     return
                 self._queue.put((f"=== Running: {project.name} ===", None))
+                if not project.endpoint.is_configured:
+                    self._queue.put(("Skipped — endpoint not configured", None))
+                    continue
                 messages = [m for m in project.messages if m.enabled]
                 if not messages:
                     self._queue.put(("No enabled messages", None))

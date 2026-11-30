@@ -45,6 +45,13 @@ class AppPreferences:
     tree_row_height: int = 24
     default_left_view: DefaultLeftView = "messages"
     auto_expand_structure: bool = False
+    show_line_numbers: bool = True
+    window_geometry: str = ""
+    sidebar_visible: bool = True
+    sidebar_width: int = 240
+    log_visible: bool = True
+    editor_log_sash: int = 500
+    last_project: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -58,6 +65,13 @@ class AppPreferences:
             "tree_row_height": self.tree_row_height,
             "default_left_view": self.default_left_view,
             "auto_expand_structure": self.auto_expand_structure,
+            "show_line_numbers": self.show_line_numbers,
+            "window_geometry": self.window_geometry,
+            "sidebar_visible": self.sidebar_visible,
+            "sidebar_width": self.sidebar_width,
+            "log_visible": self.log_visible,
+            "editor_log_sash": self.editor_log_sash,
+            "last_project": self.last_project,
         }
 
     @classmethod
@@ -90,6 +104,13 @@ class AppPreferences:
             ),
             default_left_view=left_view,
             auto_expand_structure=bool(data.get("auto_expand_structure", defaults.auto_expand_structure)),
+            show_line_numbers=bool(data.get("show_line_numbers", defaults.show_line_numbers)),
+            window_geometry=str(data.get("window_geometry", "") or ""),
+            sidebar_visible=bool(data.get("sidebar_visible", True)),
+            sidebar_width=_clamp_int(data.get("sidebar_width"), defaults.sidebar_width, 160, 480),
+            log_visible=bool(data.get("log_visible", True)),
+            editor_log_sash=_clamp_int(data.get("editor_log_sash"), defaults.editor_log_sash, 200, 1400),
+            last_project=str(data.get("last_project", "") or ""),
         )
 
 

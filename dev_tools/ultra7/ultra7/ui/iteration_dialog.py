@@ -10,21 +10,30 @@ from ultra7.iteration import apply_iteration
 from ultra7.models import IterationMode, IterationSpec
 from ultra7.ui.themes import DEFAULT_THEME_NAME, Theme, get_border_color, get_semantic_colors, get_theme
 
-_MODES: tuple[IterationMode, ...] = ("increment", "list", "timestamp", "nhs_number")
+_MODES: tuple[IterationMode, ...] = ("increment", "list", "timestamp", "nhs_number", "uuid")
 
 _MODE_LABELS: dict[IterationMode, str] = {
     "increment": "Increment integer (add step each repeat)",
     "list": "Cycle through a list of values",
     "timestamp": "Current timestamp (strftime)",
     "nhs_number": "Generate valid Mod-11 NHS Number",
+    "uuid": "Generate UUID v4 (FHIR resource IDs)",
 }
 _LABEL_TO_MODE: dict[str, IterationMode] = {label: mode for mode, label in _MODE_LABELS.items()}
 
 _TIMESTAMP_PRESETS: tuple[tuple[str, str], ...] = (
     ("HL7", "%Y%m%d%H%M%S"),
+    ("FHIR UTC", "%Y-%m-%dT%H:%M:%SZ"),
     ("ISO", "%Y-%m-%dT%H:%M:%S"),
-    ("Date", "%Y%m%d"),
+    ("FHIR Date", "%Y-%m-%d"),
 )
+
+_UUID_LOOKALIKE_LEN = 36
+
+
+def _looks_like_uuid(text: str) -> bool:
+    stripped = text.strip()
+    return len(stripped) == _UUID_LOOKALIKE_LEN and stripped.count("-") == 4
 
 
 class IterationDialog(tk.Toplevel):
@@ -75,10 +84,15 @@ class IterationDialog(tk.Toplevel):
         )
         ttk.Label(body, text=repr(preview), font=("Menlo", 10, "bold")).grid(row=2, column=1, sticky="w", pady=4)
 
-        # Default mode: pick increment if text is an integer, else list so it works immediately.
-        default_mode: IterationMode = (
-            existing.mode if existing else ("increment" if selected_text.strip().lstrip("+-").isdigit() else "list")
-        )
+        # Smart default mode: UUID -> uuid, digits -> increment, else list.
+        if existing is not None:
+            default_mode: IterationMode = existing.mode
+        elif _looks_like_uuid(selected_text):
+            default_mode = "uuid"
+        elif selected_text.strip().lstrip("+-").isdigit():
+            default_mode = "increment"
+        else:
+            default_mode = "list"
         self._mode_label = tk.StringVar(value=_MODE_LABELS[default_mode])
         ttk.Label(body, text="Mode").grid(row=3, column=0, sticky="w", padx=(0, 10), pady=4)
         mode_combo = ttk.Combobox(
@@ -154,6 +168,27 @@ class IterationDialog(tk.Toplevel):
             justify=tk.LEFT,
         )
 
+        # -- UUID hint --------------------------------------------------------
+        self._uuid_hint = ttk.Label(
+            body,
+            text="Generates a fresh random UUID v4 on every repeat.\n"
+            "Enable 'Sync identical occurrences' below to rotate matching urn:uuid: references together.",
+            style="Muted.TLabel",
+            justify=tk.LEFT,
+        )
+
+        # -- Sync identical occurrences checkbox ------------------------------
+        self._sync_identical = tk.BooleanVar(
+            value=existing.sync_identical if existing is not None else (default_mode == "uuid")
+        )
+        self._sync_check = ttk.Checkbutton(
+            body,
+            text="Sync all identical occurrences in message (e.g. FHIR urn:uuid references)",
+            variable=self._sync_identical,
+            command=self._refresh_preview,
+        )
+        self._sync_check.grid(row=8, column=0, columnspan=2, sticky="w", pady=(6, 2))
+
         # -- Live Example Preview + Validation --------------------------------
         ttk.Separator(body, orient=tk.HORIZONTAL).grid(row=9, column=0, columnspan=2, sticky="ew", pady=(10, 6))
         ttk.Label(body, text="EXAMPLE OUTPUT", style="Section.TLabel").grid(
@@ -205,6 +240,7 @@ class IterationDialog(tk.Toplevel):
             self._timestamp_entry,
             self._ts_preset_row,
             self._nhs_hint,
+            self._uuid_hint,
         ):
             widget.grid_remove()
 
@@ -220,6 +256,8 @@ class IterationDialog(tk.Toplevel):
             self._timestamp_label.grid(row=4, column=0, sticky="w", padx=(0, 10), pady=4)
             self._timestamp_entry.grid(row=4, column=1, sticky="ew", pady=4)
             self._ts_preset_row.grid(row=5, column=0, columnspan=2, sticky="w", pady=(2, 4))
+        elif mode == "uuid":
+            self._uuid_hint.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 4))
         else:
             self._nhs_hint.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 4))
 
@@ -265,6 +303,7 @@ class IterationDialog(tk.Toplevel):
             pad_width=pad_width,
             values=values,
             timestamp_format=ts_fmt,
+            sync_identical=bool(self._sync_identical.get()),
         )
         return spec, warning
 
