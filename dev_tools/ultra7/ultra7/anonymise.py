@@ -21,7 +21,13 @@ _XML_PII_TAGS = {
     "nhsnumber",
     "nhs_number",
     "patientid",
+    "crn",
+    "mrn",
+    "hospitalnumber",
     "patientname",
+    "patientfirstname",
+    "patientmiddlename",
+    "patientsurname",
     "fullname",
     "family",
     "familyname",
@@ -32,19 +38,35 @@ _XML_PII_TAGS = {
     "forename",
     "firstname",
     "middlename",
+    "referrer_name",
+    "referrername",
+    "clinicianname",
     "dateofbirth",
     "dob",
     "birthdate",
+    "deceaseddatetime",
     "address",
     "addressline",
     "addressline1",
+    "addressline2",
+    "addressline3",
+    "buildingname",
     "street",
+    "streetroadname",
     "city",
+    "town",
+    "posttown",
+    "county",
+    "postalcounty",
+    "district",
     "postcode",
     "postalcode",
     "telephone",
     "phone",
     "mobile",
+    "home_phone",
+    "work_phone",
+    "mobile_phone",
     "email",
 }
 
@@ -56,6 +78,14 @@ _XML_CDATA_RE = re.compile(
 _XML_LEAF_RE = re.compile(rf"(<([A-Za-z_][\w:.-]*){_TAG_ATTRS_PART}>)([^<>]+)(</\2>)")
 _XML_OPEN_TAG_RE = re.compile(r"<([A-Za-z_][\w:.-]*)((?:\s(?:\"[^\"]*\"|'[^']*'|[^<>\"'])*)?)(/?)>")
 _XML_VALUE_ATTR_RE = re.compile(r'(\bvalue\s*=\s*)(["\'])([^"\']*)\2')
+_FHIR_XML_IDENT_RE = re.compile(
+    r"(<identifier\b[^>]*>)(.*?)(</identifier>)",
+    re.DOTALL | re.IGNORECASE,
+)
+_FHIR_XML_TELECOM_RE = re.compile(
+    r"(<telecom\b[^>]*>)(.*?)(</telecom>)",
+    re.DOTALL | re.IGNORECASE,
+)
 
 
 def anonymise_message(content: str, message_format: MessageFormat, seed: int | None = None) -> str:
@@ -85,20 +115,22 @@ def _synthetic_for_key(key: str, original: str, rng: random.Random) -> str:
         return rng.choice(_SYNTHETIC_GIVENS)
     if "name" in low:
         return f"{rng.choice(_SYNTHETIC_GIVENS)} {rng.choice(_SYNTHETIC_SURNAMES)}"
-    if "birth" in low or "dob" in low:
+    if "birth" in low or "dob" in low or "deceased" in low:
         dob = rng.choice(_SYNTHETIC_DOBS)
+        if "T" in original:
+            return f"{dob[:4]}-{dob[4:6]}-{dob[6:]}T00:00:00Z"
         return f"{dob[:4]}-{dob[4:6]}-{dob[6:]}" if "-" in original else dob
     if "post" in low or "zip" in low:
         return rng.choice(_SYNTHETIC_POSTCODES)
-    if "city" in low or "town" in low:
+    if "city" in low or "town" in low or "county" in low or "district" in low:
         return rng.choice(_SYNTHETIC_CITIES)
-    if "address" in low or "street" in low or "line" in low:
+    if "address" in low or "street" in low or "line" in low or "building" in low:
         return rng.choice(_SYNTHETIC_STREETS)
     if "email" in low:
         return "test.patient@example.test"
     if "phone" in low or "tel" in low or "mobile" in low:
         return rng.choice(_SYNTHETIC_PHONES)
-    if "patientid" in low:
+    if low in ("patientid", "crn", "mrn", "hospitalnumber"):
         return f"TEST{rng.randint(100000, 999999)}"
     return original
 
@@ -259,9 +291,41 @@ def _anonymise_xml(content: str, rng: random.Random) -> str:
         new_attrs = _XML_VALUE_ATTR_RE.sub(_scrub_attr, attrs)
         return f"<{full_name}{new_attrs}{slash}>"
 
+    def _scrub_fhir_xml_identifier(match: re.Match[str]) -> str:
+        open_tag, inner, close_tag = match.groups()
+        inner_low = inner.lower()
+        if "nhs-number" in inner_low:
+            new_inner = re.sub(
+                r'(<value\b[^>]*\bvalue\s*=\s*)(["\'])([^"\']*)\2',
+                lambda m: f"{m.group(1)}{m.group(2)}{generate_nhs_number(rng, spaced=' ' in m.group(3))}{m.group(2)}",
+                inner,
+            )
+            return f"{open_tag}{new_inner}{close_tag}"
+        if "central-pas-identifier" in inner_low or "/pas" in inner_low or "/crn" in inner_low:
+            new_inner = re.sub(
+                r'(<value\b[^>]*\bvalue\s*=\s*)(["\'])([^"\']*)\2',
+                lambda m: f"{m.group(1)}{m.group(2)}TEST{rng.randint(100000, 999999)}{m.group(2)}",
+                inner,
+            )
+            return f"{open_tag}{new_inner}{close_tag}"
+        return match.group(0)
+
+    def _scrub_fhir_xml_telecom(match: re.Match[str]) -> str:
+        open_tag, inner, close_tag = match.groups()
+        is_email = 'value="email"' in inner.lower() or "value='email'" in inner.lower()
+        replacement = "test.patient@example.test" if is_email else rng.choice(_SYNTHETIC_PHONES)
+        new_inner = re.sub(
+            r'(<value\b[^>]*\bvalue\s*=\s*)(["\'])([^"\']*)\2',
+            lambda m: f"{m.group(1)}{m.group(2)}{replacement}{m.group(2)}",
+            inner,
+        )
+        return f"{open_tag}{new_inner}{close_tag}"
+
     result = _XML_CDATA_RE.sub(_replace_cdata, content)
     result = _XML_LEAF_RE.sub(_replace_leaf, result)
     result = _XML_OPEN_TAG_RE.sub(_replace_value_attr, result)
+    result = _FHIR_XML_IDENT_RE.sub(_scrub_fhir_xml_identifier, result)
+    result = _FHIR_XML_TELECOM_RE.sub(_scrub_fhir_xml_telecom, result)
     return result
 
 
@@ -280,9 +344,11 @@ _JSON_PII_KEYS = {
     "birthdate",
     "dateofbirth",
     "dob",
+    "deceaseddatetime",
     "line",
     "street",
     "city",
+    "district",
     "postalcode",
     "postcode",
     "phone",
@@ -290,17 +356,28 @@ _JSON_PII_KEYS = {
     "email",
 }
 
+_PERSON_REF_PARENTS = frozenset({"focus", "subject", "patient", "requester", "performer", "contact", "individual"})
 
-def _scrub_json_node(node: Any, rng: random.Random, parent_key: str = "") -> Any:
+
+def _scrub_json_node(node: Any, rng: random.Random, parent_key: str = "", resource_type: str = "") -> Any:
     if isinstance(node, dict):
         result: dict[str, Any] = {}
-        # Handle FHIR Identifier (NHS number) and ContactPoint (telecom) objects by system.
+        cur_resource = str(node.get("resourceType", "") or resource_type)
+        # Handle FHIR Identifier (NHS number / PAS CRN), ContactPoint (telecom),
+        # HumanName.text, Address.text, Reference.display, and Narrative text.div.
         system = str(node.get("system", "")).lower()
         for k, v in node.items():
             low = k.lower().replace("-", "")
             if k == "value" and isinstance(v, str) and v.strip():
                 if "nhs-number" in system:
                     result[k] = generate_nhs_number(rng, spaced=" " in v)
+                elif (
+                    "central-pas-identifier" in system
+                    or "/pas" in system
+                    or "/crn" in system
+                    or (cur_resource == "Patient" and parent_key == "identifier")
+                ):
+                    result[k] = f"TEST{rng.randint(100000, 999999)}"
                 elif system in ("phone", "fax", "sms", "pager"):
                     result[k] = rng.choice(_SYNTHETIC_PHONES)
                 elif system == "email":
@@ -311,13 +388,27 @@ def _scrub_json_node(node: Any, rng: random.Random, parent_key: str = "") -> Any
                     result[k] = rng.choice(_SYNTHETIC_PHONES)
                 else:
                     result[k] = v
+            elif k == "text" and isinstance(v, str) and v.strip() and parent_key == "name":
+                result[k] = f"{rng.choice(_SYNTHETIC_SURNAMES)}, {rng.choice(_SYNTHETIC_GIVENS)}"
+            elif k == "text" and isinstance(v, str) and v.strip() and parent_key == "address":
+                result[k] = f"{rng.choice(_SYNTHETIC_STREETS)}, {rng.choice(_SYNTHETIC_CITIES)}"
+            elif (
+                k == "display"
+                and isinstance(v, str)
+                and v.strip()
+                and parent_key in _PERSON_REF_PARENTS
+                and "reference" in node
+            ):
+                result[k] = f"{rng.choice(_SYNTHETIC_SURNAMES)}, {rng.choice(_SYNTHETIC_GIVENS)}"
+            elif k == "div" and isinstance(v, str) and parent_key == "text":
+                result[k] = '<div xmlns="http://www.w3.org/1999/xhtml">Scrubbed narrative</div>'
             elif low in _JSON_PII_KEYS:
                 result[k] = _scrub_json_value(low, v, rng)
             else:
-                result[k] = _scrub_json_node(v, rng, parent_key=low)
+                result[k] = _scrub_json_node(v, rng, parent_key=low, resource_type=cur_resource)
         return result
     if isinstance(node, list):
-        return [_scrub_json_node(item, rng, parent_key=parent_key) for item in node]
+        return [_scrub_json_node(item, rng, parent_key=parent_key, resource_type=resource_type) for item in node]
     return node
 
 

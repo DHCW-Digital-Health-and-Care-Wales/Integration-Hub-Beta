@@ -1,13 +1,14 @@
 """Message list + text editor pane, with format detection and syntax highlighting."""
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable, Literal
 
 from ultra7.anonymise import anonymise_message
-from ultra7.formats.detect import detect_format
+from ultra7.formats.detect import detect_format, validate_payload
 from ultra7.formats.highlighting import configure_tags, highlight
 from ultra7.formats.pretty_print import pretty_print
 from ultra7.formats.structure import (
@@ -18,6 +19,7 @@ from ultra7.formats.structure import (
 )
 from ultra7.models import IterationSpec, Message, MessageFormat
 from ultra7.settings import AppPreferences
+from ultra7.templates import BUILTIN_TEMPLATES, MessageTemplate, create_message_from_template
 from ultra7.ui.iteration_dialog import IterationDialog, ManageIterationsDialog
 from ultra7.ui.preview_dialog import IterationPreviewDialog
 from ultra7.ui.themes import (
@@ -28,6 +30,7 @@ from ultra7.ui.themes import (
     get_theme,
     is_dark_theme,
 )
+from ultra7.ui.widgets import LineNumberGutter, StatusPill, attach_tooltip
 
 LeftViewMode = Literal["messages", "structure"]
 
@@ -64,7 +67,12 @@ class EditorPane(ttk.Frame):
         self._manage_iter_dialog: ManageIterationsDialog | None = None
         self._current_path: str = ""
         self._auto_expand_structure: bool = False
+        self._show_line_numbers: bool = True
+        self._project_enabled: bool = True
+        self._tree_dirty: bool = False
+        self._refresh_after_id: str | None = None
         self._theme: Theme = get_theme(DEFAULT_THEME_NAME)
+        self._editor_font: tuple[str, int] = ("Menlo", 11)
 
         self._paned = ttk.PanedWindow(self, orient=tk.HORIZONTAL)
         self._paned.pack(fill=tk.BOTH, expand=True)
@@ -112,30 +120,47 @@ class EditorPane(ttk.Frame):
         self.listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         listbox_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.listbox.bind("<<ListboxSelect>>", self._handle_select)
+        right_click = "<Button-2>" if sys.platform == "darwin" else "<Button-3>"
+        self.listbox.bind(right_click, self._show_listbox_context_menu)
+        self.listbox.bind("<Button-3>", self._show_listbox_context_menu)
 
         list_buttons = ttk.Frame(self._messages_panel)
         list_buttons.pack(fill=tk.X, pady=(6, 0))
         list_buttons.columnconfigure(0, weight=1)
         list_buttons.columnconfigure(1, weight=1)
-        ttk.Button(list_buttons, text="+ New", command=self._new_message).grid(
-            row=0, column=0, sticky="ew", padx=(0, 3)
-        )
-        ttk.Button(
+        self._new_msg_btn = ttk.Button(list_buttons, text="+ New", command=self._new_message)
+        self._new_msg_btn.grid(row=0, column=0, sticky="ew", padx=(0, 3))
+        self._delete_msg_btn = ttk.Button(
             list_buttons, text="Delete", style="Danger.TButton", command=self._delete_message
-        ).grid(row=0, column=1, sticky="ew", padx=(3, 0))
-        ttk.Button(
+        )
+        self._delete_msg_btn.grid(row=0, column=1, sticky="ew", padx=(3, 0))
+        self._move_up_btn = ttk.Button(
             list_buttons, text="▲", width=3, style="Subtle.TButton", command=lambda: self._move(-1)
-        ).grid(row=1, column=0, sticky="ew", padx=(0, 3), pady=(4, 0))
-        ttk.Button(
+        )
+        self._move_up_btn.grid(row=1, column=0, sticky="ew", padx=(0, 3), pady=(4, 0))
+        self._move_down_btn = ttk.Button(
             list_buttons, text="▼", width=3, style="Subtle.TButton", command=lambda: self._move(1)
-        ).grid(row=1, column=1, sticky="ew", padx=(3, 0), pady=(4, 0))
+        )
+        self._move_down_btn.grid(row=1, column=1, sticky="ew", padx=(3, 0), pady=(4, 0))
         self._toggle_enabled_btn = ttk.Button(
             list_buttons, text="Disable", command=self._toggle_message_enabled, state="disabled"
         )
         self._toggle_enabled_btn.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(4, 0))
-        ttk.Button(self._messages_panel, text="Load from disk…", command=self._load_from_disk).pack(
-            fill=tk.X, pady=(6, 0)
+
+        self._template_btn = ttk.Button(
+            self._messages_panel, text="+ From Template…", command=self._show_template_menu
         )
+        self._template_btn.pack(fill=tk.X, pady=(6, 0))
+        self._load_disk_btn = ttk.Button(
+            self._messages_panel, text="Load from disk…", command=self._load_from_disk
+        )
+        self._load_disk_btn.pack(fill=tk.X, pady=(4, 0))
+
+        attach_tooltip(self._new_msg_btn, "Add a blank message to this project")
+        attach_tooltip(self._template_btn, "Insert a synthetic NHS Wales FHIR, WPAS XML, HL7, or RISP template")
+        attach_tooltip(self._load_disk_btn, "Import one or more message files from disk")
+        attach_tooltip(self._move_up_btn, "Move selected message(s) up")
+        attach_tooltip(self._move_down_btn, "Move selected message(s) down")
 
         # -- Structure tree panel ---------------------------------------------
         self._structure_panel = ttk.Frame(left)
@@ -204,46 +229,71 @@ class EditorPane(ttk.Frame):
         toolbar.pack(fill=tk.X, pady=(0, 6))
         ttk.Label(toolbar, text="Name", style="Muted.TLabel").pack(side=tk.LEFT)
         self._name_var = tk.StringVar()
-        name_entry = ttk.Entry(toolbar, textvariable=self._name_var, width=22)
-        name_entry.pack(side=tk.LEFT, padx=(6, 12))
-        name_entry.bind("<KeyRelease>", self._handle_name_change)
+        self._name_entry = ttk.Entry(toolbar, textvariable=self._name_var, width=20)
+        self._name_entry.pack(side=tk.LEFT, padx=(6, 10))
+        self._name_entry.bind("<KeyRelease>", self._handle_name_change)
 
         ttk.Label(toolbar, text="Format", style="Muted.TLabel").pack(side=tk.LEFT)
         self._format_var = tk.StringVar(value="hl7")
-        format_menu = ttk.OptionMenu(
-            toolbar, self._format_var, "hl7", *_FORMATS, command=self._handle_format_change  # type: ignore[arg-type]
+        self._format_combo = ttk.Combobox(
+            toolbar,
+            textvariable=self._format_var,
+            values=_FORMATS,
+            state="readonly",
+            width=6,
         )
-        format_menu.pack(side=tk.LEFT, padx=(6, 8))
+        self._format_combo.pack(side=tk.LEFT, padx=(6, 8))
+        self._format_combo.bind(
+            "<<ComboboxSelected>>",
+            lambda _e: self._handle_format_change(self._format_var.get()),  # type: ignore[arg-type]
+        )
 
-        ttk.Button(toolbar, text="Pretty Print", command=self._format_message).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(toolbar, text="Scrub PII", command=self.scrub_pii).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(toolbar, text="Find", style="Subtle.TButton", command=self.toggle_find_bar).pack(side=tk.RIGHT)
+        self._pretty_btn = ttk.Button(toolbar, text="Pretty Print", command=self._format_message)
+        self._pretty_btn.pack(side=tk.LEFT, padx=(0, 6))
+        self._scrub_btn = ttk.Button(toolbar, text="Scrub PII", command=self.scrub_pii)
+        self._scrub_btn.pack(side=tk.LEFT, padx=(0, 8))
+
+        self._validation_pill = StatusPill(toolbar, text="", tone="muted", theme=self._theme)
+        self._validation_pill.pack(side=tk.LEFT, padx=(0, 6))
+
+        self._find_btn = ttk.Button(toolbar, text="Find", style="Subtle.TButton", command=self.toggle_find_bar)
+        self._find_btn.pack(side=tk.RIGHT)
+        attach_tooltip(self._pretty_btn, "Re-indent XML or JSON payload (Cmd/Ctrl+Shift+F)")
+        attach_tooltip(self._scrub_btn, "Replace clinical PII with synthetic test values (HL7, FHIR, WPAS XML)")
+        attach_tooltip(self._find_btn, "Find & Replace in message (Cmd/Ctrl+F)")
 
         iter_row = ttk.Frame(right_inner)
         iter_row.pack(fill=tk.X, pady=(0, 6))
-        ttk.Button(iter_row, text="+ Mark Field", command=self._mark_iteration_field).pack(side=tk.LEFT)
+        self._mark_iter_btn = ttk.Button(iter_row, text="+ Mark Field", command=self._mark_iteration_field)
+        self._mark_iter_btn.pack(side=tk.LEFT)
         self._edit_iter_btn = ttk.Button(
             iter_row, text="Edit Field…", command=self._edit_iteration_field, state="disabled"
         )
-        self._edit_iter_btn.pack(side=tk.LEFT, padx=(6, 0))
+        self._edit_iter_btn.pack(side=tk.LEFT, padx=(4, 0))
         self._manage_iter_btn = ttk.Button(
             iter_row, text="Manage All…", command=self._manage_iteration_fields, state="disabled"
         )
-        self._manage_iter_btn.pack(side=tk.LEFT, padx=(6, 0))
+        self._manage_iter_btn.pack(side=tk.LEFT, padx=(4, 0))
         self._clear_iter_btn = ttk.Button(
-            iter_row, text="Clear All", style="Danger.TButton", command=self.clear_all_iterations, state="disabled"
+            iter_row, text="Clear", style="Danger.TButton", command=self.clear_all_iterations, state="disabled"
         )
-        self._clear_iter_btn.pack(side=tk.LEFT, padx=(6, 0))
+        self._clear_iter_btn.pack(side=tk.LEFT, padx=(4, 0))
         self._preview_iter_btn = ttk.Button(
-            iter_row, text="Preview Sends…", command=self.preview_iterations, state="disabled"
+            iter_row, text="Preview…", command=self.preview_iterations, state="disabled"
         )
-        self._preview_iter_btn.pack(side=tk.LEFT, padx=(6, 0))
+        self._preview_iter_btn.pack(side=tk.LEFT, padx=(4, 0))
         self._iteration_status_var = tk.StringVar(
-            value="Highlight text (or select a tree node) → + Mark Field to vary values on Repeat > 1"
+            value="Highlight text (or tree node) → + Mark Field"
         )
         ttk.Label(iter_row, textvariable=self._iteration_status_var, style="Muted.TLabel").pack(
-            side=tk.LEFT, padx=(10, 0)
+            side=tk.LEFT, padx=(8, 0)
         )
+        attach_tooltip(
+            self._mark_iter_btn,
+            "Mark highlighted text or selected Structure tree value to vary on Repeat > 1",
+        )
+        attach_tooltip(self._manage_iter_btn, "View, jump to, edit, or remove all marked iteration fields")
+        attach_tooltip(self._preview_iter_btn, "Preview generated message values across Sends #1..5 before sending")
 
         # Collapsible Find & Replace bar (hidden until Cmd/Ctrl+F or Find button).
         self._find_bar = ttk.Frame(right_inner)
@@ -281,7 +331,7 @@ class EditorPane(ttk.Frame):
         self._text_frame = ttk.Frame(right_inner)
         self._text_frame.pack(fill=tk.BOTH, expand=True)
         self._text_frame.rowconfigure(0, weight=1)
-        self._text_frame.columnconfigure(0, weight=1)
+        self._text_frame.columnconfigure(1, weight=1)
 
         self.text = tk.Text(
             self._text_frame,
@@ -294,12 +344,17 @@ class EditorPane(ttk.Frame):
             pady=10,
             highlightthickness=1,
         )
-        v_scroll = ttk.Scrollbar(self._text_frame, orient=tk.VERTICAL, command=self.text.yview)
+        self._gutter = LineNumberGutter(self._text_frame, self.text, theme=self._theme)
+        self._v_scroll = ttk.Scrollbar(self._text_frame, orient=tk.VERTICAL, command=self._on_text_vscroll)
         h_scroll = ttk.Scrollbar(self._text_frame, orient=tk.HORIZONTAL, command=self.text.xview)
-        self.text.configure(yscrollcommand=v_scroll.set, xscrollcommand=h_scroll.set)
-        self.text.grid(row=0, column=0, sticky="nsew")
-        v_scroll.grid(row=0, column=1, sticky="ns")
-        h_scroll.grid(row=1, column=0, sticky="ew")
+        self.text.configure(yscrollcommand=self._on_text_yview, xscrollcommand=h_scroll.set)
+        self._gutter.grid(row=0, column=0, sticky="ns")
+        self.text.grid(row=0, column=1, sticky="nsew")
+        self._v_scroll.grid(row=0, column=2, sticky="ns")
+        h_scroll.grid(row=1, column=1, sticky="ew")
+        self.text.bind("<Configure>", lambda _e: self._gutter.redraw())
+        self.text.bind(right_click, self._show_editor_context_menu)
+        self.text.bind("<Button-3>", self._show_editor_context_menu)
 
         # Live path & cursor status bar at bottom of editor.
         status_bar = ttk.Frame(right_inner)
@@ -366,17 +421,151 @@ class EditorPane(ttk.Frame):
             highlightbackground=border,
             highlightcolor=theme.accent,
         )
+        self._validation_pill.apply_theme(theme)
+        self._gutter.apply_theme(theme, *self._editor_font)
 
     def apply_preferences(self, prefs: AppPreferences) -> None:
-        """Apply font family/size, word wrap, and structure expansion preferences."""
+        """Apply font family/size, word wrap, line numbers, and structure expansion preferences."""
         self._auto_expand_structure = prefs.auto_expand_structure
+        self._show_line_numbers = prefs.show_line_numbers
+        self._editor_font = (prefs.editor_font_family, prefs.editor_font_size)
         self.text.configure(
-            font=(prefs.editor_font_family, prefs.editor_font_size),
+            font=self._editor_font,
             wrap="word" if prefs.editor_word_wrap else "none",
         )
         self.listbox.configure(font=(prefs.ui_font_family, prefs.ui_font_size))
-        if self._tree_nodes:
+        self._validation_pill.apply_theme(self._theme, prefs.ui_font_family, prefs.ui_font_size)
+        if self._show_line_numbers:
+            self._gutter.grid(row=0, column=0, sticky="ns")
+            self._gutter.apply_theme(self._theme, *self._editor_font)
+        else:
+            self._gutter.grid_remove()
+        if self._tree_nodes and self._left_view == "structure":
             self._populate_structure_tree()
+
+    def set_project_enabled(self, enabled: bool) -> None:
+        """Enable or disable all message-list and toolbar controls based on active project state."""
+        self._project_enabled = enabled
+        state = "normal" if enabled else "disabled"
+        for widget in (
+            self._new_msg_btn,
+            self._delete_msg_btn,
+            self._move_up_btn,
+            self._move_down_btn,
+            self._template_btn,
+            self._load_disk_btn,
+            self._find_btn,
+        ):
+            widget.configure(state=state)
+        if not enabled:
+            self._toggle_enabled_btn.configure(state="disabled")
+            self._set_message_toolbar_enabled(False)
+            self._validation_pill.set_state(text="", tone="muted")
+
+    def _set_message_toolbar_enabled(self, enabled: bool) -> None:
+        state = "normal" if enabled else "disabled"
+        for widget in (
+            self._name_entry,
+            self._pretty_btn,
+            self._scrub_btn,
+            self._mark_iter_btn,
+        ):
+            widget.configure(state=state)
+        self._format_combo.configure(state="readonly" if enabled else "disabled")
+
+    def _on_text_vscroll(self, *args: object) -> None:
+        self.text.yview(*args)  # type: ignore[arg-type]
+        self._gutter.redraw()
+
+    def _on_text_yview(self, first: float, last: float) -> None:
+        self._v_scroll.set(first, last)
+        self._gutter.redraw()
+
+    def _update_validation_pill(self) -> None:
+        if self._selected_index is None:
+            self._validation_pill.set_state(text="", tone="muted")
+            return
+        msg = self._messages[self._selected_index]
+        is_valid, label = validate_payload(msg.content, msg.format)
+        tone = "ok" if is_valid else "error"
+        if label.endswith("Empty"):
+            tone = "muted"
+        elif label.startswith("✓ FHIR"):
+            tone = "info"
+        self._validation_pill.set_state(text=label, tone=tone)
+
+    def _show_template_menu(self) -> None:
+        if not self._project_enabled or self._is_iter_dialog_open():
+            return
+        menu = tk.Menu(self, tearoff=False)
+        for tmpl in BUILTIN_TEMPLATES:
+            menu.add_command(
+                label=tmpl.label,
+                command=lambda t=tmpl: self._insert_template(t),  # type: ignore[misc]
+            )
+        x = self._template_btn.winfo_rootx()
+        y = self._template_btn.winfo_rooty() + self._template_btn.winfo_height()
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def _insert_template(self, template: MessageTemplate) -> None:
+        if not self._project_enabled or self._is_iter_dialog_open():
+            return
+        self.add_message(create_message_from_template(template))
+
+    def _duplicate_selected_message(self) -> None:
+        if self._selected_index is None or self._is_iter_dialog_open():
+            return
+        self._commit_current_edits()
+        src = self._messages[self._selected_index]
+        copy = Message(
+            name=f"{src.name} (copy)",
+            format=src.format,
+            content=src.content,
+            iterations=[IterationSpec.from_dict(s.to_dict()) for s in src.all_iterations()],
+            enabled=src.enabled,
+        )
+        self.add_message(copy)
+
+    def _show_listbox_context_menu(self, event: tk.Event) -> None:
+        if not self._project_enabled:
+            return
+        idx = self.listbox.nearest(event.y)
+        if 0 <= idx < len(self._messages) and idx not in self.listbox.curselection():
+            self.listbox.selection_clear(0, tk.END)
+            self.listbox.selection_set(idx)
+            self.listbox.activate(idx)
+            self._handle_select(event)
+        menu = tk.Menu(self, tearoff=False)
+        menu.add_command(label="+ New Blank Message", command=self._new_message)
+        if self._selected_index is not None:
+            menu.add_command(label="Duplicate Message", command=self._duplicate_selected_message)
+            menu.add_command(
+                label=self._toggle_enabled_btn.cget("text"),
+                command=self._toggle_message_enabled,
+            )
+            menu.add_separator()
+            menu.add_command(label="Delete Selected", command=self._delete_message)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def _show_editor_context_menu(self, event: tk.Event) -> None:
+        if self._selected_index is None:
+            return
+        menu = tk.Menu(self, tearoff=False)
+        menu.add_command(label="+ Mark Iteration Field…", command=self._mark_iteration_field)
+        menu.add_command(label="Pretty Print", command=self._format_message)
+        menu.add_command(label="Scrub PII (Anonymise)", command=self.scrub_pii)
+        menu.add_separator()
+        menu.add_command(label="Find & Replace…", command=self.show_find_bar)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
 
     # -- left panel view switcher & structure tree ---------------------------
 
@@ -580,9 +769,14 @@ class EditorPane(ttk.Frame):
             self.text.insert(start_idx, new_value)
             self.text.edit_modified(False)
             message = self._messages[self._selected_index]
-            message.content = self.text.get("1.0", "end-1c")
+            new_content = self.text.get("1.0", "end-1c")
+            self._relocate_iterations(message, new_content, notify=False)
+            message.content = new_content
             highlight(self.text, message.format)
             self._apply_iteration_tags(message)
+            self._update_iteration_label(message)
+            self._update_validation_pill()
+            self._gutter.redraw()
         finally:
             self._suspend_events = False
         self._rebuild_structure_tree()
@@ -767,11 +961,20 @@ class EditorPane(ttk.Frame):
                 self.text.insert(f"1.0+{start}c", replacement)
             self.text.edit_modified(False)
             message = self._messages[self._selected_index]
-            message.content = self.text.get("1.0", "end-1c")
+            new_content = self.text.get("1.0", "end-1c")
+            self._relocate_iterations(message, new_content, notify=False)
+            message.content = new_content
             highlight(self.text, message.format)
+            self._apply_iteration_tags(message)
+            self._update_iteration_label(message)
+            self._update_validation_pill()
+            self._gutter.redraw()
         finally:
             self._suspend_events = False
-        self._rebuild_structure_tree()
+        if self._left_view == "structure":
+            self._rebuild_structure_tree()
+        else:
+            self._tree_dirty = True
         self._on_change()
         self._run_find()
         return count
@@ -789,6 +992,7 @@ class EditorPane(ttk.Frame):
         if scrubbed == message.content:
             messagebox.showinfo("Ultra7", "No clinical PII fields were found to scrub.")
             return
+        self._relocate_iterations(message, scrubbed, notify=True)
         message.content = scrubbed
         self._load_into_editor(self._selected_index)
         self._on_change()
@@ -964,14 +1168,20 @@ class EditorPane(ttk.Frame):
         self._format_var.set(message.format)
         # Must enable before writing — Tk silently ignores edits on a disabled Text widget.
         self._set_editor_enabled(True)
+        self._set_message_toolbar_enabled(True)
         self.text.delete("1.0", tk.END)
         self.text.insert("1.0", message.content)
         self.text.edit_modified(False)
         highlight(self.text, message.format)
         self._apply_iteration_tags(message)
         self._update_iteration_label(message)
+        self._update_validation_pill()
         self._update_toggle_enabled_button_for_selection()
-        self._rebuild_structure_tree()
+        if self._left_view == "structure":
+            self._rebuild_structure_tree()
+        else:
+            self._tree_dirty = True
+        self._gutter.redraw()
         if self._find_bar.winfo_ismapped():
             self._run_find()
         self._suspend_events = False
@@ -983,15 +1193,19 @@ class EditorPane(ttk.Frame):
         self.text.delete("1.0", tk.END)
         self.text.edit_modified(False)
         self._set_editor_enabled(False)
-        self._iteration_status_var.set(
-            "Highlight text (or select a tree node) → + Mark Field to vary values on Repeat > 1"
-        )
+        self._set_message_toolbar_enabled(False)
+        self._validation_pill.set_state(text="", tone="muted")
+        self._iteration_status_var.set("Highlight text (or tree node) → + Mark Field")
         self._edit_iter_btn.configure(state="disabled")
         self._manage_iter_btn.configure(state="disabled")
         self._clear_iter_btn.configure(state="disabled")
         self._preview_iter_btn.configure(state="disabled")
         self._toggle_enabled_btn.configure(text="Disable", state="disabled")
-        self._rebuild_structure_tree()
+        if self._left_view == "structure":
+            self._rebuild_structure_tree()
+        else:
+            self._tree_dirty = True
+        self._gutter.redraw()
         self._suspend_events = False
 
     def _set_editor_enabled(self, enabled: bool) -> None:
@@ -1045,8 +1259,12 @@ class EditorPane(ttk.Frame):
             return
         self._messages[self._selected_index].format = value  # type: ignore[assignment]
         highlight(self.text, value)  # type: ignore[arg-type]
-        self._rebuild_structure_tree()
-        self._sync_tree_from_editor()
+        self._update_validation_pill()
+        if self._left_view == "structure":
+            self._rebuild_structure_tree()
+            self._sync_tree_from_editor()
+        else:
+            self._tree_dirty = True
         self._on_change()
 
     def _toggle_message_enabled(self) -> None:
@@ -1072,6 +1290,29 @@ class EditorPane(ttk.Frame):
         any_enabled = any(self._messages[i].enabled for i in indices)
         self._toggle_enabled_btn.configure(text="Disable" if any_enabled else "Enable", state="normal")
 
+    def _relocate_iterations(self, message: Message, new_content: str, *, notify: bool = False) -> None:
+        """Try to preserve marked iteration spans after bulk rewrites (format/replace/inline edit)."""
+        specs = message.all_iterations()
+        if not specs:
+            return
+        relocated: list[IterationSpec] = []
+        dropped = 0
+        for spec in specs:
+            marked_text = message.content[spec.start : spec.end]
+            new_start = new_content.find(marked_text) if marked_text else -1
+            if new_start >= 0 and (new_content.count(marked_text) == 1 or spec.sync_identical):
+                spec.start = new_start
+                spec.end = new_start + len(marked_text)
+                relocated.append(spec)
+            else:
+                dropped += 1
+        message.set_iterations(relocated)
+        if dropped and notify:
+            messagebox.showinfo(
+                "Ultra7",
+                f"Cleared {dropped} iteration field(s) — marked text could not be relocated unambiguously.",
+            )
+
     def _format_message(self) -> None:
         if self._selected_index is None:
             return
@@ -1083,28 +1324,7 @@ class EditorPane(ttk.Frame):
             messagebox.showerror("Ultra7", str(exc))
             return
 
-        # Reformatting shifts character positions — try to relocate each marked
-        # substring by its text; clear any that can't be found unambiguously.
-        specs = message.all_iterations()
-        if specs:
-            relocated: list[IterationSpec] = []
-            dropped = 0
-            for spec in specs:
-                marked_text = message.content[spec.start : spec.end]
-                new_start = formatted.find(marked_text) if marked_text else -1
-                if new_start >= 0 and formatted.count(marked_text) == 1:
-                    spec.start = new_start
-                    spec.end = new_start + len(marked_text)
-                    relocated.append(spec)
-                else:
-                    dropped += 1
-            message.set_iterations(relocated)
-            if dropped:
-                messagebox.showinfo(
-                    "Ultra7",
-                    f"Formatting cleared {dropped} iteration field(s) — marked text could not be relocated.",
-                )
-
+        self._relocate_iterations(message, formatted, notify=True)
         message.content = formatted
         self._load_into_editor(self._selected_index)
         self._on_change()
@@ -1115,11 +1335,29 @@ class EditorPane(ttk.Frame):
         if not self.text.edit_modified():
             return
         self._commit_current_edits()
-        highlight(self.text, self._format_var.get())  # type: ignore[arg-type]
         self.text.edit_modified(False)
-        self._rebuild_structure_tree()
-        self._sync_tree_from_editor()
         self._on_change()
+        # Debounce syntax highlight, validation pill, gutter redraw, and structure tree rebuild
+        # so typing in large FHIR Bundles stays crisp and responsive.
+        if self._refresh_after_id is not None:
+            try:
+                self.after_cancel(self._refresh_after_id)
+            except tk.TclError:
+                pass
+        self._refresh_after_id = self.after(140, self._run_deferred_refresh)
+
+    def _run_deferred_refresh(self) -> None:
+        self._refresh_after_id = None
+        if self._selected_index is None or not self.winfo_exists():
+            return
+        highlight(self.text, self._format_var.get())  # type: ignore[arg-type]
+        self._update_validation_pill()
+        self._gutter.redraw()
+        if self._left_view == "structure":
+            self._rebuild_structure_tree()
+            self._sync_tree_from_editor()
+        else:
+            self._tree_dirty = True
 
     # -- iteration fields (multi-field supported) -----------------------------
 
@@ -1316,9 +1554,7 @@ class EditorPane(ttk.Frame):
     def _update_iteration_label(self, message: Message) -> None:
         specs = message.all_iterations()
         if not specs:
-            self._iteration_status_var.set(
-                "Highlight text (or select a tree node) → + Mark Field to vary values on Repeat > 1"
-            )
+            self._iteration_status_var.set("Highlight text (or tree node) → + Mark Field")
             self._edit_iter_btn.configure(state="disabled")
             self._manage_iter_btn.configure(state="disabled")
             self._clear_iter_btn.configure(state="disabled")
@@ -1330,14 +1566,17 @@ class EditorPane(ttk.Frame):
         self._preview_iter_btn.configure(state="normal")
         if len(specs) > 1:
             modes = ", ".join(s.mode for s in specs)
-            self._iteration_status_var.set(f"{len(specs)} fields ({modes}) — varies on Repeat > 1")
+            self._iteration_status_var.set(f"{len(specs)} fields ({modes})")
             return
         spec = specs[0]
+        sync_tag = " (synced)" if spec.sync_identical else ""
         if spec.mode == "increment":
-            self._iteration_status_var.set(f"Iterates: increment (step {spec.step}) — varies on Repeat > 1")
+            self._iteration_status_var.set(f"Increment (step {spec.step}){sync_tag}")
         elif spec.mode == "list":
-            self._iteration_status_var.set(f"Iterates: list ({len(spec.values)} values) — varies on Repeat > 1")
+            self._iteration_status_var.set(f"List ({len(spec.values)} values){sync_tag}")
         elif spec.mode == "nhs_number":
-            self._iteration_status_var.set("Iterates: Mod-11 NHS Number — varies on Repeat > 1")
+            self._iteration_status_var.set(f"Mod-11 NHS Number{sync_tag}")
+        elif spec.mode == "uuid":
+            self._iteration_status_var.set(f"UUID v4{sync_tag}")
         else:
-            self._iteration_status_var.set(f"Iterates: timestamp ({spec.timestamp_format}) — varies on Repeat > 1")
+            self._iteration_status_var.set(f"Timestamp ({spec.timestamp_format}){sync_tag}")

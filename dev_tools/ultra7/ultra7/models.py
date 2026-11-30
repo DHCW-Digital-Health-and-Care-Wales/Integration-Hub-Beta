@@ -8,7 +8,7 @@ from typing import Any, Literal
 MessageFormat = Literal["hl7", "xml", "json"]
 EndpointKind = Literal["mllp", "rest", "soap"]
 MllpMode = Literal["per_message", "stream", "pipelined"]
-IterationMode = Literal["increment", "list", "timestamp", "nhs_number"]
+IterationMode = Literal["increment", "list", "timestamp", "nhs_number", "uuid"]
 
 
 def _new_id() -> str:
@@ -33,6 +33,9 @@ class IterationSpec:
     """List mode: values cycled through in order, one per send."""
     timestamp_format: str = "%Y%m%d%H%M%S"
     """Timestamp mode: strftime format used to generate the replacement value."""
+    sync_identical: bool = False
+    """When True, also replaces all other exact occurrences of the marked text in the message
+    (ideal for FHIR UUIDs shared across fullUrl, resource.id, and urn:uuid: references)."""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -43,6 +46,7 @@ class IterationSpec:
             "pad_width": self.pad_width,
             "values": list(self.values),
             "timestamp_format": self.timestamp_format,
+            "sync_identical": self.sync_identical,
         }
 
     @classmethod
@@ -55,6 +59,7 @@ class IterationSpec:
             pad_width=data.get("pad_width", 0),
             values=list(data.get("values", [])),
             timestamp_format=data.get("timestamp_format", "%Y%m%d%H%M%S"),
+            sync_identical=bool(data.get("sync_identical", False)),
         )
 
 

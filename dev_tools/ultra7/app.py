@@ -10,10 +10,12 @@ import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
+from typing import Callable
 
 from ultra7.export import extension_for, sanitize_filename, unique_filename
 from ultra7.models import Endpoint, Message, MllpMode, Project
 from ultra7.senders.base import SendResult
+from ultra7.senders.connectivity import INTEGRATION_HUB_PRESETS
 from ultra7.settings import (
     MAX_EDITOR_FONT_SIZE,
     MIN_EDITOR_FONT_SIZE,
@@ -22,6 +24,7 @@ from ultra7.settings import (
     save_preferences,
 )
 from ultra7.storage import ProjectStore
+from ultra7.templates import BUILTIN_TEMPLATES, create_message_from_template
 from ultra7.ui.diff_dialog import DiffDialog
 from ultra7.ui.editor_pane import EditorPane
 from ultra7.ui.endpoint_dialog import EndpointDialog
@@ -42,6 +45,7 @@ from ultra7.ui.themes import (
     get_semantic_colors,
     get_theme,
 )
+from ultra7.ui.widgets import StatusPill, WelcomePanel, attach_tooltip, create_app_icon
 
 # DHCW brand colours.
 DHCW_NAVY = "#1B294A"
@@ -68,19 +72,29 @@ class Ultra7App(tk.Tk):
 
     def __init__(self) -> None:
         super().__init__()
-        self.title("Ultra7 — Endpoint Tester")
-        self.geometry("1200x800")
+        self.title("Ultra7 — NHS Wales Integration Hub Endpoint Tester")
+        self._prefs: AppPreferences = load_preferences()
+        self.geometry(self._prefs.window_geometry or "1240x820")
+        self.minsize(920, 600)
         self.configure(bg=BG)
+
+        # Crisp embedded DHCW-branded Ultra7 window icon.
+        try:
+            self._app_icon = create_app_icon(self)
+            self.iconphoto(True, self._app_icon)
+        except tk.TclError:
+            self._app_icon = None  # type: ignore[assignment]
 
         self.store = ProjectStore()
         self.current_project: Project | None = None
         self._dirty = False
-        self._prefs: AppPreferences = load_preferences()
         self._theme: Theme = get_theme(self._prefs.theme)
         self._mock_receiver_win: MockReceiverDialog | None = None
         self._help_win: HelpDialog | None = None
         self._prefs_win: PreferencesDialog | None = None
         self._endpoint_dialog: EndpointDialog | None = None
+        self._log_visible = self._prefs.log_visible
+        self._saved_log_sash = self._prefs.editor_log_sash
 
         self._build_menu()
         self._build_layout()
@@ -89,6 +103,13 @@ class Ultra7App(tk.Tk):
         self._apply_preferences(self._prefs, save=False)
         if self._prefs.default_left_view == "structure":
             self.editor_pane.set_left_view("structure")
+        if not self._prefs.sidebar_visible:
+            self._toggle_sidebar()
+        if not self._prefs.log_visible:
+            self.after_idle(self._apply_initial_log_hidden)
+        if self._prefs.last_project and self.store.exists(self._prefs.last_project):
+            self._select_project(self._prefs.last_project)
+            self.sidebar.set_projects(self.store.list_projects(), select=self._prefs.last_project)
 
     # -- construction ----------------------------------------------------------
 
@@ -153,27 +174,56 @@ class Ultra7App(tk.Tk):
         help_menu.add_command(label="Ultra7 Help Guide", accelerator="F1", command=lambda: self._open_help())
         help_menu.add_command(label="Keyboard Shortcuts", command=lambda: self._open_help("shortcuts"))
         help_menu.add_command(label="HL7 v2.x Quick Reference", command=lambda: self._open_help("hl7-reference"))
+        help_menu.add_command(label="FHIR R4 / R4B Quick Reference", command=lambda: self._open_help("fhir-reference"))
         help_menu.add_separator()
         help_menu.add_command(label="About Ultra7", command=self._open_about)
         menubar.add_cascade(label="Help", menu=help_menu)
 
         self.configure(menu=menubar)
         self.protocol("WM_DELETE_WINDOW", self._on_exit)
+        if sys.platform == "darwin":
+            try:
+                self.createcommand("tk::mac::ShowPreferences", self._open_preferences)
+                self.createcommand("tk::mac::Quit", self._on_exit)
+            except tk.TclError:
+                pass
+
+    def _is_main_window_focused(self, event: tk.Event) -> bool:
+        widget = getattr(event, "widget", None)
+        if widget is None:
+            return True
+        try:
+            return widget.winfo_toplevel() is self
+        except tk.TclError:
+            return False
+
+    def _bind_main_shortcut(self, sequence: str, fn: Callable[[], None]) -> None:
+        def _handler(event: tk.Event) -> None:
+            if self._is_main_window_focused(event):
+                fn()
+
+        self.bind_all(sequence, _handler)
+
+    def _handle_send_once_shortcut(self) -> None:
+        if self.current_project is not None and not self._is_endpoint_dialog_open():
+            self.send_controls._start_send_once()  # noqa: SLF001
 
     def _bind_shortcuts(self) -> None:
         mod = "Command" if sys.platform == "darwin" else "Control"
-        self.bind_all(f"<{mod}-s>", lambda _e: self._save_current_project())
+        self._bind_main_shortcut(f"<{mod}-s>", self._save_current_project)
+        self._bind_main_shortcut(f"<{mod}-Shift-N>", self._new_project)
+        self._bind_main_shortcut(f"<{mod}-e>", self._configure_endpoint)
         self.bind_all(f"<{mod}-comma>", lambda _e: self._open_preferences())
-        self.bind_all(f"<{mod}-f>", lambda _e: self._open_find())
-        self.bind_all(f"<{mod}-Shift-F>", lambda _e: self._pretty_print())
-        self.bind_all(f"<{mod}-b>", lambda _e: self._toggle_sidebar())
-        self.bind_all(f"<{mod}-t>", lambda _e: self._toggle_structure_view())
-        self.bind_all(f"<{mod}-l>", lambda _e: self._toggle_log_panel())
+        self._bind_main_shortcut(f"<{mod}-f>", self._open_find)
+        self._bind_main_shortcut(f"<{mod}-Shift-F>", self._pretty_print)
+        self._bind_main_shortcut(f"<{mod}-b>", self._toggle_sidebar)
+        self._bind_main_shortcut(f"<{mod}-t>", self._toggle_structure_view)
+        self._bind_main_shortcut(f"<{mod}-l>", self._toggle_log_panel)
         self.bind_all(f"<{mod}-equal>", lambda _e: self._adjust_editor_font(1))
         self.bind_all(f"<{mod}-plus>", lambda _e: self._adjust_editor_font(1))
         self.bind_all(f"<{mod}-minus>", lambda _e: self._adjust_editor_font(-1))
         self.bind_all(f"<{mod}-0>", lambda _e: self._reset_editor_font())
-        self.bind_all(f"<{mod}-Return>", lambda _e: self.send_controls._start_send_once())  # noqa: SLF001
+        self._bind_main_shortcut(f"<{mod}-Return>", self._handle_send_once_shortcut)
         self.bind_all("<F1>", lambda _e: self._open_help())
 
     def _build_layout(self) -> None:
@@ -181,7 +231,7 @@ class Ultra7App(tk.Tk):
         main.pack(fill=tk.BOTH, expand=True)
         self._main_pane = main
         self._sidebar_visible = True
-        self._sidebar_expanded_width = _SIDEBAR_EXPANDED_WIDTH
+        self._sidebar_expanded_width = self._prefs.sidebar_width
 
         self.sidebar = Sidebar(
             main,
@@ -189,47 +239,73 @@ class Ultra7App(tk.Tk):
             on_new=self._new_project,
             on_remove=self._remove_project,
             on_run_selected=self._run_selected_projects,
+            on_rename=self._rename_project,
+            on_duplicate=self._duplicate_project,
         )
         main.add(self.sidebar, weight=0)
 
         right = ttk.Frame(main)
         main.add(right, weight=1)
+        self._right_container = right
 
         header = ttk.Frame(right)
         header.pack(fill=tk.X, padx=10, pady=(10, 8))
-        ttk.Button(header, text="☰", width=3, style="Subtle.TButton", command=self._toggle_sidebar).pack(
-            side=tk.LEFT, padx=(0, 10)
-        )
+        sidebar_btn = ttk.Button(header, text="☰", width=3, style="Subtle.TButton", command=self._toggle_sidebar)
+        sidebar_btn.pack(side=tk.LEFT, padx=(0, 10))
+        attach_tooltip(sidebar_btn, "Toggle Projects sidebar (Cmd/Ctrl+B)")
+
         title_box = ttk.Frame(header)
         title_box.pack(side=tk.LEFT, fill=tk.Y)
+        title_row = ttk.Frame(title_box)
+        title_row.pack(anchor="w")
         self._project_label_var = tk.StringVar(value="No project selected")
         self._project_title_label = ttk.Label(
-            title_box, textvariable=self._project_label_var, font=("Rubik", 14, "bold")
+            title_row, textvariable=self._project_label_var, font=("Rubik", 14, "bold")
         )
-        self._project_title_label.pack(anchor="w")
+        self._project_title_label.pack(side=tk.LEFT)
+        self._endpoint_pill = StatusPill(
+            title_row,
+            text="",
+            tone="muted",
+            theme=self._theme,
+            clickable=True,
+            command=self._configure_endpoint,
+        )
         self._endpoint_summary_var = tk.StringVar(value="Select or create a project in the sidebar")
         ttk.Label(title_box, textvariable=self._endpoint_summary_var, style="Muted.TLabel").pack(anchor="w")
 
-        ttk.Button(header, text="?", width=3, style="Subtle.TButton", command=self._open_help).pack(
-            side=tk.RIGHT, padx=(6, 0)
-        )
+        help_btn = ttk.Button(header, text="?", width=3, style="Subtle.TButton", command=self._open_help)
+        help_btn.pack(side=tk.RIGHT, padx=(6, 0))
+        attach_tooltip(help_btn, "Open Built-in Help Guide (F1)")
+
         self._save_btn = ttk.Button(header, text="Save", style="Accent.TButton", command=self._save_current_project)
         self._save_btn.pack(side=tk.RIGHT, padx=(6, 0))
+        attach_tooltip(self._save_btn, "Save current project (Cmd/Ctrl+S)")
+
         self._configure_endpoint_btn = ttk.Button(
             header, text="Configure Endpoint…", command=self._configure_endpoint
         )
         self._configure_endpoint_btn.pack(side=tk.RIGHT)
+        attach_tooltip(self._configure_endpoint_btn, "Configure MLLP, REST/FHIR, or SOAP endpoint (Cmd/Ctrl+E)")
 
         ttk.Separator(right, orient=tk.HORIZONTAL).pack(fill=tk.X, padx=10, pady=(0, 2))
 
+        self._welcome_panel = WelcomePanel(
+            right,
+            on_new_project=self._new_project,
+            on_quick_preset=self._create_quick_start_project,
+            on_open_mock=self._open_mock_receiver,
+            on_open_help=lambda: self._open_help(),
+        )
+
         body = ttk.PanedWindow(right, orient=tk.VERTICAL)
-        body.pack(fill=tk.BOTH, expand=True)
         self._body_pane = body
 
         self.editor_pane = EditorPane(body, on_change=self._mark_dirty)
         body.add(self.editor_pane, weight=3)
 
         bottom = ttk.Frame(body)
+        self._bottom_pane = bottom
         self.send_controls = SendControls(
             bottom,
             get_endpoint=self._require_endpoint,
@@ -243,16 +319,15 @@ class Ultra7App(tk.Tk):
         )
         self.send_controls.pack(fill=tk.X, padx=4, pady=4)
 
-        self.log_panel = LogPanel(bottom)
+        self.log_panel = LogPanel(bottom, get_request_headers=self._require_headers)
         self.log_panel.pack(fill=tk.BOTH, expand=True, padx=4, pady=(0, 4))
 
-        # The log panel is the second pane, resizable by dragging the sash above it.
         body.add(bottom, weight=1)
 
         self._set_project_controls_enabled(False)
-        # Sash positions can only be set once the window has real geometry.
-        self.after_idle(lambda: main.sashpos(0, _SIDEBAR_EXPANDED_WIDTH))
-        self.after_idle(lambda: body.sashpos(0, _EDITOR_LOG_SASH_HEIGHT))
+        self._show_welcome_or_workspace()
+        self.after_idle(lambda: main.sashpos(0, self._sidebar_expanded_width))
+        self.after_idle(lambda: body.winfo_ismapped() and body.sashpos(0, self._saved_log_sash))
 
     def _toggle_sidebar(self) -> None:
         if self._sidebar_visible:
@@ -483,9 +558,15 @@ class Ultra7App(tk.Tk):
             relief="flat",
         )
 
+        self.option_add("*TCombobox*Listbox.background", theme.pane_bg)
+        self.option_add("*TCombobox*Listbox.foreground", theme.pane_fg)
+        self.option_add("*TCombobox*Listbox.selectBackground", theme.select_bg)
+        self.option_add("*TCombobox*Listbox.selectForeground", theme.select_fg)
+
         self.editor_pane.apply_theme(theme)
         self.log_panel.apply_theme(theme)
         self.sidebar.apply_theme(theme)
+        self._endpoint_pill.apply_theme(theme, ui_family, ui_size)
         if save:
             save_preferences(self._prefs)
 
@@ -566,6 +647,97 @@ class Ultra7App(tk.Tk):
             return
         self._load_project(project)
 
+    def _show_welcome_or_workspace(self) -> None:
+        if self.current_project is None:
+            if self._body_pane.winfo_ismapped():
+                self._body_pane.pack_forget()
+            if not self._welcome_panel.winfo_ismapped():
+                self._welcome_panel.pack(fill=tk.BOTH, expand=True)
+        else:
+            if self._welcome_panel.winfo_ismapped():
+                self._welcome_panel.pack_forget()
+            if not self._body_pane.winfo_ismapped():
+                self._body_pane.pack(fill=tk.BOTH, expand=True)
+                self.after_idle(lambda: self._body_pane.sashpos(0, self._saved_log_sash))
+
+    def _create_quick_start_project(self, preset_name: str) -> None:
+        """One-click welcome flow: create a pre-configured project with a matching synthetic template."""
+        if self._is_endpoint_dialog_open():
+            return
+        preset_map = dict(INTEGRATION_HUB_PRESETS)
+        endpoint = preset_map.get(preset_name)
+        if endpoint is None:
+            return
+        base_name = preset_name.split(" (", 1)[0].replace("→", "to")
+        name = base_name
+        suffix = 2
+        while self.store.exists(name):
+            name = f"{base_name} {suffix}"
+            suffix += 1
+
+        template_by_preset = {
+            "PHW → MPI (MLLP :2575)": "hl7-adt-a01",
+            "WPAS → PROMS (REST :8084)": "wpas-proms-xml",
+            "Promptly FHIR Mock (REST :8086)": "proms-fhir-bundle",
+            "RISP → WRRS (REST :8085)": "risp-rest-json",
+        }
+        tmpl_id = template_by_preset.get(preset_name)
+        tmpl = next((t for t in BUILTIN_TEMPLATES if t.id == tmpl_id), None)
+        messages = [create_message_from_template(tmpl)] if tmpl is not None else []
+        project = Project(name=name, endpoint=Endpoint.from_dict(endpoint.to_dict()), messages=messages)
+        self.store.save(project)
+        self._refresh_sidebar(select=name)
+        self._load_project(project)
+        if messages:
+            self.editor_pane._refresh_listbox(select=0)  # noqa: SLF001
+
+    def _rename_project(self, old_name: str) -> None:
+        if self._is_endpoint_dialog_open():
+            return
+        new_name = simpledialog.askstring("Rename Project", f"New name for '{old_name}':", parent=self)
+        if not new_name or new_name.strip() == old_name:
+            return
+        new_name = new_name.strip()
+        if self.store.exists(new_name):
+            messagebox.showerror("Ultra7", f"A project named '{new_name}' already exists.")
+            return
+        if self.current_project is not None and self.current_project.name == old_name:
+            self._save_if_dirty()
+            project = self.current_project
+        else:
+            try:
+                project = self.store.load(old_name)
+            except (OSError, ValueError, KeyError) as exc:
+                messagebox.showerror("Ultra7", f"Could not load project '{old_name}': {exc}")
+                return
+        project.name = new_name
+        self.store.save(project)
+        self.store.delete(old_name)
+        self._refresh_sidebar(select=new_name)
+        if self.current_project is project:
+            self._load_project(project)
+
+    def _duplicate_project(self, source_name: str) -> None:
+        if self._is_endpoint_dialog_open():
+            return
+        if self.current_project is not None and self.current_project.name == source_name:
+            self._save_if_dirty()
+        try:
+            src = self.store.load(source_name)
+        except (OSError, ValueError, KeyError) as exc:
+            messagebox.showerror("Ultra7", f"Could not duplicate project '{source_name}': {exc}")
+            return
+        copy_name = f"{source_name} (copy)"
+        suffix = 2
+        while self.store.exists(copy_name):
+            copy_name = f"{source_name} (copy {suffix})"
+            suffix += 1
+        cloned = Project.from_dict(src.to_dict())
+        cloned.name = copy_name
+        self.store.save(cloned)
+        self._refresh_sidebar(select=copy_name)
+        self._load_project(cloned)
+
     def _remove_project(self, name: str) -> None:
         if self._is_endpoint_dialog_open():
             return
@@ -574,38 +746,63 @@ class Ultra7App(tk.Tk):
         self.store.delete(name)
         if self.current_project and self.current_project.name == name:
             self.current_project = None
+            self._dirty = False
+            self._update_window_title()
             self._project_label_var.set("No project selected")
             self._endpoint_summary_var.set("Select or create a project in the sidebar")
+            self._endpoint_pill.pack_forget()
             self.editor_pane.set_messages([])
             self._set_project_controls_enabled(False)
+            self._show_welcome_or_workspace()
         self._refresh_sidebar()
 
     def _load_project(self, project: Project) -> None:
         self.current_project = project
         self._dirty = False
         self._project_label_var.set(project.name)
+        self._show_welcome_or_workspace()
         self.editor_pane.set_messages(project.messages)
         self.send_controls.set_repeat_and_delay(project.repeat_count, project.delay_ms)
         self._set_project_controls_enabled(True)
         self._refresh_endpoint_ui()
+        self._update_window_title()
+
+    def _update_window_title(self) -> None:
+        if self.current_project is None:
+            self.title("Ultra7 — NHS Wales Integration Hub Endpoint Tester")
+            self._save_btn.configure(text="Save")
+            return
+        marker = " •" if self._dirty else ""
+        self.title(f"Ultra7 — {self.current_project.name}{marker}")
+        self._save_btn.configure(text="Save •" if self._dirty else "Save")
 
     def _refresh_endpoint_ui(self) -> None:
         if self.current_project is None:
             self._endpoint_summary_var.set("Select or create a project in the sidebar")
+            self._endpoint_pill.pack_forget()
             self._configure_endpoint_btn.configure(style="TButton")
             return
         endpoint = self.current_project.endpoint
         self._endpoint_summary_var.set(_format_endpoint_summary(endpoint))
-        self._configure_endpoint_btn.configure(
-            style="TButton" if endpoint.is_configured else "Accent.TButton"
-        )
+        if endpoint.is_configured:
+            if endpoint.kind == "mllp":
+                mode_tag = {"stream": " · Stream", "pipelined": " · Pipelined"}.get(endpoint.mllp_mode, "")
+                pill_text = f"MLLP{mode_tag}"
+            else:
+                pill_text = endpoint.kind.upper()
+            self._endpoint_pill.set_state(text=pill_text, tone="info")
+            self._configure_endpoint_btn.configure(style="TButton")
+        else:
+            self._endpoint_pill.set_state(text="Unconfigured", tone="warn")
+            self._configure_endpoint_btn.configure(style="Accent.TButton")
+        self._endpoint_pill.pack(side=tk.LEFT, padx=(8, 0))
         self.send_controls.sync_endpoint(endpoint)
 
     def _handle_inline_mllp_mode_change(self, mode: MllpMode) -> None:
         if self.current_project is None or self.current_project.endpoint.kind != "mllp":
             return
         self.current_project.endpoint.mllp_mode = mode
-        self._endpoint_summary_var.set(_format_endpoint_summary(self.current_project.endpoint))
+        self._refresh_endpoint_ui()
         self._mark_dirty()
 
     def _prompt_configure_endpoint(self) -> bool:
@@ -624,6 +821,13 @@ class Ultra7App(tk.Tk):
         self.current_project.delay_ms = self.send_controls.get_delay_ms()
         self.store.save(self.current_project)
         self._dirty = False
+        self._update_window_title()
+        self._save_btn.configure(text="Saved ✓")
+        self.after(1200, self._restore_title_after_save)
+
+    def _restore_title_after_save(self) -> None:
+        if self.winfo_exists():
+            self._update_window_title()
 
     def _save_if_dirty(self) -> None:
         if self._dirty and self.current_project is not None:
@@ -631,6 +835,7 @@ class Ultra7App(tk.Tk):
 
     def _mark_dirty(self) -> None:
         self._dirty = True
+        self._update_window_title()
 
     def _export_selected_messages(self) -> None:
         messages = self.editor_pane.get_selected_messages()
@@ -690,6 +895,11 @@ class Ultra7App(tk.Tk):
             return Endpoint()
         return self.current_project.endpoint
 
+    def _require_headers(self) -> dict[str, str]:
+        if self.current_project is None:
+            return {}
+        return dict(self.current_project.endpoint.headers)
+
     def _configure_endpoint(self) -> None:
         if self._is_endpoint_dialog_open():
             return
@@ -742,6 +952,7 @@ class Ultra7App(tk.Tk):
             messagebox.showinfo("Ultra7", "A send is already in progress.")
 
     def _set_project_controls_enabled(self, enabled: bool) -> None:
+        self.editor_pane.set_project_enabled(enabled)
         self.send_controls.set_enabled(enabled)
         state = "normal" if enabled else "disabled"
         self._save_btn.configure(state=state)
@@ -757,11 +968,31 @@ class Ultra7App(tk.Tk):
     def _log_info(self, text: str) -> None:
         self.log_panel.append_info(text)
 
-    def _toggle_log_panel(self) -> None:
+    def _apply_initial_log_hidden(self) -> None:
         if self.log_panel.winfo_ismapped():
             self.log_panel.pack_forget()
+            self._collapse_log_sash()
+
+    def _collapse_log_sash(self) -> None:
+        if self._body_pane.winfo_ismapped():
+            total_h = self._body_pane.winfo_height()
+            if total_h > 100:
+                self._body_pane.sashpos(0, max(120, total_h - 46))
+
+    def _toggle_log_panel(self) -> None:
+        if self.log_panel.winfo_ismapped():
+            if self._body_pane.winfo_ismapped():
+                pos = self._body_pane.sashpos(0)
+                if pos > 100:
+                    self._saved_log_sash = pos
+            self.log_panel.pack_forget()
+            self._log_visible = False
+            self._collapse_log_sash()
         else:
             self.log_panel.pack(fill=tk.BOTH, expand=True, padx=4, pady=(0, 4))
+            self._log_visible = True
+            if self._body_pane.winfo_ismapped():
+                self._body_pane.sashpos(0, self._saved_log_sash)
 
     def _open_find(self) -> None:
         self.editor_pane.show_find_bar()
@@ -814,6 +1045,22 @@ class Ultra7App(tk.Tk):
         if self._mock_receiver_win is not None and self._mock_receiver_win.winfo_exists():
             self._mock_receiver_win.stop_server()
         self._save_if_dirty()
+        try:
+            self._prefs.window_geometry = self.geometry()
+            self._prefs.sidebar_visible = self._sidebar_visible
+            if self._sidebar_visible and self._main_pane.winfo_ismapped():
+                w = self._main_pane.sashpos(0)
+                if w >= 160:
+                    self._prefs.sidebar_width = w
+            self._prefs.log_visible = self._log_visible
+            if self._log_visible and self._body_pane.winfo_ismapped():
+                sash = self._body_pane.sashpos(0)
+                if sash >= 200:
+                    self._prefs.editor_log_sash = sash
+            self._prefs.last_project = self.current_project.name if self.current_project is not None else ""
+            save_preferences(self._prefs)
+        except (tk.TclError, OSError):
+            pass
         self.destroy()
 
 

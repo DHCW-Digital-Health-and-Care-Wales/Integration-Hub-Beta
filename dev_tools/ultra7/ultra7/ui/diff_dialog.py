@@ -7,6 +7,7 @@ from tkinter import ttk
 
 from ultra7.models import Message
 from ultra7.ui.themes import DEFAULT_THEME_NAME, Theme, get_border_color, get_theme, is_dark_theme
+from ultra7.ui.widgets import StatusPill, center_window
 
 
 def compute_side_by_side_diff(
@@ -55,7 +56,7 @@ def compute_side_by_side_diff(
 
 
 class DiffDialog(tk.Toplevel):
-    """Side-by-side message/response diff window."""
+    """Side-by-side message/response diff window with synchronized scroll and Swap."""
 
     def __init__(
         self,
@@ -67,10 +68,11 @@ class DiffDialog(tk.Toplevel):
     ) -> None:
         super().__init__(parent)
         self.title("Compare Messages")
-        self.geometry("1040x640")
+        self.geometry("1080x660")
         self.transient(parent)  # type: ignore[call-overload]
         self._theme = theme or get_theme(DEFAULT_THEME_NAME)
         self.configure(bg=self._theme.bg)
+        self._syncing_y = False
 
         self._messages = messages
         names = [f"{idx + 1}. {m.name}" for idx, m in enumerate(messages)]
@@ -81,21 +83,24 @@ class DiffDialog(tk.Toplevel):
         top.pack(fill=tk.X, padx=12, pady=(10, 6))
         ttk.Label(top, text="Left", style="Muted.TLabel").pack(side=tk.LEFT)
         self._left_var = tk.StringVar(value=names[left_idx] if names else "")
-        ttk.OptionMenu(
-            top, self._left_var, self._left_var.get(), *names, command=lambda _v: self._render()
-        ).pack(side=tk.LEFT, padx=(6, 16))
+        left_combo = ttk.Combobox(top, textvariable=self._left_var, values=tuple(names), state="readonly", width=26)
+        left_combo.pack(side=tk.LEFT, padx=(6, 8))
+        left_combo.bind("<<ComboboxSelected>>", lambda _e: self._render())
+
+        ttk.Button(top, text="⇄ Swap", style="Subtle.TButton", command=self._swap).pack(side=tk.LEFT, padx=(0, 8))
 
         ttk.Label(top, text="Right", style="Muted.TLabel").pack(side=tk.LEFT)
         self._right_var = tk.StringVar(value=names[right_idx] if names else "")
-        ttk.OptionMenu(
-            top, self._right_var, self._right_var.get(), *names, command=lambda _v: self._render()
-        ).pack(side=tk.LEFT, padx=(6, 16))
+        right_combo = ttk.Combobox(top, textvariable=self._right_var, values=tuple(names), state="readonly", width=26)
+        right_combo.pack(side=tk.LEFT, padx=(6, 12))
+        right_combo.bind("<<ComboboxSelected>>", lambda _e: self._render())
 
-        self._summary_var = tk.StringVar(value="")
-        ttk.Label(top, textvariable=self._summary_var, style="Muted.TLabel").pack(side=tk.RIGHT)
+        ttk.Button(top, text="Close", command=self.destroy).pack(side=tk.RIGHT, padx=(8, 0))
+        self._summary_pill = StatusPill(top, text="", tone="muted", theme=self._theme)
+        self._summary_pill.pack(side=tk.RIGHT)
 
         body = ttk.Frame(self)
-        body.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 10))
+        body.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 12))
         body.columnconfigure(0, weight=1)
         body.columnconfigure(1, weight=1)
         body.rowconfigure(0, weight=1)
@@ -129,14 +134,26 @@ class DiffDialog(tk.Toplevel):
         )
 
         self._v_scroll = ttk.Scrollbar(body, orient=tk.VERTICAL, command=self._on_vscroll)
-        self.left_text.configure(yscrollcommand=self._sync_left_y)
-        self.right_text.configure(yscrollcommand=self._sync_right_y)
+        left_h_scroll = ttk.Scrollbar(body, orient=tk.HORIZONTAL, command=self.left_text.xview)
+        right_h_scroll = ttk.Scrollbar(body, orient=tk.HORIZONTAL, command=self.right_text.xview)
+        self.left_text.configure(yscrollcommand=self._sync_left_y, xscrollcommand=left_h_scroll.set)
+        self.right_text.configure(yscrollcommand=self._sync_right_y, xscrollcommand=right_h_scroll.set)
 
         self.left_text.grid(row=0, column=0, sticky="nsew", padx=(0, 4))
         self.right_text.grid(row=0, column=1, sticky="nsew", padx=(4, 0))
         self._v_scroll.grid(row=0, column=2, sticky="ns")
+        left_h_scroll.grid(row=1, column=0, sticky="ew", padx=(0, 4))
+        right_h_scroll.grid(row=1, column=1, sticky="ew", padx=(4, 0))
 
         self._configure_diff_tags()
+        self._render()
+        self.bind("<Escape>", lambda _e: self.destroy())
+        center_window(self, parent)
+
+    def _swap(self) -> None:
+        left_val = self._left_var.get()
+        self._left_var.set(self._right_var.get())
+        self._right_var.set(left_val)
         self._render()
 
     def _configure_diff_tags(self) -> None:
@@ -151,16 +168,30 @@ class DiffDialog(tk.Toplevel):
             widget.tag_configure("empty", background=empty_bg)
 
     def _on_vscroll(self, *args: object) -> None:
-        self.left_text.yview(*args)  # type: ignore[arg-type]
-        self.right_text.yview(*args)  # type: ignore[arg-type]
+        self._syncing_y = True
+        try:
+            self.left_text.yview(*args)  # type: ignore[arg-type]
+            self.right_text.yview(*args)  # type: ignore[arg-type]
+        finally:
+            self._syncing_y = False
 
     def _sync_left_y(self, first: float, last: float) -> None:
         self._v_scroll.set(first, last)
-        self.right_text.yview_moveto(float(first))
+        if not self._syncing_y:
+            self._syncing_y = True
+            try:
+                self.right_text.yview_moveto(float(first))
+            finally:
+                self._syncing_y = False
 
     def _sync_right_y(self, first: float, last: float) -> None:
         self._v_scroll.set(first, last)
-        self.left_text.yview_moveto(float(first))
+        if not self._syncing_y:
+            self._syncing_y = True
+            try:
+                self.left_text.yview_moveto(float(first))
+            finally:
+                self._syncing_y = False
 
     def _index_for(self, label: str) -> int:
         try:
@@ -184,6 +215,6 @@ class DiffDialog(tk.Toplevel):
             widget.configure(state="disabled")
 
         if added == 0 and removed == 0:
-            self._summary_var.set("Identical")
+            self._summary_pill.set_state(text="Identical", tone="ok")
         else:
-            self._summary_var.set(f"+{added} / -{removed} line(s)")
+            self._summary_pill.set_state(text=f"+{added} / -{removed} line(s)", tone="warn")

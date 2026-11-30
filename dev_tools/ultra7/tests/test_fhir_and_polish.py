@@ -1,0 +1,459 @@
+"""Tests for Ultra7's NHS Wales FHIR R4/R4B support and desktop UX polish."""
+from __future__ import annotations
+
+import gc
+import http.server
+import json
+import random
+import tempfile
+import threading
+import tkinter as tk
+import unittest
+from pathlib import Path
+from typing import Any
+
+from ultra7.anonymise import anonymise_message
+from ultra7.formats.detect import validate_payload
+from ultra7.formats.fhir_dictionary import inspect_fhir, parse_operation_outcome
+from ultra7.formats.highlighting import configure_tags, highlight
+from ultra7.formats.structure import parse_json_structure
+from ultra7.help_content import build_help_topics, search_help_topics
+from ultra7.iteration import apply_iteration, apply_iterations
+from ultra7.models import Endpoint, IterationSpec
+from ultra7.nhs_number import is_valid_nhs_number
+from ultra7.senders.base import SendResult
+from ultra7.senders.connectivity import INTEGRATION_HUB_PRESETS
+from ultra7.senders.http_sender import poll_status_url
+from ultra7.senders.rest_sender import RestSender
+from ultra7.settings import AppPreferences, load_preferences, save_preferences
+from ultra7.templates import BUILTIN_TEMPLATES, create_message_from_template
+from ultra7.ui.editor_pane import EditorPane
+from ultra7.ui.endpoint_dialog import EndpointDialog
+from ultra7.ui.iteration_dialog import IterationDialog
+from ultra7.ui.log_panel import LogPanel, _format_log_detail
+from ultra7.ui.sidebar import Sidebar
+from ultra7.ui.themes import get_theme
+
+
+def _tk_available() -> bool:
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        return False
+    root.destroy()
+    return True
+
+
+class TestFhirDetectionAndDictionary(unittest.TestCase):
+    def test_detects_proms_fhir_bundle_and_event_code(self) -> None:
+        proms_tmpl = next(t for t in BUILTIN_TEMPLATES if t.id == "proms-fhir-bundle")
+        info = inspect_fhir(proms_tmpl.content, "json")
+        self.assertTrue(info.is_fhir)
+        self.assertEqual(info.resource_type, "Bundle")
+        self.assertEqual(info.bundle_type, "message")
+        self.assertEqual(info.event_code, "referral")
+        self.assertEqual(info.entry_count, 5)
+        self.assertIn("FHIR · Bundle", info.badge_label)
+
+        is_valid, pill = validate_payload(proms_tmpl.content, "json")
+        self.assertTrue(is_valid)
+        self.assertIn("✓ FHIR · Bundle", pill)
+
+    def test_detects_fhir_xml_and_invalid_payloads(self) -> None:
+        fhir_xml = '<Patient xmlns="http://hl7.org/fhir"><id value="123"/></Patient>'
+        info = inspect_fhir(fhir_xml, "xml")
+        self.assertTrue(info.is_fhir)
+        self.assertEqual(info.resource_type, "Patient")
+
+        ok_json, bad_json_label = validate_payload('{"broken": ', "json")
+        self.assertFalse(ok_json)
+        self.assertIn("✗ JSON", bad_json_label)
+
+        ok_hl7, hl7_label = validate_payload("MSH|^~\\&|PHW|SITE|MPI|DHCW|2026||ADT^A01|1|P|2.5", "hl7")
+        self.assertTrue(ok_hl7)
+        self.assertEqual(hl7_label, "✓ HL7 · ADT^A01")
+
+    def test_parses_json_and_xml_operation_outcome(self) -> None:
+        outcome_json = json.dumps({
+            "resourceType": "OperationOutcome",
+            "issue": [
+                {"severity": "error", "code": "invalid", "diagnostics": "Missing Patient.birthDate"},
+                {"severity": "warning", "code": "incomplete", "diagnostics": "No postcode"},
+            ],
+        })
+        parsed = parse_operation_outcome(outcome_json)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertTrue(parsed.has_error)
+        self.assertIn("error/invalid", parsed.primary_text)
+        self.assertIn("+1 more", parsed.primary_text)
+
+        outcome_xml = (
+            '<OperationOutcome xmlns="http://hl7.org/fhir">'
+            '<issue><severity value="information"/><code value="informational"/>'
+            '<diagnostics value="Accepted"/></issue></OperationOutcome>'
+        )
+        parsed_xml = parse_operation_outcome(outcome_xml)
+        self.assertIsNotNone(parsed_xml)
+        assert parsed_xml is not None
+        self.assertFalse(parsed_xml.has_error)
+        self.assertIn("Accepted", parsed_xml.primary_text)
+
+    def test_all_builtin_templates_are_valid_and_use_synthetic_nhs_numbers(self) -> None:
+        self.assertGreaterEqual(len(BUILTIN_TEMPLATES), 5)
+        for tmpl in BUILTIN_TEMPLATES:
+            msg = create_message_from_template(tmpl)
+            ok, label = validate_payload(msg.content, msg.format)
+            self.assertTrue(ok, f"Template {tmpl.id} failed validation: {label}")
+            self.assertIn("9990000018", msg.content)
+            self.assertTrue(is_valid_nhs_number("9990000018"))
+
+
+class TestFhirStructureTreeAnnotations(unittest.TestCase):
+    def test_annotates_bundle_entries_systems_and_resolves_urn_uuid_references(self) -> None:
+        proms_tmpl = next(t for t in BUILTIN_TEMPLATES if t.id == "proms-fhir-bundle")
+        roots, err = parse_json_structure(proms_tmpl.content)
+        self.assertIsNone(err)
+        self.assertEqual(len(roots), 1)
+        root = roots[0]
+        self.assertIn("Bundle", root.description)
+
+        entry_node = next(c for c in root.children if c.label == "entry")
+        descriptions = [child.description for child in entry_node.children]
+        self.assertTrue(any("MessageHeader (referral)" in d for d in descriptions))
+        self.assertTrue(any("Patient · TEST, Carys · NHS 9990000018" in d for d in descriptions))
+        self.assertTrue(any("ServiceRequest" in d for d in descriptions))
+        self.assertTrue(any("Practitioner · Clinician, Alex" in d for d in descriptions))
+        self.assertTrue(any("Organization · Swansea Bay" in d for d in descriptions))
+
+        # Verify urn:uuid reference resolution inside MessageHeader.focus[0].reference
+        mh_res = next(c for c in entry_node.children[0].children if c.label == "resource")
+        focus_node = next(c for c in mh_res.children if c.label == "focus")
+        ref_node = next(c for c in focus_node.children[0].children if c.label == "reference")
+        self.assertIn("→ Patient", ref_node.description)
+
+    def test_flags_unresolved_urn_uuid_reference(self) -> None:
+        broken = json.dumps({
+            "resourceType": "Bundle",
+            "type": "message",
+            "entry": [{
+                "fullUrl": "urn:uuid:11111111-1111-4111-8111-111111111111",
+                "resource": {
+                    "resourceType": "ServiceRequest",
+                    "subject": {"reference": "urn:uuid:99999999-9999-4999-8999-999999999999"},
+                },
+            }],
+        })
+        roots, err = parse_json_structure(broken)
+        self.assertIsNone(err)
+        entry_node = next(c for c in roots[0].children if c.label == "entry")
+        sr_res = next(c for c in entry_node.children[0].children if c.label == "resource")
+        subj = next(c for c in sr_res.children if c.label == "subject")
+        ref = next(c for c in subj.children if c.label == "reference")
+        self.assertIn("unresolved", ref.description)
+
+
+class TestFhirHttpDeliveryAndPolling(unittest.TestCase):
+    def test_rest_sender_sets_fhir_headers_and_detects_200_operation_outcome_error(self) -> None:
+        captured: dict[str, Any] = {}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(length)
+                captured["content_type"] = self.headers.get("Content-Type")
+                captured["accept"] = self.headers.get("Accept")
+                body = json.dumps({
+                    "resourceType": "OperationOutcome",
+                    "issue": [{"severity": "error", "code": "invalid", "diagnostics": "Bad bundle"}],
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/fhir+json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            port = server.server_address[1]
+            endpoint = Endpoint(kind="rest", url=f"http://127.0.0.1:{port}/fhir/r4/$process-message")
+            proms_tmpl = next(t for t in BUILTIN_TEMPLATES if t.id == "proms-fhir-bundle")
+            result = RestSender().send(endpoint, create_message_from_template(proms_tmpl))
+
+            self.assertEqual(captured["content_type"], "application/fhir+json")
+            self.assertEqual(captured["accept"], "application/fhir+json")
+            self.assertFalse(result.ok)
+            self.assertEqual(result.status_code, 200)
+            self.assertIn("OperationOutcome", result.error or "")
+            self.assertIn("Bad bundle", result.error or "")
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_async_202_content_location_polling(self) -> None:
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(length)
+                self.send_response(202)
+                self.send_header("Content-Location", "/fhir/r4/status/job-42")
+                self.end_headers()
+
+            def do_GET(self) -> None:  # noqa: N802
+                body = json.dumps({
+                    "resourceType": "OperationOutcome",
+                    "issue": [{"severity": "information", "code": "informational", "diagnostics": "Processed"}],
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/fhir+json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            port = server.server_address[1]
+            url = f"http://127.0.0.1:{port}/fhir/r4/$process-message"
+            endpoint = Endpoint(kind="rest", url=url)
+            proms_tmpl = next(t for t in BUILTIN_TEMPLATES if t.id == "proms-fhir-bundle")
+            post_res = RestSender().send(endpoint, create_message_from_template(proms_tmpl))
+            self.assertTrue(post_res.ok)
+            self.assertEqual(post_res.status_code, 202)
+            self.assertEqual(post_res.response_headers.get("Content-Location"), "/fhir/r4/status/job-42")
+
+            poll_res = poll_status_url(url, "/fhir/r4/status/job-42")
+            self.assertTrue(poll_res.ok)
+            self.assertEqual(poll_res.status_code, 200)
+            self.assertIn("Processed", poll_res.response_summary)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+class TestFhirAndWpasAnonymiserAndUuidIteration(unittest.TestCase):
+    def test_scrubs_fhir_bundle_human_name_text_reference_display_and_pas_crn(self) -> None:
+        bundle = json.dumps({
+            "resourceType": "Bundle",
+            "type": "message",
+            "entry": [
+                {
+                    "resource": {
+                        "resourceType": "MessageHeader",
+                        "focus": [{"reference": "urn:uuid:pat-1", "display": "RealPatient Display"}],
+                    }
+                },
+                {
+                    "resource": {
+                        "resourceType": "Patient",
+                        "text": {"div": "<div>Real Narrative Name</div>"},
+                        "identifier": [
+                            {"system": "https://fhir.nhs.uk/Id/nhs-number", "value": "9434765919"},
+                            {"system": "https://fhir.sbuhb.nhs.wales/Id/central-pas-identifier", "value": "SB998877"},
+                        ],
+                        "name": [{"family": "RealFam", "given": ["RealGiv"], "text": "RealFam, RealGiv"}],
+                        "address": [{"line": ["99 Secret Rd"], "district": "RealCounty", "text": "99 Secret Rd"}],
+                        "deceasedDateTime": "2024-05-01T12:00:00Z",
+                    }
+                },
+                {
+                    "resource": {
+                        "resourceType": "Practitioner",
+                        "name": [{"text": "Doctor, RealClinician"}],
+                    }
+                },
+            ],
+        })
+        scrubbed = anonymise_message(bundle, "json", seed=11)
+        for leaked in (
+            "RealPatient Display",
+            "Real Narrative Name",
+            "9434765919",
+            "SB998877",
+            "RealFam",
+            "RealGiv",
+            "99 Secret Rd",
+            "RealCounty",
+            "Doctor, RealClinician",
+        ):
+            self.assertNotIn(leaked, scrubbed)
+
+    def test_scrubs_wpas_xml_and_fhir_xml(self) -> None:
+        wpas_xml = (
+            "<PromsEventRequest>"
+            "<nhsNumber>9434765919</nhsNumber><crn>SB123456</crn>"
+            "<patientFirstname>Jane</patientFirstname><patientSurname>Real</patientSurname>"
+            "<streetRoadName>10 Real St</streetRoadName><postTown>Cardiff</postTown>"
+            "<mobile_phone>07111222333</mobile_phone><clinicianName>Dr Real</clinicianName>"
+            "</PromsEventRequest>"
+        )
+        scrubbed_wpas = anonymise_message(wpas_xml, "xml", seed=12)
+        for leaked in ("9434765919", "SB123456", "Jane", "Real", "10 Real St", "07111222333", "Dr Real"):
+            self.assertNotIn(leaked, scrubbed_wpas)
+
+        fhir_xml = (
+            '<Patient xmlns="http://hl7.org/fhir">'
+            '<identifier><system value="https://fhir.nhs.uk/Id/nhs-number"/><value value="9434765919"/></identifier>'
+            '<telecom><system value="email"/><value value="real@nhs.wales"/></telecom>'
+            "</Patient>"
+        )
+        scrubbed_fhir = anonymise_message(fhir_xml, "xml", seed=13)
+        self.assertNotIn("9434765919", scrubbed_fhir)
+        self.assertNotIn("real@nhs.wales", scrubbed_fhir)
+
+    def test_uuid_iteration_with_sync_identical_rotates_all_bundle_references(self) -> None:
+        proms_tmpl = next(t for t in BUILTIN_TEMPLATES if t.id == "proms-fhir-bundle")
+        pat_uuid = "bbbbbbbb-2222-4222-8222-222222222222"
+        self.assertGreaterEqual(proms_tmpl.content.count(pat_uuid), 4)
+        start = proms_tmpl.content.index(pat_uuid)
+        spec = IterationSpec(start=start, end=start + len(pat_uuid), mode="uuid", sync_identical=True)
+
+        # Round-trip sync_identical serialization
+        self.assertTrue(IterationSpec.from_dict(spec.to_dict()).sync_identical)
+
+        rendered = apply_iterations(proms_tmpl.content, [spec], iteration_index=1, rng=random.Random(7))  # nosec B311
+        self.assertNotIn(pat_uuid, rendered)
+        # Re-parse with FHIR tree to verify zero unresolved references after UUID rotation!
+        roots, err = parse_json_structure(rendered)
+        self.assertIsNone(err)
+        entry_node = next(c for c in roots[0].children if c.label == "entry")
+        mh_res = next(c for c in entry_node.children[0].children if c.label == "resource")
+        focus_node = next(c for c in mh_res.children if c.label == "focus")
+        ref_node = next(c for c in focus_node.children[0].children if c.label == "reference")
+        self.assertIn("→ Patient", ref_node.description)
+
+        # FHIR UTC timestamp format produces ISO-8601 Z timestamp
+        utc_ts = IterationSpec(start=0, end=20, mode="timestamp", timestamp_format="%Y-%m-%dT%H:%M:%SZ")
+        out_ts = apply_iteration("2026-01-01T00:00:00Z|rest", utc_ts, 0)
+        self.assertRegex(out_ts, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\|rest$")
+
+
+class TestHelpAndSettingsPersistence(unittest.TestCase):
+    def test_fhir_help_topic_is_searchable(self) -> None:
+        topics = build_help_topics()
+        matches = search_help_topics("OperationOutcome", topics)
+        self.assertTrue(any(t.id == "fhir-reference" for t in matches))
+
+    def test_workspace_preferences_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "settings.json"
+            prefs = AppPreferences(
+                show_line_numbers=False,
+                window_geometry="1400x900+50+40",
+                sidebar_visible=False,
+                sidebar_width=280,
+                log_visible=False,
+                editor_log_sash=540,
+                last_project="PROMS Flow",
+            )
+            save_preferences(prefs, path)
+            loaded = load_preferences(path)
+            self.assertEqual(loaded.show_line_numbers, False)
+            self.assertEqual(loaded.window_geometry, "1400x900+50+40")
+            self.assertEqual(loaded.sidebar_visible, False)
+            self.assertEqual(loaded.sidebar_width, 280)
+            self.assertEqual(loaded.log_visible, False)
+            self.assertEqual(loaded.editor_log_sash, 540)
+            self.assertEqual(loaded.last_project, "PROMS Flow")
+
+
+@unittest.skipUnless(_tk_available(), "requires a Tk display")
+class TestDesktopPolishUi(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = tk.Tk()
+        self.root.withdraw()
+
+    def tearDown(self) -> None:
+        self.root.destroy()
+        gc.collect()
+
+    def test_json_highlighting_covers_array_strings_and_protects_quoted_numbers(self) -> None:
+        text = tk.Text(self.root)
+        configure_tags(text, get_theme("DHCW Light"))
+        sample = '{"given": ["Carys", "true", "9990000018"], "count": 42, "active": true}'
+        text.insert("1.0", sample)
+        highlight(text, "json")
+
+        # "Carys" inside array gets json-string
+        carys_idx = f"1.0+{sample.index('Carys')}c"
+        self.assertIn("json-string", text.tag_names(carys_idx))
+        # "9990000018" inside string is json-string, NOT json-number
+        nhs_idx = f"1.0+{sample.index('9990000018')}c"
+        self.assertIn("json-string", text.tag_names(nhs_idx))
+        self.assertNotIn("json-number", text.tag_names(nhs_idx))
+        # Real number 42 gets json-number
+        num_idx = f"1.0+{sample.index('42')}c"
+        self.assertIn("json-number", text.tag_names(num_idx))
+
+    def test_sidebar_checkbox_does_not_switch_project_and_preserves_checks(self) -> None:
+        selected: list[str] = []
+        sb = Sidebar(
+            self.root,
+            on_select=selected.append,
+            on_new=lambda: None,
+            on_remove=lambda _n: None,
+            on_run_selected=lambda _ns: None,
+        )
+        sb.set_projects(["Alpha", "Beta"], select="Alpha")
+        sb.check_project("Beta")
+        sb._on_checkbox_toggle("Beta")
+        self.assertEqual(selected, [])
+        # Refreshing list preserves checkmarks
+        sb.set_projects(["Alpha", "Beta", "Gamma"], select="Alpha")
+        self.assertEqual(sb.get_selected_projects(), ["Beta"])
+
+    def test_editor_pane_disables_controls_when_no_project_active(self) -> None:
+        pane = EditorPane(self.root, on_change=lambda: None)
+        pane.set_project_enabled(False)
+        self.assertEqual(str(pane._new_msg_btn.cget("state")), "disabled")
+        self.assertEqual(str(pane._template_btn.cget("state")), "disabled")
+        self.assertEqual(str(pane._load_disk_btn.cget("state")), "disabled")
+        pane.set_project_enabled(True)
+        self.assertEqual(str(pane._new_msg_btn.cget("state")), "normal")
+        self.assertEqual(str(pane._template_btn.cget("state")), "normal")
+
+    def test_endpoint_preset_populates_fhir_headers(self) -> None:
+        presets = dict(INTEGRATION_HUB_PRESETS)
+        self.assertIn("Promptly FHIR Mock (REST :8086)", presets)
+        dlg = EndpointDialog(self.root, Endpoint(kind="mllp"))
+        dlg._apply_preset("Promptly FHIR Mock (REST :8086)")
+        headers_text = dlg._headers_box.get("1.0", tk.END)
+        self.assertIn("application/fhir+json", headers_text)
+        self.assertIn("X-API-Key: local-dev-key", headers_text)
+        dlg.destroy()
+
+    def test_iteration_dialog_auto_selects_uuid_mode_and_sync_checkbox(self) -> None:
+        dlg = IterationDialog(self.root, 0, 36, "bbbbbbbb-2222-4222-8222-222222222222")
+        self.assertEqual(dlg._current_mode(), "uuid")
+        self.assertTrue(dlg._sync_identical.get())
+        dlg._save()
+        self.assertIsNotNone(dlg.result)
+        assert dlg.result is not None
+        self.assertEqual(dlg.result.mode, "uuid")
+        self.assertTrue(dlg.result.sync_identical)
+
+    def test_log_panel_surfaces_http_error_body_and_pills(self) -> None:
+        detail = _format_log_detail(
+            SendResult(ok=False, latency_ms=12.0, response_summary="Bad field", error="HTTP 400")
+        )
+        self.assertEqual(detail, "HTTP 400: Bad field")
+        panel = LogPanel(self.root)
+        panel.append("PROMS", SendResult(ok=True, latency_ms=15.0, response_summary="HTTP 200: ok", status_code=200))
+        panel.append(
+            "PROMS",
+            SendResult(ok=False, latency_ms=25.0, response_summary="Bad", error="HTTP 400", status_code=400),
+        )
+        self.assertEqual(panel._sent_pill.cget("text"), "2 sent")
+        self.assertEqual(panel._ok_pill.cget("text"), "1 OK")
+        self.assertEqual(panel._err_pill.cget("text"), "1 ERR")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,10 +1,8 @@
-"""Regex-based syntax highlighting for a tkinter Text widget.
+"""Token-aware syntax highlighting for a tkinter Text widget.
 
-Kept deliberately lightweight (no external editor-widget dependency) — each
-format defines a list of (tag, regex, role) rules that are re-applied to the
-whole buffer on edit. Fine for the message sizes this tool deals with (single
-HL7/XML/JSON messages, not large files). Tag *colours* are theme-driven (see
-`configure_tags`) so they stay legible across light and dark themes.
+Uses single-pass combined regexes for JSON and XML so quoted strings (including
+JSON array strings, ISO timestamps, NHS numbers, UUIDs, and XML namespace URLs)
+are never partially overwritten by number, literal, or bracket rules.
 """
 from __future__ import annotations
 
@@ -19,7 +17,7 @@ if TYPE_CHECKING:
     from ultra7.ui.themes import Theme
 
 
-@dataclass
+@dataclass(frozen=True)
 class HighlightRule:
     tag: str
     pattern: re.Pattern[str]
@@ -32,24 +30,43 @@ _HL7_RULES = [
     HighlightRule("hl7-delimiter", re.compile(r"[|^~\\&]"), "punct"),
 ]
 
-_XML_RULES = [
-    HighlightRule("xml-tag", re.compile(r"</?[A-Za-z_][\w:.-]*"), "keyword"),
-    HighlightRule("xml-attr", re.compile(r'\b[A-Za-z_][\w:.-]*(?==")'), "punct"),
-    HighlightRule("xml-string", re.compile(r'"[^"]*"'), "string"),
-    HighlightRule("xml-bracket", re.compile(r"[<>/]"), "accent"),
-]
+# Combined single-pass tokenizers prevent inner-string corruption.
+_JSON_TOKEN_RE = re.compile(
+    r'(?P<json_key>"(?:\\.|[^"\\])*"(?=\s*:))'
+    r'|(?P<json_string>"(?:\\.|[^"\\])*")'
+    r"|(?P<json_number>-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)"
+    r"|(?P<json_literal>\b(?:true|false|null)\b)"
+)
 
-_JSON_RULES = [
-    HighlightRule("json-key", re.compile(r'"[^"]*"(?=\s*:)'), "keyword"),
-    HighlightRule("json-string", re.compile(r'(?<=:)\s*"[^"]*"'), "string"),
-    HighlightRule("json-number", re.compile(r"(?<!\w)-?\d+(\.\d+)?\b"), "punct"),
-    HighlightRule("json-literal", re.compile(r"\b(true|false|null)\b"), "accent"),
-]
+_XML_TOKEN_RE = re.compile(
+    r"(?P<xml_string>\"[^\"]*\"|'[^']*')"
+    r"|(?P<xml_tag></?[A-Za-z_][\w:.-]*)"
+    r"|(?P<xml_attr>\b[A-Za-z_][\w:.-]*(?=\s*=))"
+    r"|(?P<xml_bracket>[<>/?])"
+)
 
-_RULES_BY_FORMAT: dict[MessageFormat, list[HighlightRule]] = {
-    "hl7": _HL7_RULES,
-    "xml": _XML_RULES,
-    "json": _JSON_RULES,
+_TAG_ROLES: dict[str, str] = {
+    "hl7-segment": "keyword",
+    "hl7-delimiter": "punct",
+    "xml-tag": "keyword",
+    "xml-attr": "punct",
+    "xml-string": "string",
+    "xml-bracket": "accent",
+    "json-key": "keyword",
+    "json-string": "string",
+    "json-number": "punct",
+    "json-literal": "accent",
+}
+
+_GROUP_TO_TAG: dict[str, str] = {
+    "json_key": "json-key",
+    "json_string": "json-string",
+    "json_number": "json-number",
+    "json_literal": "json-literal",
+    "xml_string": "xml-string",
+    "xml_tag": "xml-tag",
+    "xml_attr": "xml-attr",
+    "xml_bracket": "xml-bracket",
 }
 
 
@@ -61,21 +78,29 @@ def configure_tags(text_widget: tk.Text, theme: Theme) -> None:
         "string": theme.syntax_string,
         "accent": theme.syntax_accent,
     }
-    for rules in _RULES_BY_FORMAT.values():
-        for rule in rules:
-            text_widget.tag_configure(rule.tag, foreground=role_colors[rule.role])
+    for tag, role in _TAG_ROLES.items():
+        text_widget.tag_configure(tag, foreground=role_colors[role])
 
 
 def highlight(text_widget: tk.Text, message_format: MessageFormat) -> None:
     """Re-apply syntax highlighting for *message_format* over the whole buffer."""
-    rules = _RULES_BY_FORMAT.get(message_format, [])
-    all_tags = [rule.tag for fmt_rules in _RULES_BY_FORMAT.values() for rule in fmt_rules]
-    for tag in all_tags:
+    for tag in _TAG_ROLES:
         text_widget.tag_remove(tag, "1.0", tk.END)
 
-    content = text_widget.get("1.0", tk.END)
-    for rule in rules:
-        for match in rule.pattern.finditer(content):
-            start = f"1.0+{match.start()}c"
-            end = f"1.0+{match.end()}c"
-            text_widget.tag_add(rule.tag, start, end)
+    content = text_widget.get("1.0", "end-1c")
+    if not content:
+        return
+
+    if message_format == "hl7":
+        for rule in _HL7_RULES:
+            for match in rule.pattern.finditer(content):
+                text_widget.tag_add(rule.tag, f"1.0+{match.start()}c", f"1.0+{match.end()}c")
+        return
+
+    token_re = _JSON_TOKEN_RE if message_format == "json" else _XML_TOKEN_RE
+    for match in token_re.finditer(content):
+        group = match.lastgroup
+        if group is None:
+            continue
+        tag = _GROUP_TO_TAG[group]
+        text_widget.tag_add(tag, f"1.0+{match.start()}c", f"1.0+{match.end()}c")
