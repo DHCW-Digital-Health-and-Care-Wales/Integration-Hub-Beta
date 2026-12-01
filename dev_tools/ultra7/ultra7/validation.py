@@ -222,8 +222,11 @@ def infer_profile_from_endpoint(endpoint: Endpoint | None) -> ValidationProfile:
     if endpoint.kind == "mllp":
         return _PORT_TO_FLOW.get(endpoint.port, "auto") if endpoint.port is not None else "auto"
     url_low = (endpoint.url or "").lower()
-    parsed = urlparse(url_low)
-    port = parsed.port
+    try:
+        parsed = urlparse(url_low)
+        port = parsed.port
+    except ValueError:
+        return "auto"
     if port == 8084 or "/proms" in url_low:
         return "proms_xml"
     if port == 8085 or "/risp" in url_low:
@@ -956,9 +959,18 @@ def _run_hl7_structure_xsd(
         return
     try:
         parsed_msg = _parse_er7_message(er7_cr, find_groups=False)
-        _hl7_val.validate_and_convert_parsed_message_with_structure_schema(
+        val_result = _hl7_val.validate_and_convert_parsed_message_with_structure_schema(
             parsed_msg, er7_cr, schema_dir, schema_name
         )
+        if not val_result.is_valid:
+            _append_xsd_error_lines(
+                val_result.error_message or "XML schema validation failed",
+                "HL7-XSD",
+                "hl7_xsd",
+                present_segments,
+                prefix,
+                issues,
+            )
     except ValueError as exc:
         issues.append(
             ValidationIssue(
@@ -1070,7 +1082,31 @@ def _validate_json(
         )
 
     # RISP REST JSON envelope: {"messageContent": "MSH|..."}
-    if isinstance(parsed, dict) and isinstance(parsed.get("messageContent"), str):
+    has_risp_str = isinstance(parsed, dict) and isinstance(parsed.get("messageContent"), str)
+    if effective_profile == "risp" and (not has_risp_str or not parsed["messageContent"].strip()):
+        mc_line, mc_start, mc_end = _find_value_line(content, '"messageContent"')
+        return ValidationReport(
+            profile=requested_profile,
+            effective_profile=VALIDATION_PROFILE_LABELS["risp"],
+            detected_kind="RISP JSON",
+            issues=(
+                ValidationIssue(
+                    severity="error",
+                    code="RISP-ENVELOPE",
+                    path="$.messageContent",
+                    message=(
+                        "RISP REST JSON payload must be an object containing a non-empty "
+                        "string 'messageContent' field."
+                    ),
+                    line=mc_line or 1,
+                    start=mc_start,
+                    end=mc_end,
+                    source="risp",
+                ),
+            ),
+        )
+
+    if has_risp_str:
         inner_hl7 = parsed["messageContent"]
         inner_profile: ValidationProfile = (
             effective_profile if effective_profile in (*FLOW_XSD_PROFILES, "risp", "standard") else "risp"
@@ -1246,14 +1282,36 @@ def _validate_fhir_json(
                         )
                     )
                 res = entry.get("resource")
+                req_obj = entry.get("request")
+                req_method = str(req_obj.get("method", "")).upper() if isinstance(req_obj, dict) else ""
+                resource_optional = (
+                    btype in ("transaction-response", "batch-response")
+                    or (btype in ("transaction", "batch") and req_method in ("DELETE", "GET", "HEAD"))
+                )
+                if res is None:
+                    if not resource_optional:
+                        line, start, end = _loc(epath)
+                        issues.append(
+                            ValidationIssue(
+                                severity="error",
+                                code="FHIR-ENTRY-RESOURCE",
+                                path=f"{epath}.resource",
+                                message="Bundle entry is missing a 'resource' object.",
+                                line=line,
+                                start=start,
+                                end=end,
+                                source="fhir",
+                            )
+                        )
+                    continue
                 if not isinstance(res, dict):
-                    line, start, end = _loc(epath)
+                    line, start, end = _loc(f"{epath}.resource")
                     issues.append(
                         ValidationIssue(
                             severity="error",
                             code="FHIR-ENTRY-RESOURCE",
                             path=f"{epath}.resource",
-                            message="Bundle entry is missing a 'resource' object.",
+                            message="Bundle entry 'resource' must be a JSON object.",
                             line=line,
                             start=start,
                             end=end,
@@ -1652,31 +1710,91 @@ def _validate_fhir_xml(
                     source="fhir",
                 )
             )
+        if not entries:
+            issues.append(
+                ValidationIssue(
+                    severity="error" if btype == "message" else "warning",
+                    code="FHIR-BUNDLE-EMPTY",
+                    path="Bundle/entry",
+                    message="Bundle has no entries.",
+                    line=1,
+                    source="fhir",
+                )
+            )
         for idx, entry in enumerate(entries):
+            res_elem: Any = None
+            req_method = ""
             for child in entry:
                 cname = _strip_ns(child.tag)
                 if cname == "fullUrl" and child.attrib.get("value"):
                     bundle_refs.add(child.attrib["value"])
+                elif cname == "request":
+                    for rch in child:
+                        if _strip_ns(rch.tag) == "method":
+                            req_method = rch.attrib.get("value", "").upper()
                 elif cname == "resource":
                     res_children = list(child)
-                    if idx == 0 and btype == "message" and (
-                        not res_children or _strip_ns(res_children[0].tag) != "MessageHeader"
-                    ):
-                        ln, st, en = _find_xml_tag_line(content, "entry")
-                        issues.append(
-                            ValidationIssue(
-                                severity="error",
-                                code="FHIR-MESSAGE-FIRST",
-                                path="Bundle/entry[0]/resource",
-                                message="FHIR message Bundle must have a MessageHeader as entry[0].",
-                                line=ln or 1,
-                                start=st,
-                                end=en,
-                                source="fhir",
-                            )
-                        )
+                    if res_children:
+                        res_elem = res_children[0]
 
-    # Walk all XML elements for NHS Mod-11, birthDate format, and Bundle urn:uuid references
+            resource_optional = (
+                btype in ("transaction-response", "batch-response")
+                or (btype in ("transaction", "batch") and req_method in ("DELETE", "GET", "HEAD"))
+            )
+            if res_elem is None:
+                if not resource_optional:
+                    ln, st, en = _find_xml_tag_line(content, "entry")
+                    issues.append(
+                        ValidationIssue(
+                            severity="error",
+                            code="FHIR-ENTRY-RESOURCE",
+                            path=f"Bundle/entry[{idx}]/resource",
+                            message="Bundle entry is missing a <resource> element.",
+                            line=ln or 1,
+                            start=st,
+                            end=en,
+                            source="fhir",
+                        )
+                    )
+                if idx == 0 and btype == "message":
+                    ln, st, en = _find_xml_tag_line(content, "entry")
+                    issues.append(
+                        ValidationIssue(
+                            severity="error",
+                            code="FHIR-MESSAGE-FIRST",
+                            path="Bundle/entry[0]/resource",
+                            message="FHIR message Bundle must have a MessageHeader as entry[0].",
+                            line=ln or 1,
+                            start=st,
+                            end=en,
+                            source="fhir",
+                        )
+                    )
+                continue
+
+            res_local = _strip_ns(res_elem.tag)
+            if idx == 0 and btype == "message" and res_local != "MessageHeader":
+                ln, st, en = _find_xml_tag_line(content, res_local)
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        code="FHIR-MESSAGE-FIRST",
+                        path="Bundle/entry[0]/resource",
+                        message=(
+                            "FHIR message Bundle must have a MessageHeader as entry[0] "
+                            f"(found '{res_local}')."
+                        ),
+                        line=ln or 1,
+                        start=st,
+                        end=en,
+                        source="fhir",
+                    )
+                )
+            _validate_fhir_xml_resource(content, res_elem, f"Bundle/entry[{idx}]/{res_local}", issues)
+    else:
+        _validate_fhir_xml_resource(content, root, local, issues)
+
+    # Walk all XML elements for NHS Mod-11 and Bundle urn:uuid references
     for elem in root.iter():
         ename = _strip_ns(elem.tag)
         if ename == "identifier":
@@ -1696,22 +1814,6 @@ def _validate_fhir_xml(
                         code="NHS-MOD11",
                         path="identifier/value",
                         message=f"NHS number '{id_val}' fails Mod-11 checksum validation.",
-                        line=ln,
-                        start=st,
-                        end=en,
-                        source="fhir",
-                    )
-                )
-        elif ename == "birthDate":
-            bdate = elem.attrib.get("value", "").strip()
-            if bdate and not _FHIR_DATE_RE.match(bdate):
-                ln, st, en = _find_value_line(content, bdate)
-                issues.append(
-                    ValidationIssue(
-                        severity="error",
-                        code="FHIR-DATE-FORMAT",
-                        path="Patient/birthDate",
-                        message=f"Patient.birthDate '{bdate}' must use FHIR date format YYYY[-MM[-DD]].",
                         line=ln,
                         start=st,
                         end=en,
@@ -1741,6 +1843,204 @@ def _validate_fhir_xml(
         detected_kind=fhir_badge or f"FHIR · {local}",
         issues=tuple(issues),
     )
+
+
+def _xml_direct_children(elem: Any) -> dict[str, list[Any]]:
+    children: dict[str, list[Any]] = {}
+    for ch in elem:
+        children.setdefault(_strip_ns(ch.tag), []).append(ch)
+    return children
+
+
+def _xml_has_value_or_children(elems: list[Any]) -> bool:
+    for el in elems:
+        if el.attrib.get("value", "").strip() or list(el):
+            return True
+    return False
+
+
+def _validate_fhir_xml_resource(
+    content: str,
+    res_elem: Any,
+    base_path: str,
+    issues: list[ValidationIssue],
+) -> None:
+    rtype = _strip_ns(res_elem.tag)
+    if rtype not in KNOWN_FHIR_RESOURCES:
+        ln, st, en = _find_xml_tag_line(content, rtype)
+        issues.append(
+            ValidationIssue(
+                severity="error",
+                code="FHIR-RESOURCE-TYPE",
+                path=base_path,
+                message=f"Unknown FHIR R4/R4B XML resource '{rtype}'.",
+                line=ln or 1,
+                start=st,
+                end=en,
+                source="fhir",
+            )
+        )
+        return
+
+    children = _xml_direct_children(res_elem)
+    res_ln, res_st, res_en = _find_xml_tag_line(content, rtype)
+
+    if rtype == "MessageHeader":
+        if not _xml_has_value_or_children(children.get("eventCoding", [])) and not _xml_has_value_or_children(
+            children.get("eventUri", [])
+        ):
+            issues.append(
+                ValidationIssue(
+                    severity="error",
+                    code="FHIR-REQUIRED",
+                    path=f"{base_path}/eventCoding",
+                    message="MessageHeader requires <eventCoding> or <eventUri>.",
+                    line=res_ln or 1,
+                    start=res_st,
+                    end=res_en,
+                    source="fhir",
+                )
+            )
+        has_endpoint = False
+        for src in children.get("source", []):
+            src_children = _xml_direct_children(src)
+            if _xml_has_value_or_children(src_children.get("endpoint", [])):
+                has_endpoint = True
+                break
+        if not has_endpoint:
+            issues.append(
+                ValidationIssue(
+                    severity="error",
+                    code="FHIR-REQUIRED",
+                    path=f"{base_path}/source/endpoint",
+                    message="MessageHeader.source.endpoint is required.",
+                    line=res_ln or 1,
+                    start=res_st,
+                    end=res_en,
+                    source="fhir",
+                )
+            )
+    elif rtype == "Patient":
+        if not children.get("identifier") and not children.get("name"):
+            issues.append(
+                ValidationIssue(
+                    severity="warning",
+                    code="FHIR-PATIENT-ID",
+                    path=base_path,
+                    message="Patient resource has neither <identifier> nor <name>.",
+                    line=res_ln or 1,
+                    start=res_st,
+                    end=res_en,
+                    source="fhir",
+                )
+            )
+        for bd in children.get("birthDate", []):
+            bdate = bd.attrib.get("value", "").strip()
+            if bdate and not _FHIR_DATE_RE.match(bdate):
+                ln, st, en = _find_value_line(content, bdate)
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        code="FHIR-DATE-FORMAT",
+                        path=f"{base_path}/birthDate",
+                        message=f"Patient.birthDate '{bdate}' must use FHIR date format YYYY[-MM[-DD]].",
+                        line=ln or res_ln or 1,
+                        start=st,
+                        end=en,
+                        source="fhir",
+                    )
+                )
+        for dd in children.get("deceasedDateTime", []):
+            ddt = dd.attrib.get("value", "").strip()
+            if ddt and not _FHIR_DATETIME_RE.match(ddt):
+                ln, st, en = _find_value_line(content, ddt)
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        code="FHIR-DATETIME-FORMAT",
+                        path=f"{base_path}/deceasedDateTime",
+                        message=f"Patient.deceasedDateTime '{ddt}' is not a valid FHIR dateTime.",
+                        line=ln or res_ln or 1,
+                        start=st,
+                        end=en,
+                        source="fhir",
+                    )
+                )
+    elif rtype == "ServiceRequest":
+        for req in ("status", "intent", "subject"):
+            if not _xml_has_value_or_children(children.get(req, [])):
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        code="FHIR-REQUIRED",
+                        path=f"{base_path}/{req}",
+                        message=f"ServiceRequest.{req} is required.",
+                        line=res_ln or 1,
+                        start=res_st,
+                        end=res_en,
+                        source="fhir",
+                    )
+                )
+    elif rtype == "Appointment":
+        for req in ("status", "participant"):
+            if not _xml_has_value_or_children(children.get(req, [])):
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        code="FHIR-REQUIRED",
+                        path=f"{base_path}/{req}",
+                        message=f"Appointment.{req} is required.",
+                        line=res_ln or 1,
+                        start=res_st,
+                        end=res_en,
+                        source="fhir",
+                    )
+                )
+    elif rtype == "Encounter":
+        for req in ("status", "class"):
+            if not _xml_has_value_or_children(children.get(req, [])):
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        code="FHIR-REQUIRED",
+                        path=f"{base_path}/{req}",
+                        message=f"Encounter.{req} is required.",
+                        line=res_ln or 1,
+                        start=res_st,
+                        end=res_en,
+                        source="fhir",
+                    )
+                )
+    elif rtype == "Procedure":
+        for req in ("status", "subject"):
+            if not _xml_has_value_or_children(children.get(req, [])):
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        code="FHIR-REQUIRED",
+                        path=f"{base_path}/{req}",
+                        message=f"Procedure.{req} is required.",
+                        line=res_ln or 1,
+                        start=res_st,
+                        end=res_en,
+                        source="fhir",
+                    )
+                )
+    elif rtype == "OperationOutcome":
+        outcome = parse_operation_outcome(content)
+        if outcome is not None and outcome.has_error:
+            issues.append(
+                ValidationIssue(
+                    severity="warning",
+                    code="FHIR-OUTCOME-ERROR",
+                    path=base_path,
+                    message=f"OperationOutcome contains error/fatal issue: {outcome.primary_text}",
+                    line=res_ln or 1,
+                    start=res_st,
+                    end=res_en,
+                    source="fhir",
+                )
+            )
 
 
 def _validate_proms_xml(
@@ -1801,14 +2101,14 @@ def _validate_proms_xml(
         )
 
     nhs_tag, nhs_val = _get("nhsNumber", "NHS_NUMBER")
-    _, crn_val = _get("crn", "CRN", "patientId")
+    _, crn_val = _get("crn", "CRN", "unitNumber", "UNIT_NUMBER", "patientId")
     if not nhs_val and not crn_val:
         issues.append(
             ValidationIssue(
                 severity="error",
                 code="PROMS-ID-MISSING",
                 path=f"{root_local}/nhsNumber",
-                message="WPAS/PROMS payload must include at least <nhsNumber> or <crn>.",
+                message="WPAS/PROMS payload must include at least <nhsNumber>, <crn>, or <unitNumber>.",
                 line=1,
                 source="proms",
             )

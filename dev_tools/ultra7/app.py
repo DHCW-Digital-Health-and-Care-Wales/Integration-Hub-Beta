@@ -338,6 +338,7 @@ class Ultra7App(tk.Tk):
             on_mllp_mode_change=self._handle_inline_mllp_mode_change,
             on_unconfigured_endpoint=self._prompt_configure_endpoint,
             on_before_send=self._confirm_before_send,
+            on_before_batch_send=self._confirm_before_batch_send,
         )
         self.send_controls.pack(fill=tk.X, padx=4, pady=4)
 
@@ -801,6 +802,8 @@ class Ultra7App(tk.Tk):
             self.editor_pane.set_messages([])
             self._set_project_controls_enabled(False)
             self._show_welcome_or_workspace()
+            if self._validation_win is not None and self._validation_win.winfo_exists():
+                self._validation_win.run_validation()
         self._refresh_sidebar()
 
     def _load_project(self, project: Project) -> None:
@@ -813,6 +816,8 @@ class Ultra7App(tk.Tk):
         self._set_project_controls_enabled(True)
         self._refresh_endpoint_ui()
         self._update_window_title()
+        if self._validation_win is not None and self._validation_win.winfo_exists():
+            self._validation_win.run_validation()
 
     def _update_window_title(self) -> None:
         if self.current_project is None:
@@ -1039,6 +1044,9 @@ class Ultra7App(tk.Tk):
     def _get_current_endpoint(self) -> Endpoint | None:
         return self.current_project.endpoint if self.current_project is not None else None
 
+    def _get_current_project_key(self) -> str:
+        return self.current_project.name if self.current_project is not None else ""
+
     def _confirm_before_send(self, endpoint: Endpoint, messages: list[Message]) -> bool:
         if not self._prefs.validate_before_send:
             return True
@@ -1061,6 +1069,34 @@ class Ultra7App(tk.Tk):
             self._open_validation(validate_all=len(messages) > 1)
         return proceed
 
+    def _confirm_before_batch_send(self, projects: list[Project]) -> bool:
+        if not self._prefs.validate_before_send:
+            return True
+        failing: list[tuple[str, int]] = []
+        for project in projects:
+            if not project.endpoint.is_configured:
+                continue
+            enabled_msgs = [m for m in project.messages if m.enabled]
+            if not enabled_msgs:
+                continue
+            results = validate_project_messages(enabled_msgs, endpoint=project.endpoint, include_schema=True)
+            for _, msg, rep in results:
+                if not rep.is_valid:
+                    failing.append((f"{project.name} / {msg.name}", rep.error_count))
+        if not failing:
+            return True
+        total_errors = sum(count for _, count in failing)
+        preview = "\n".join(f"  • {label}: {count} error(s)" for label, count in failing[:6])
+        if len(failing) > 6:
+            preview += f"\n  … and {len(failing) - 6} more message(s)"
+        return messagebox.askyesno(
+            "Validation Errors Detected in Batch",
+            f"Found {total_errors} validation error(s) across {len(failing)} message(s) in selected projects:\n\n"
+            f"{preview}\n\n"
+            "Run batch anyway?",
+            parent=self,
+        )
+
     def _open_validation(self, validate_all: bool = False) -> None:
         if self.current_project is None:
             messagebox.showinfo("Ultra7", "Select or create a project first.")
@@ -1075,6 +1111,7 @@ class Ultra7App(tk.Tk):
             get_current_message=self.editor_pane.get_current_message_with_index,
             get_all_messages=self.editor_pane.get_messages,
             get_endpoint=self._get_current_endpoint,
+            get_project_key=self._get_current_project_key,
             on_jump_to_issue=self.editor_pane.jump_to_validation_issue,
             validate_all=validate_all,
             theme=self._theme,

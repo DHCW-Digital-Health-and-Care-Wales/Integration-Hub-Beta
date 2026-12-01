@@ -8,10 +8,11 @@ import tkinter as tk
 import unittest
 from pathlib import Path
 
-from ultra7.models import Endpoint, Message
+from ultra7.models import Endpoint, Message, Project
 from ultra7.settings import AppPreferences, load_preferences, save_preferences
 from ultra7.templates import BUILTIN_TEMPLATES, create_message_from_template
 from ultra7.ui.editor_pane import _VALIDATION_ERR_TAG, EditorPane
+from ultra7.ui.send_controls import SendControls
 from ultra7.ui.themes import get_theme
 from ultra7.ui.validation_dialog import ValidationDialog
 from ultra7.validation import (
@@ -56,6 +57,10 @@ class TestEndpointProfileInference(unittest.TestCase):
             "fhir",
         )
         self.assertEqual(infer_profile_from_endpoint(None), "auto")
+        # Malformed URL port must not raise ValueError
+        self.assertEqual(
+            infer_profile_from_endpoint(Endpoint(kind="rest", url="http://localhost:abc/ingest")), "auto"
+        )
 
 
 class TestBuiltinTemplatesValidation(unittest.TestCase):
@@ -112,6 +117,25 @@ class TestHl7Validation(unittest.TestCase):
         adt_rep = validate_message(bad_adt, "hl7", profile="risp", include_schema=False)
         self.assertIn("RISP-MSH3", {i.code for i in adt_rep.issues})
 
+        # Missing or non-string messageContent must fail under RISP profile
+        for bad_envelope in ("{}", '{"messageContent": 123}', '{"messageContent": "  "}'):
+            env_rep = validate_message(bad_envelope, "json", profile="risp", include_schema=False)
+            self.assertFalse(env_rep.is_valid)
+            self.assertIn("RISP-ENVELOPE", {i.code for i in env_rep.issues})
+
+    @unittest.skipUnless(HAS_HL7_VALIDATION_LIB, "requires hl7_validation_lib")
+    def test_risp_structure_xsd_surfaces_validation_result_failures(self) -> None:
+        # Missing required OBR/OBX content under 2_5_1 ORU_R01 XSD must surface HL7-XSD error
+        bad_oru = (
+            "MSH|^~\\&|350|7A3|WRRS|DHCW|20260115093000||ORU^R01^ORU_R01|000001|P|2.5.1\n"
+            "PID|1||9990000018^^^NHS^NH||TEST^CARYS||19850614|F\n"
+            "OBR|1||RAD0001|CHEST^Chest X-Ray\n"
+            "OBX|1|TX|IMP^Impression||Text||||||F\n"
+            "ZZZ|UNEXPECTED_SEGMENT"
+        )
+        rep = validate_message(bad_oru, "hl7", profile="risp", include_schema=True)
+        self.assertIn("HL7-XSD", {i.code for i in rep.issues})
+
     @unittest.skipUnless(HAS_HL7_VALIDATION_LIB, "requires hl7_validation_lib")
     def test_flow_xsd_and_standard_validation_via_hl7_validation_lib(self) -> None:
         valid_phw_a28 = (
@@ -164,6 +188,52 @@ class TestFhirAndXmlValidation(unittest.TestCase):
         # All issues have line numbers in formatted JSON
         for iss in rep.issues:
             self.assertIsNotNone(iss.line)
+
+    def test_fhir_json_transaction_delete_and_response_entries_do_not_require_resource(self) -> None:
+        tx_bundle = json.dumps({
+            "resourceType": "Bundle",
+            "type": "transaction",
+            "entry": [{"request": {"method": "DELETE", "url": "Patient/123"}}],
+        })
+        self.assertTrue(validate_message(tx_bundle, "json", profile="fhir").is_valid)
+
+        resp_bundle = json.dumps({
+            "resourceType": "Bundle",
+            "type": "transaction-response",
+            "entry": [{"response": {"status": "204 No Content"}}],
+        })
+        self.assertTrue(validate_message(resp_bundle, "json", profile="fhir").is_valid)
+
+    def test_fhir_xml_empty_bundle_and_resource_required_fields(self) -> None:
+        empty_msg_bundle = '<Bundle xmlns="http://hl7.org/fhir"><type value="message"/></Bundle>'
+        rep_empty = validate_message(empty_msg_bundle, "xml", profile="fhir")
+        self.assertIn("FHIR-BUNDLE-EMPTY", {i.code for i in rep_empty.issues})
+
+        empty_entry_bundle = '<Bundle xmlns="http://hl7.org/fhir"><type value="message"/><entry/></Bundle>'
+        rep_entry = validate_message(empty_entry_bundle, "xml", profile="fhir")
+        entry_codes = {i.code for i in rep_entry.issues}
+        self.assertIn("FHIR-ENTRY-RESOURCE", entry_codes)
+        self.assertIn("FHIR-MESSAGE-FIRST", entry_codes)
+
+        empty_mh = '<MessageHeader xmlns="http://hl7.org/fhir"/>'
+        mh_rep = validate_message(empty_mh, "xml", profile="fhir")
+        self.assertGreaterEqual(mh_rep.error_count, 2)
+        self.assertIn("FHIR-REQUIRED", {i.code for i in mh_rep.issues})
+
+        empty_sr = '<ServiceRequest xmlns="http://hl7.org/fhir"/>'
+        sr_rep = validate_message(empty_sr, "xml", profile="fhir")
+        self.assertEqual(sr_rep.error_count, 3)
+
+    def test_proms_xml_accepts_unit_number_identifier(self) -> None:
+        wpas_unit = (
+            "<PromsEventRequest>"
+            "<eventCode>REFERRAL</eventCode>"
+            "<UNIT_NUMBER>U998877</UNIT_NUMBER>"
+            "<SURNAME>TEST</SURNAME><FORENAME>CARYS</FORENAME>"
+            "</PromsEventRequest>"
+        )
+        rep = validate_message(wpas_unit, "xml", profile="proms_xml")
+        self.assertTrue(rep.is_valid, rep.format_text())
 
     def test_fhir_xml_catches_missing_ns_bad_nhs_and_unresolved_ref(self) -> None:
         bad_fhir_xml = (
@@ -299,6 +369,68 @@ class TestValidationUi(unittest.TestCase):
             self.assertEqual(len(dlg.tree.get_children()), 2)
         finally:
             dlg.destroy()
+
+    def test_validation_dialog_rejects_stale_jump_on_project_switch_and_tracks_reorder(self) -> None:
+        m0 = Message(name="Bad JSON", format="json", content='{"broken": ')
+        m1 = Message(name="Bad HL7", format="hl7", content="PID|1||12345")
+        current_project = ["ProjA"]
+        current_messages: list[Message] = [m0, m1]
+        jumped: list[tuple[int, str]] = []
+
+        dlg = ValidationDialog(
+            self.root,
+            get_current_message=lambda: (0, m0),
+            get_all_messages=lambda: list(current_messages),
+            get_endpoint=lambda: None,
+            get_project_key=lambda: current_project[0],
+            on_jump_to_issue=lambda idx, iss: jumped.append((idx, iss.code)),
+            validate_all=True,
+            theme=get_theme("DHCW Light"),
+        )
+        try:
+            # Reorder messages so m0 moves from index 0 to index 1 -> jump resolves to live index 1
+            current_messages[:] = [m1, m0]
+            first_id = dlg.tree.get_children()[0]
+            dlg.tree.selection_set(first_id)
+            dlg._on_double_click(None)  # type: ignore[arg-type]
+            self.assertEqual(jumped, [(1, "JSON-SYNTAX")])
+
+            # Switch project -> double-clicking stale row refreshes instead of jumping
+            jumped.clear()
+            current_project[0] = "ProjB"
+            current_messages[:] = [Message(name="Clean", format="json", content='{"ok": true}')]
+            dlg._on_double_click(None)  # type: ignore[arg-type]
+            self.assertEqual(jumped, [])
+            self.assertEqual(len(dlg.tree.get_children()), 0)
+        finally:
+            dlg.destroy()
+
+    def test_send_controls_batch_invokes_pre_send_guard(self) -> None:
+        checked: list[str] = []
+
+        def _block_batch(projs: list[Project]) -> bool:
+            checked.extend(p.name for p in projs)
+            return False
+
+        controls = SendControls(
+            self.root,
+            get_endpoint=lambda: Endpoint(),
+            get_messages=lambda: [],
+            get_selected_messages=lambda: [],
+            on_result=lambda _n, _r: None,
+            on_info=lambda _t: None,
+            on_before_batch_send=_block_batch,
+        )
+        proj = Project(
+            name="BrokenProj",
+            endpoint=Endpoint(kind="rest", url="http://127.0.0.1:8086/fhir"),
+            messages=[Message(name="Bad", format="json", content='{"broken": ')],
+        )
+        started = controls.start_batch([proj])
+        self.assertTrue(started)
+        self.assertEqual(checked, ["BrokenProj"])
+        # Worker thread must NOT have started because pre-send guard returned False
+        self.assertIsNone(controls._worker)
 
 
 if __name__ == "__main__":

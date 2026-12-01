@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import tkinter as tk
+from dataclasses import dataclass
 from tkinter import ttk
 from typing import Callable
 
@@ -29,6 +30,18 @@ _LABEL_TO_PROFILE: dict[str, ValidationProfile] = {
 }
 
 
+@dataclass(frozen=True)
+class _DiagnosticRow:
+    """Binds a diagnostic row to its originating project and message snapshot."""
+
+    project_key: str
+    msg_id: int
+    msg_name: str
+    content_snapshot: str
+    msg_index: int
+    issue: ValidationIssue
+
+
 class ValidationDialog(tk.Toplevel):
     """Inspect validation errors & warnings for the active message or all project messages."""
 
@@ -39,6 +52,7 @@ class ValidationDialog(tk.Toplevel):
         get_current_message: Callable[[], tuple[int, Message] | None],
         get_all_messages: Callable[[], list[Message]],
         get_endpoint: Callable[[], Endpoint | None],
+        get_project_key: Callable[[], str] | None = None,
         on_jump_to_issue: Callable[[int, ValidationIssue], None] | None = None,
         initial_profile: ValidationProfile = "auto",
         validate_all: bool = False,
@@ -55,9 +69,10 @@ class ValidationDialog(tk.Toplevel):
         self._get_current_message = get_current_message
         self._get_all_messages = get_all_messages
         self._get_endpoint = get_endpoint
+        self._get_project_key = get_project_key
         self._on_jump_to_issue = on_jump_to_issue
         self._validate_all_mode = validate_all
-        self._row_items: dict[str, tuple[int, ValidationIssue]] = {}
+        self._row_items: dict[str, _DiagnosticRow] = {}
         self._report_text = ""
 
         # Top control bar
@@ -183,13 +198,16 @@ class ValidationDialog(tk.Toplevel):
         )
         self._detail_box.pack(fill=tk.X, padx=12, pady=(0, 10))
 
-        self._all_entries: list[tuple[int, str, ValidationIssue]] = []
+        self._all_entries: list[_DiagnosticRow] = []
         self.bind("<Escape>", lambda _e: self.destroy())
         center_window(self, parent)
         self.run_validation()
 
     def current_profile(self) -> ValidationProfile:
         return _LABEL_TO_PROFILE.get(self._profile_var.get(), "auto")
+
+    def _current_project_key(self) -> str:
+        return self._get_project_key() if self._get_project_key is not None else ""
 
     def _validate_current(self) -> None:
         self._validate_all_mode = False
@@ -202,6 +220,7 @@ class ValidationDialog(tk.Toplevel):
     def run_validation(self) -> None:
         profile = self.current_profile()
         endpoint = self._get_endpoint()
+        project_key = self._current_project_key()
         self._all_entries.clear()
 
         if self._validate_all_mode:
@@ -217,7 +236,16 @@ class ValidationDialog(tk.Toplevel):
                 total_warn += report.warning_count
                 report_blocks.append(report.format_text(msg.name))
                 for issue in report.issues:
-                    self._all_entries.append((idx, msg.name, issue))
+                    self._all_entries.append(
+                        _DiagnosticRow(
+                            project_key=project_key,
+                            msg_id=id(msg),
+                            msg_name=msg.name,
+                            content_snapshot=msg.content,
+                            msg_index=idx,
+                            issue=issue,
+                        )
+                    )
             self._report_text = "\n\n---\n\n".join(report_blocks) if report_blocks else "No messages in project."
             self._update_summary(
                 total_err=total_err,
@@ -237,7 +265,16 @@ class ValidationDialog(tk.Toplevel):
             )
             self._report_text = single_report.format_text(msg.name)
             for issue in single_report.issues:
-                self._all_entries.append((idx, msg.name, issue))
+                self._all_entries.append(
+                    _DiagnosticRow(
+                        project_key=project_key,
+                        msg_id=id(msg),
+                        msg_name=msg.name,
+                        content_snapshot=msg.content,
+                        msg_index=idx,
+                        issue=issue,
+                    )
+                )
             self._update_summary(
                 total_err=single_report.error_count,
                 total_warn=single_report.warning_count,
@@ -277,7 +314,8 @@ class ValidationDialog(tk.Toplevel):
             allowed.add("info")
 
         sev_labels = {"error": "✗ Error", "warning": "⚠ Warning", "info": "ℹ Info"}
-        for msg_idx, msg_name, issue in self._all_entries:
+        for row in self._all_entries:
+            issue = row.issue
             if issue.severity not in allowed:
                 continue
             line_str = str(issue.line) if issue.line is not None else "—"
@@ -286,7 +324,7 @@ class ValidationDialog(tk.Toplevel):
                 tk.END,
                 values=(
                     sev_labels.get(issue.severity, issue.severity),
-                    msg_name,
+                    row.msg_name,
                     issue.code,
                     line_str,
                     issue.path,
@@ -294,7 +332,7 @@ class ValidationDialog(tk.Toplevel):
                 ),
                 tags=(issue.severity,),
             )
-            self._row_items[iid] = (msg_idx, issue)
+            self._row_items[iid] = row
 
         if not self._row_items:
             self._set_detail_text(
@@ -312,10 +350,10 @@ class ValidationDialog(tk.Toplevel):
         self._detail_box.configure(state="disabled")
 
     def _show_issue_detail(self, iid: str) -> None:
-        entry = self._row_items.get(iid)
-        if entry is None:
+        row = self._row_items.get(iid)
+        if row is None:
             return
-        _msg_idx, issue = entry
+        issue = row.issue
         loc = f"Line {issue.line}" if issue.line is not None else "Line —"
         detail = f"[{issue.severity.upper()}] {issue.code} ({issue.source}) · {loc} · {issue.path}\n{issue.message}"
         self._set_detail_text(detail)
@@ -326,14 +364,31 @@ class ValidationDialog(tk.Toplevel):
             return
         self._show_issue_detail(sel[0])
 
+    def _resolve_live_message_index(self, row: _DiagnosticRow) -> int | None:
+        """Resolve *row* against the live project/message list, rejecting stale or edited targets."""
+        if self._current_project_key() != row.project_key:
+            return None
+        live_messages = self._get_all_messages()
+        for idx, msg in enumerate(live_messages):
+            if id(msg) == row.msg_id:
+                return idx if msg.content == row.content_snapshot else None
+        for idx, msg in enumerate(live_messages):
+            if msg.name == row.msg_name and msg.content == row.content_snapshot:
+                return idx
+        return None
+
     def _on_double_click(self, _event: tk.Event) -> None:
         sel = self.tree.selection()
         if not sel:
             return
-        entry = self._row_items.get(sel[0])
-        if entry is not None and self._on_jump_to_issue is not None:
-            msg_idx, issue = entry
-            self._on_jump_to_issue(msg_idx, issue)
+        row = self._row_items.get(sel[0])
+        if row is None or self._on_jump_to_issue is None:
+            return
+        live_idx = self._resolve_live_message_index(row)
+        if live_idx is None:
+            self.run_validation()
+            return
+        self._on_jump_to_issue(live_idx, row.issue)
 
     def _copy_report(self) -> None:
         self.clipboard_clear()

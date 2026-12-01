@@ -53,6 +53,7 @@ class SendControls(ttk.Frame):
         on_mllp_mode_change: Callable[[MllpMode], None] | None = None,
         on_unconfigured_endpoint: Callable[[], bool] | None = None,
         on_before_send: Callable[[Endpoint, list[Message]], bool] | None = None,
+        on_before_batch_send: Callable[[list[Project]], bool] | None = None,
     ) -> None:
         super().__init__(parent)
         self._get_endpoint = get_endpoint
@@ -64,6 +65,7 @@ class SendControls(ttk.Frame):
         self._on_mllp_mode_change = on_mllp_mode_change
         self._on_unconfigured_endpoint = on_unconfigured_endpoint
         self._on_before_send = on_before_send
+        self._on_before_batch_send = on_before_batch_send
         self._queue: queue.Queue[_ResultItem] = queue.Queue()
         self._cancel_event = threading.Event()
         self._worker: threading.Thread | None = None
@@ -235,6 +237,15 @@ class SendControls(ttk.Frame):
         """Run multiple projects sequentially off the UI thread. Returns False if busy."""
         if self._worker is not None:
             return False
+        if self._on_before_batch_send is not None:
+            if not self._on_before_batch_send(projects):
+                return True
+        elif self._on_before_send is not None:
+            for project in projects:
+                enabled_msgs = [m for m in project.messages if m.enabled]
+                if enabled_msgs and project.endpoint.is_configured:
+                    if not self._on_before_send(project.endpoint, enabled_msgs):
+                        return True
         self._cancel_event = threading.Event()
         self._set_running(True, "Running batch…")
         self._worker = threading.Thread(
