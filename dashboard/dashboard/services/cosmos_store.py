@@ -31,9 +31,11 @@ import time
 from typing import Any
 from urllib.parse import urlparse
 
+from azure.core import MatchConditions
 from azure.core.exceptions import AzureError, ServiceRequestError, ServiceResponseError
 from azure.cosmos import CosmosClient, PartitionKey
 from azure.cosmos.exceptions import (
+    CosmosAccessConditionFailedError,
     CosmosHttpResponseError,
     CosmosResourceExistsError,
     CosmosResourceNotFoundError,
@@ -89,6 +91,10 @@ def _note_operation_failure(exc: AzureError) -> None:
 
 class CosmosUnavailableError(RuntimeError):
     """Raised by strict reads when Cosmos is not configured or the read fails."""
+
+
+class CosmosConflictError(RuntimeError):
+    """Raised by conditional writes when the stored document's ETag changed concurrently."""
 
 
 def is_configured() -> bool:
@@ -187,6 +193,38 @@ def _resolve_container() -> Any | None:
         return None
 
 
+def get_document_with_etag(pk: str, doc_id: str, *, strict: bool = False) -> tuple[dict | None, str | None]:
+    """Read a single document and its Cosmos ``_etag`` by partition key and id.
+
+    Returns ``(payload, etag)`` where ``payload`` has Cosmos system fields and
+    routing keys stripped, or ``(None, None)`` when the document does not exist
+    (404), Cosmos is unconfigured, or a non-strict read fails. With
+    ``strict=True``, unavailable/error cases raise :class:`CosmosUnavailableError`
+    while 404 still returns ``(None, None)``.
+    """
+    container = _get_container()
+    if container is None:
+        if strict and is_configured():
+            raise CosmosUnavailableError(f"Cosmos container unavailable while reading {pk}/{doc_id}.")
+        return None, None
+
+    try:
+        item = container.read_item(item=doc_id, partition_key=pk)
+    except CosmosResourceNotFoundError:
+        return None, None
+    except AzureError as exc:
+        log.warning("Failed to read Cosmos document %s/%s: %s", pk, doc_id, exc)
+        _note_operation_failure(exc)
+        if strict:
+            raise CosmosUnavailableError(f"Failed to read Cosmos document {pk}/{doc_id}.") from exc
+        return None, None
+
+    raw_etag = item.get("_etag")
+    etag = str(raw_etag) if raw_etag is not None else None
+    payload = {k: v for k, v in item.items() if k not in _RESERVED_KEYS and not k.startswith("_")}
+    return payload, etag
+
+
 def get_document(pk: str, doc_id: str, *, strict: bool = False) -> dict | None:
     """Read a single document by partition key and id.
 
@@ -196,24 +234,8 @@ def get_document(pk: str, doc_id: str, *, strict: bool = False) -> dict | None:
     :class:`CosmosUnavailableError` instead (while 404 still returns ``None``), so
     write paths can distinguish a missing document from a transient Cosmos outage.
     """
-    container = _get_container()
-    if container is None:
-        if strict and is_configured():
-            raise CosmosUnavailableError(f"Cosmos container unavailable while reading {pk}/{doc_id}.")
-        return None
-
-    try:
-        item = container.read_item(item=doc_id, partition_key=pk)
-    except CosmosResourceNotFoundError:
-        return None
-    except AzureError as exc:
-        log.warning("Failed to read Cosmos document %s/%s: %s", pk, doc_id, exc)
-        _note_operation_failure(exc)
-        if strict:
-            raise CosmosUnavailableError(f"Failed to read Cosmos document {pk}/{doc_id}.") from exc
-        return None
-
-    return {k: v for k, v in item.items() if k not in _RESERVED_KEYS and not k.startswith("_")}
+    doc, _ = get_document_with_etag(pk, doc_id, strict=strict)
+    return doc
 
 
 def query_documents(pk: str, *, strict: bool = False) -> list[dict]:
@@ -277,6 +299,61 @@ def upsert_document(pk: str, doc_id: str, data: dict, doc_type: str | None = Non
         container.upsert_item(body=document)
     except AzureError as exc:
         log.error("Failed to persist Cosmos document %s/%s: %s", pk, doc_id, exc)
+        _note_operation_failure(exc)
+        return False
+
+    return True
+
+
+def replace_document(
+    pk: str,
+    doc_id: str,
+    data: dict,
+    etag: str | None,
+    doc_type: str | None = None,
+) -> bool:
+    """Conditionally create or replace a document using optimistic concurrency.
+
+    When *etag* is ``None``, creates the document with ``create_item`` and raises
+    :class:`CosmosConflictError` on HTTP 409 (another writer created it first).
+    When *etag* is provided, replaces the document with ``If-Match`` and raises
+    :class:`CosmosConflictError` on HTTP 412 (another writer updated it first).
+    Returns ``True`` on success (or when Cosmos is unconfigured) and ``False`` on
+    transient storage failures.
+    """
+    container = _get_container()
+    if container is None:
+        if is_configured():
+            log.error("Cannot conditionally persist Cosmos document %s/%s — container unavailable", pk, doc_id)
+            return False
+        return True
+
+    document = {k: v for k, v in data.items() if k not in _RESERVED_KEYS and not k.startswith("_")}
+    document["id"] = doc_id
+    document["pk"] = pk
+    if doc_type is not None:
+        document["type"] = doc_type
+
+    try:
+        if etag is None:
+            container.create_item(body=document)
+        else:
+            container.replace_item(
+                item=doc_id,
+                body=document,
+                etag=etag,
+                match_condition=MatchConditions.IfNotModified,
+            )
+    except (CosmosResourceExistsError, CosmosAccessConditionFailedError) as exc:
+        raise CosmosConflictError(f"Concurrent modification detected on Cosmos document {pk}/{doc_id}.") from exc
+    except CosmosHttpResponseError as exc:
+        if getattr(exc, "status_code", None) in (409, 412):
+            raise CosmosConflictError(f"Concurrent modification detected on Cosmos document {pk}/{doc_id}.") from exc
+        log.error("Failed to conditionally persist Cosmos document %s/%s: %s", pk, doc_id, exc)
+        _note_operation_failure(exc)
+        return False
+    except AzureError as exc:
+        log.error("Failed to conditionally persist Cosmos document %s/%s: %s", pk, doc_id, exc)
         _note_operation_failure(exc)
         return False
 

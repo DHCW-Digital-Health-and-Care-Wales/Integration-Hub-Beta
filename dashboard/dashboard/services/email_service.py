@@ -189,7 +189,12 @@ def _is_throttling_error(exc: Exception) -> bool:
     return getattr(response, "status_code", None) == 429
 
 
-def send_alert_email(subject: str, html_body: str) -> bool:
+def send_alert_email(
+    subject: str,
+    html_body: str,
+    *,
+    before_retry: Callable[[], bool] | None = None,
+) -> bool:
     """Send an HTML alert email via Azure Communication Services.
 
     Returns True on success, False otherwise (never raises). Callers should
@@ -199,6 +204,8 @@ def send_alert_email(subject: str, html_body: str) -> bool:
     Retries with backoff on ACS 429 (TooManyRequests) responses, since the ACS
     Email sandbox domain has a low, fixed per-minute/per-hour send quota that
     multiple alarms firing in the same evaluation cycle can easily exceed.
+    If *before_retry* is provided, it is called before each retry attempt to
+    renew/verify lease ownership; returning ``False`` aborts retrying cleanly.
     """
     if not config.ALERT_EMAIL_ENABLED:
         return False
@@ -242,6 +249,9 @@ def send_alert_email(subject: str, html_body: str) -> bool:
                         exc,
                     )
                     time.sleep(wait_seconds)
+                    if before_retry is not None and not before_retry():
+                        log.info("Aborting alert email retry (%s) — lease ownership lost", subject)
+                        return False
                     continue
                 raise
     except Exception as exc:

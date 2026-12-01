@@ -165,3 +165,9 @@ SPLASH_SCREEN_ENABLED = os.getenv("SPLASH_SCREEN_ENABLED", "true").lower() == "t
 # Contacts — how many days a soft-deleted contact is kept before being permanently
 # purged from Cosmos (if not restored in the meantime).
 CONTACT_RETENTION_DAYS = int(os.getenv("CONTACT_RETENTION_DAYS", "90"))
+
+# ---------------------------------------------------------------------------
+# Background alarm evaluation (24/7 alerting independent of browser traffic)
+# ---------------------------------------------------------------------------
+ALARM_BACKGROUND_EVAL_ENABLED = os.getenv("ALARM_BACKGROUND_EVAL_ENABLED", "true").lower() == "true"
+ALARM_BACKGROUND_EVAL_INTERVAL_SECONDS = max(30, int(os.getenv("ALARM_BACKGROUND_EVAL_INTERVAL_SECONDS", "60")))
