@@ -258,7 +258,7 @@ class TestDurationComputation(unittest.TestCase):
         self.assertAlmostEqual(result["duration_ms"], 2000.0)
         self.assertIn("2024-01-01", result["start_time"])
 
-    def test_ok_is_false_when_no_spans(self) -> None:
+    def test_ok_is_true_when_logs_or_exceptions_exist_without_spans(self) -> None:
         columns = [
             "TimeGenerated",
             "itemType",
@@ -274,17 +274,28 @@ class TestDurationComputation(unittest.TestCase):
             "message",
         ]
         ts = datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
-        rows = [
-            [ts, "AppTraces", "some log", None, None, None, None, None, None, "app", 1, "some log"],
-        ]
-        table = FakeTable(columns, rows)
+        log_table = FakeTable(
+            columns,
+            [[ts, "AppTraces", "some log", None, None, None, None, None, None, "worker-app", 1, "some log"]],
+        )
+        exc_table = FakeTable(
+            columns,
+            [[ts, "AppExceptions", "ValueError", None, None, None, None, None, None, "worker-app", 3, "boom"]],
+        )
         with (
             patch.object(traces.config, "AZURE_LOG_ANALYTICS_WORKSPACE_ID", "ws-id"),
             patch("dashboard.services.traces._get_logs_client") as mock_factory,
         ):
-            mock_factory.return_value = _make_client([table])
-            result = get_trace("op000")
-        self.assertFalse(result["ok"])
+            mock_factory.return_value = _make_client([log_table])
+            log_result = get_trace("op000")
+            mock_factory.return_value = _make_client([exc_table])
+            exc_result = get_trace("op001")
+        self.assertTrue(log_result["ok"])
+        self.assertEqual(log_result["spans"], [])
+        self.assertEqual(len(log_result["logs"]), 1)
+        self.assertTrue(exc_result["ok"])
+        self.assertEqual(exc_result["spans"], [])
+        self.assertEqual(len(exc_result["exceptions"]), 1)
 
 
 class TestErrorHandling(unittest.TestCase):

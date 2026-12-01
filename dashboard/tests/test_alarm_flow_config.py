@@ -120,7 +120,7 @@ class TestFlowConfigPageGet:
     ) -> None:
         with patch("dashboard.routes.alarm_config.email_alerts_configured", return_value=False):
             response = client.get("/alarms/config?flow=phw-to-mpi")
-        assert b"Configure SMTP in .env to enable" in response.data
+        assert b"Configure Azure Communication Services email settings to enable" in response.data
 
     def test_custom_workflow_id_is_accepted_as_new_flow(
         self, client: FlaskClient, saves: dict[int, MagicMock]

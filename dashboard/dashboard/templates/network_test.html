@@ -223,12 +223,12 @@
     var dns = result.dns || {};
     document.getElementById('network-test-result-dns').textContent = dns.resolved
       ? ((dns.addresses || []).join(', ') || '—')
-      : ('{{ _("Failed") }}' + (dns.error ? ' — ' + dns.error : ''));
+      : ({{ _("Failed") | tojson }} + (dns.error ? ' — ' + dns.error : ''));
 
     var attempts = result.attempts || [];
     document.getElementById('network-test-result-attempts').textContent = attempts.length
-      ? '{{ _("Attempts") }}: ' + attempts.map(function (a, i) {
-          return '#' + (i + 1) + ' ' + (a.success ? fmtLatency(a.latency_ms) : (a.error || '{{ _("failed") }}'));
+      ? {{ _("Attempts") | tojson }} + ': ' + attempts.map(function (a, i) {
+          return '#' + (i + 1) + ' ' + (a.success ? fmtLatency(a.latency_ms) : (a.error || {{ _("failed") | tojson }}));
         }).join('   ')
       : '';
 
@@ -240,9 +240,9 @@
   // --- Endpoint list (latest result per host:port) --------------------------
 
   var METRICS = [
-    { id: 'avg', label: '{{ _("Avg Latency") }}', icon: 'bi-stopwatch' },
-    { id: 'minmax', label: '{{ _("Min / Max") }}', icon: 'bi-arrows-collapse' },
-    { id: 'loss', label: '{{ _("Packet Loss") }}', icon: 'bi-graph-down' }
+    { id: 'avg', label: {{ _("Avg Latency") | tojson }}, icon: 'bi-stopwatch' },
+    { id: 'minmax', label: {{ _("Min / Max") | tojson }}, icon: 'bi-arrows-collapse' },
+    { id: 'loss', label: {{ _("Packet Loss") | tojson }}, icon: 'bi-graph-down' }
   ];
 
   var expandedKey = null;       // host:port of the currently expanded row, or null
@@ -252,8 +252,8 @@
   function statusCell(latest) {
     if (!latest || latest.success === undefined) return '<span style="color:var(--text-muted);">—</span>';
     return latest.success
-      ? '<span style="color:var(--accent-green);"><i class="bi bi-check-circle-fill"></i> {{ _("Reachable") }}</span>'
-      : '<span style="color:var(--accent-red);"><i class="bi bi-x-circle-fill"></i> {{ _("Unreachable") }}</span>';
+      ? '<span style="color:var(--accent-green);"><i class="bi bi-check-circle-fill"></i> ' + escapeHtml({{ _("Reachable") | tojson }}) + '</span>'
+      : '<span style="color:var(--accent-red);"><i class="bi bi-x-circle-fill"></i> ' + escapeHtml({{ _("Unreachable") | tojson }}) + '</span>';
   }
 
   function parseJsonResponse(response) {
@@ -295,7 +295,7 @@
       .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
-          showError(res.data.error || '{{ _("Failed to delete endpoint data.") }}');
+          showError(res.data.error || {{ _("Failed to delete endpoint data.") | tojson }});
           return;
         }
         // The endpoint disappears from the list entirely once its history is gone.
@@ -304,7 +304,7 @@
         return refreshEndpointList();
       })
       .catch(function () {
-        showError('{{ _("Could not reach the dashboard API — check your connection and try again.") }}');
+        showError({{ _("Could not reach the dashboard API — check your connection and try again.") | tojson }});
       });
   }
 
@@ -334,7 +334,7 @@
 
   function exportEndpointData(host, port, samples) {
     if (!samples.length) {
-      showError('{{ _("No history to export for this endpoint yet.") }}');
+      showError({{ _("No history to export for this endpoint yet.") | tojson }});
       return;
     }
     showError('');
@@ -369,18 +369,18 @@
         '<div class="d-flex align-items-center justify-content-between gap-2 mb-2">' +
           '<div class="d-flex align-items-center gap-2" id="metric-btns-' + id + '"></div>' +
           '<div class="d-flex align-items-center gap-2">' +
-            '<button type="button" class="btn-dash btn-dash--sm" id="export-btn-' + id + '" title="{{ _("Export this endpoint\u2019s history as CSV") }}">' +
-              '<i class="bi bi-download"></i> {{ _("Export") }}' +
+            '<button type="button" class="btn-dash btn-dash--sm" id="export-btn-' + id + '" title="' + escapeHtml({{ _("Export this endpoint\u2019s history as CSV") | tojson }}) + '">' +
+              '<i class="bi bi-download"></i> ' + escapeHtml({{ _("Export") | tojson }}) +
             '</button>' +
-            '<button type="button" class="btn-dash btn-dash--sm" id="delete-btn-' + id + '" title="{{ _("Delete stored history for this endpoint") }}">' +
-              '<i class="bi bi-trash3"></i> {{ _("Delete Data") }}' +
+            '<button type="button" class="btn-dash btn-dash--sm" id="delete-btn-' + id + '" title="' + escapeHtml({{ _("Delete stored history for this endpoint") | tojson }}) + '">' +
+              '<i class="bi bi-trash3"></i> ' + escapeHtml({{ _("Delete Data") | tojson }}) +
             '</button>' +
           '</div>' +
         '</div>' +
         '<div style="position:relative; width:100%; height:220px;">' +
           '<canvas id="chart-' + id + '" style="width:100%; height:100%;"></canvas>' +
           '<div class="no-data" style="display:none; position:absolute; inset:0; align-items:center; justify-content:center;" id="chart-empty-' + id + '">' +
-            '<span style="color:var(--text-muted); font-size:0.8rem;">{{ _("No history yet — run the test a few more times.") }}</span>' +
+            '<span style="color:var(--text-muted); font-size:0.8rem;">' + escapeHtml({{ _("No history yet — run the test a few more times.") | tojson }}) + '</span>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -397,7 +397,7 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-dash btn-dash--sm' + (m.id === activeMetric ? ' active' : '');
-      btn.innerHTML = '<i class="bi ' + m.icon + '"></i> ' + m.label;
+      btn.innerHTML = '<i class="bi ' + m.icon + '"></i> ' + escapeHtml(m.label);
       btn.addEventListener('click', function () {
         rowMetric[key] = m.id;
         Array.prototype.forEach.call(btnContainer.children, function (b) { b.classList.remove('active'); });
@@ -417,7 +417,7 @@
     });
 
     document.getElementById('delete-btn-' + id).addEventListener('click', function () {
-      if (!window.confirm('{{ _("Delete all stored test history for") }} ' + host + ':' + port + '? {{ _("This cannot be undone.") }}')) {
+      if (!window.confirm({{ _("Delete all stored test history for") | tojson }} + ' ' + host + ':' + port + '? ' + {{ _("This cannot be undone.") | tojson }})) {
         return;
       }
       deleteEndpointData(host, port);
@@ -489,7 +489,7 @@
       var rerunBtn = document.createElement('button');
       rerunBtn.type = 'button';
       rerunBtn.className = 'btn-dash btn-dash--sm';
-      rerunBtn.title = '{{ _("Run test for this endpoint") }}';
+      rerunBtn.title = {{ _("Run test for this endpoint") | tojson }};
       rerunBtn.innerHTML = '<i class="bi bi-arrow-repeat"></i>';
       rerunBtn.addEventListener('click', function (event) {
         event.stopPropagation();
@@ -524,7 +524,7 @@
     if (triggerBtn) {
       originalHtml = triggerBtn.innerHTML;
       triggerBtn.disabled = true;
-      triggerBtn.innerHTML = '<i class="bi bi-arrow-repeat spin-icon"></i>' + (triggerBtn === runTestBtn ? ' {{ _("Testing…") }}' : '');
+      triggerBtn.innerHTML = '<i class="bi bi-arrow-repeat spin-icon"></i>' + (triggerBtn === runTestBtn ? ' ' + escapeHtml({{ _("Testing…") | tojson }}) : '');
     }
 
     return fetch('/api/network-test/run', {
@@ -535,7 +535,7 @@
       .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
-          showError(res.data.error || '{{ _("Test failed.") }}');
+          showError(res.data.error || {{ _("Test failed.") | tojson }});
           return;
         }
         // Show the result straight away — it must not depend on the history store
@@ -551,7 +551,7 @@
         return refreshEndpointList();
       })
       .catch(function () {
-        showError('{{ _("Could not reach the dashboard API — check your connection and try again.") }}');
+        showError({{ _("Could not reach the dashboard API — check your connection and try again.") | tojson }});
       })
       .finally(function () {
         // The button may already have been discarded by refreshEndpointList()'s
@@ -569,7 +569,7 @@
     var port = document.getElementById('target-port').value.trim();
 
     if (!host || !port) {
-      showError('{{ _("Enter a host and port, or pick one from the dropdowns above.") }}');
+      showError({{ _("Enter a host and port, or pick one from the dropdowns above.") | tojson }});
       return;
     }
 

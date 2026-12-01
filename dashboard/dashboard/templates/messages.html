@@ -20,7 +20,7 @@
       </h1>
       <p class="page-subtitle">{{ _("Messages processed today via Application Insights custom events") }}</p>
     </div>
-    <a href="{{ url_for('messages_page') }}" class="btn-dash">
+    <a href="{{ url_for('messages_page', entity_type=entity_type, entity_name=entity_name) if (entity_type and entity_name) else url_for('messages_page') }}" class="btn-dash">
       <i class="bi bi-arrow-repeat"></i> {{ _("Refresh") }}
     </a>
   </div>

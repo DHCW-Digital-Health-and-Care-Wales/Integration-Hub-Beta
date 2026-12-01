@@ -25,11 +25,11 @@
   </div>
 
   {% if exceptions %}
-  <!-- Summary bar -->
+  <!-- Summary bar (Azure App Insights SeverityLevel: 4=Critical, 3=Error, 2=Warning, 1=Info, 0=Verbose) -->
   <div class="kpi-strip stagger-children mb-3" style="grid-template-columns: repeat(auto-fit, minmax(150px,1fr))">
-    {% set sev1 = exceptions | selectattr('severity', 'equalto', 1) | list | length %}
-    {% set sev2 = exceptions | selectattr('severity', 'equalto', 2) | list | length %}
+    {% set sev4 = exceptions | selectattr('severity', 'equalto', 4) | list | length %}
     {% set sev3 = exceptions | selectattr('severity', 'equalto', 3) | list | length %}
+    {% set sev2 = exceptions | selectattr('severity', 'equalto', 2) | list | length %}
     <a href="#exception-log" onclick="clearSeverityFilter();return false;" class="kpi-card kpi-card--link kpi-card--active" data-sev-kpi="all">
       <div class="kpi-icon red"><i class="bi bi-x-octagon-fill"></i></div>
       <div class="kpi-body">
@@ -37,25 +37,25 @@
         <div class="kpi-label">{{ _("Total Exceptions") }}</div>
       </div>
     </a>
-    <a href="#exception-log" onclick="setSeverityFilter(1);return false;" class="kpi-card kpi-card--link" data-sev-kpi="1">
+    <a href="#exception-log" onclick="setSeverityFilter(4);return false;" class="kpi-card kpi-card--link" data-sev-kpi="4">
       <div class="kpi-icon red"><i class="bi bi-exclamation-octagon"></i></div>
       <div class="kpi-body">
-        <div class="kpi-number">{{ sev1 }}</div>
-        <div class="kpi-label">{{ _("Critical (Sev 1)") }}</div>
-      </div>
-    </a>
-    <a href="#exception-log" onclick="setSeverityFilter(2);return false;" class="kpi-card kpi-card--link" data-sev-kpi="2">
-      <div class="kpi-icon amber"><i class="bi bi-exclamation-circle"></i></div>
-      <div class="kpi-body">
-        <div class="kpi-number">{{ sev2 }}</div>
-        <div class="kpi-label">{{ _("Error (Sev 2)") }}</div>
+        <div class="kpi-number">{{ sev4 }}</div>
+        <div class="kpi-label">{{ _("Critical (Sev 4)") }}</div>
       </div>
     </a>
     <a href="#exception-log" onclick="setSeverityFilter(3);return false;" class="kpi-card kpi-card--link" data-sev-kpi="3">
-      <div class="kpi-icon blue"><i class="bi bi-info-circle"></i></div>
+      <div class="kpi-icon amber"><i class="bi bi-exclamation-circle"></i></div>
       <div class="kpi-body">
         <div class="kpi-number">{{ sev3 }}</div>
-        <div class="kpi-label">{{ _("Warning (Sev 3)") }}</div>
+        <div class="kpi-label">{{ _("Error (Sev 3)") }}</div>
+      </div>
+    </a>
+    <a href="#exception-log" onclick="setSeverityFilter(2);return false;" class="kpi-card kpi-card--link" data-sev-kpi="2">
+      <div class="kpi-icon blue"><i class="bi bi-info-circle"></i></div>
+      <div class="kpi-body">
+        <div class="kpi-number">{{ sev2 }}</div>
+        <div class="kpi-label">{{ _("Warning (Sev 2)") }}</div>
       </div>
     </a>
   </div>
@@ -83,7 +83,7 @@
             <div class="exception-meta">
               {% if exc.app %}<span><i class="bi bi-app"></i> {{ exc.app }}</span>{% endif %}
               <span><i class="bi bi-clock"></i> {{ exc.timestamp | replace('T', ' ') | truncate(19, True, '') }}</span>
-              <span class="status-badge {% if exc.severity == 1 %}critical{% elif exc.severity == 2 %}warning{% else %}unknown{% endif %}">
+              <span class="status-badge {% if exc.severity == 4 %}critical{% elif exc.severity == 3 %}warning{% else %}unknown{% endif %}">
                 {{ _("Sev") }} {{ exc.severity }}
               </span>
             </div>

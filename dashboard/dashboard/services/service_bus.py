@@ -530,15 +530,12 @@ def get_message_metrics(
             safe_queue = re.sub(r"[^a-zA-Z0-9\-_]", "", entity_name)
             if not safe_queue:
                 return empty
-            entity_filter_kql = f"| where ResourceId contains '/queues/{safe_queue}'\n"
+            entity_filter_kql = f"| where ResourceId endswith '/queues/{safe_queue}'\n"
         elif safe_entity_type == "topic":
             safe_topic = re.sub(r"[^a-zA-Z0-9\-_]", "", entity_name)
             if not safe_topic:
                 return empty
-            entity_filter_kql = (
-                f"| where ResourceId contains '/topics/{safe_topic}'\n"
-                "| where ResourceId !contains '/subscriptions/'\n"
-            )
+            entity_filter_kql = f"| where ResourceId endswith '/topics/{safe_topic}'\n"
         elif safe_entity_type == "subscription":
             if "/" not in entity_name:
                 return empty
@@ -548,8 +545,7 @@ def get_message_metrics(
             if not safe_topic or not safe_subscription:
                 return empty
             entity_filter_kql = (
-                f"| where ResourceId contains '/topics/{safe_topic}/'\n"
-                f"| where ResourceId contains '/subscriptions/{safe_subscription}'\n"
+                f"| where ResourceId endswith '/topics/{safe_topic}/subscriptions/{safe_subscription}'\n"
             )
 
     # Scope to this environment's Service Bus namespace so that results are not

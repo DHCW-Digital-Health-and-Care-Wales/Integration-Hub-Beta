@@ -156,11 +156,14 @@ babel = Babel(
 
 @app.context_processor
 def inject_language() -> dict:
-    """Inject the current language code and environment label into every template context."""
+    """Inject language, environment label, and queue thresholds into every template context."""
     return {
         "current_lang": session.get("lang", config.DEFAULT_LANGUAGE),
         "environment_label": config.ENVIRONMENT_LABEL,
         "environment_color": config.ENVIRONMENT_COLOR,
+        "queue_warning_threshold": config.QUEUE_WARNING_THRESHOLD,
+        "queue_critical_threshold": config.QUEUE_CRITICAL_THRESHOLD,
+        "dlq_warning_threshold": config.DLQ_WARNING_THRESHOLD,
     }
 
 

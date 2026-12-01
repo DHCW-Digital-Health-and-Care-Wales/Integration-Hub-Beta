@@ -138,7 +138,37 @@ def test_get_message_metrics_uses_shared_logs_client_without_tolower() -> None:
     query = mock_client.query_workspace.call_args.kwargs["query"]
     assert "tolower(" not in query
     assert "Resource =~ 'sbns-dev'" in query
-    assert "ResourceId contains '/queues/pre-phw-transform'" in query
+    assert "ResourceId endswith '/queues/pre-phw-transform'" in query
+
+
+def test_get_message_metrics_uses_exact_suffix_for_topics_and_subscriptions() -> None:
+    from azure.monitor.query import LogsQueryStatus  # noqa: PLC0415
+
+    from dashboard.services import service_bus  # noqa: PLC0415
+
+    mock_client = MagicMock()
+    mock_client.query_workspace.return_value = SimpleNamespace(
+        status=LogsQueryStatus.SUCCESS,
+        tables=[SimpleNamespace(rows=[])],
+    )
+
+    with (
+        patch.object(service_bus.config, "AZURE_LOG_ANALYTICS_WORKSPACE_ID", "ws-1"),
+        patch.object(service_bus.config, "AZURE_SERVICE_BUS_NAMESPACE", "sbns-dev"),
+        patch("dashboard.services.service_bus._get_logs_client", return_value=mock_client),
+    ):
+        service_bus.get_message_metrics(timespan_hours=6, entity_type="topic", entity_name="sbt-phw")
+        topic_query = mock_client.query_workspace.call_args.kwargs["query"]
+
+        service_bus.get_message_metrics(
+            timespan_hours=6, entity_type="subscription", entity_name="sbt-phw/sbs-phw-tfmr"
+        )
+        sub_query = mock_client.query_workspace.call_args.kwargs["query"]
+
+    assert "ResourceId endswith '/topics/sbt-phw'" in topic_query
+    assert "contains '/topics/" not in topic_query
+    assert "ResourceId endswith '/topics/sbt-phw/subscriptions/sbs-phw-tfmr'" in sub_query
+    assert "contains '/subscriptions/" not in sub_query
 
 
 def test_demo_mode_namespace_snapshot_includes_topics_subscriptions_and_consumers() -> None:

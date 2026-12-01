@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/pause_macros.html" import pause_note, pause_action with context %}
 
-{% block title %}{{ _("Alarm 2 \u2014 Outgoing Message Volume") }}{% endblock %}
+{% block title %}{{ _("Alarm 2 \u2014 Outgoing Inactivity") }}{% endblock %}
 
 {% block content %}
 <div class="page-wrapper">
@@ -10,10 +10,10 @@
     <div>
       <h1 class="page-title">
         <i class="bi bi-alarm" style="color:var(--accent-amber)"></i>
-        {{ _("Alarm 2 \u2014 Outgoing Message Volume") }}
+        {{ _("Alarm 2 \u2014 Outgoing Inactivity") }}
       </h1>
       <p class="page-subtitle">
-        {{ _("Fires when the count of outgoing messages sent falls at or below the configured threshold") }}
+        {{ _("Fires when no outgoing messages are sent within the configured inactivity threshold") }}
       </p>
     </div>
     <div class="d-flex align-items-center gap-2">
@@ -56,7 +56,7 @@
   <div class="dash-card">
     <div class="no-data" style="padding:3rem; text-align:center;">
       <i class="bi bi-check-circle-fill" style="font-size:2.5rem; color:var(--accent-green); opacity:0.85;"></i>
-      <p style="margin-top:1rem; color:var(--text-muted);">{{ _("All monitored flows are within their message volume threshold.") }}</p>
+      <p style="margin-top:1rem; color:var(--text-muted);">{{ _("All monitored flows are within their outgoing inactivity threshold.") }}</p>
     </div>
   </div>
   {% endif %}

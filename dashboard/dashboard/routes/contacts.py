@@ -122,6 +122,8 @@ def api_contact(contact_id: str) -> tuple[Response, int] | Response:
             return jsonify({"error": "JSON body must be an object"}), 400
         try:
             contact = contacts_store.update_contact(contact_id, payload)
+        except contacts_store.ContactNotFoundError as exc:
+            return jsonify({"error": exc.safe_message}), 404
         except contacts_store.InvalidContactError as exc:
             return jsonify({"error": exc.safe_message}), 400
         except contacts_store.ContactPersistenceError as exc:

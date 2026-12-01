@@ -1673,10 +1673,12 @@ a.kpi-card--active {
 .qmv-value.critical { color: var(--accent-red); }
 .qmv-value.ok       { color: var(--accent-green); }
 
-/* ---------- Exceptions page ---------- */
-.exc-severity-1 { border-left-color: var(--accent-red) !important; }
-.exc-severity-2 { border-left-color: var(--accent-amber) !important; }
-.exc-severity-3 { border-left-color: var(--text-muted) !important; }
+/* ---------- Exceptions page (App Insights SeverityLevel: 4=Critical, 3=Error, 2=Warning, 1=Info, 0=Verbose) ---------- */
+.exc-severity-4 { border-left-color: var(--accent-red) !important; }
+.exc-severity-3 { border-left-color: var(--accent-amber) !important; }
+.exc-severity-2 { border-left-color: var(--accent-blue) !important; }
+.exc-severity-1,
+.exc-severity-0 { border-left-color: var(--text-muted) !important; }
 
 .exception-full-msg {
   font-size: 0.78rem;
