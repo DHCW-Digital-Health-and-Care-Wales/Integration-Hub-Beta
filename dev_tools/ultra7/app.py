@@ -45,7 +45,9 @@ from ultra7.ui.themes import (
     get_semantic_colors,
     get_theme,
 )
+from ultra7.ui.validation_dialog import ValidationDialog
 from ultra7.ui.widgets import StatusPill, WelcomePanel, attach_tooltip, create_app_icon
+from ultra7.validation import validate_project_messages
 
 # DHCW brand colours.
 DHCW_NAVY = "#1B294A"
@@ -95,6 +97,7 @@ class Ultra7App(tk.Tk):
         self._dirty = False
         self._theme: Theme = get_theme(self._prefs.theme)
         self._mock_receiver_win: MockReceiverDialog | None = None
+        self._validation_win: ValidationDialog | None = None
         self._help_win: HelpDialog | None = None
         self._prefs_win: PreferencesDialog | None = None
         self._endpoint_dialog: EndpointDialog | None = None
@@ -154,6 +157,13 @@ class Ultra7App(tk.Tk):
         tools_menu = tk.Menu(menubar, tearoff=False)
         tools_menu.add_command(label="Find / Replace…", accelerator=f"{accel}+F", command=self._open_find)
         tools_menu.add_command(label="Pretty Print", accelerator=f"{accel}+Shift+F", command=self._pretty_print)
+        tools_menu.add_separator()
+        tools_menu.add_command(
+            label="Validate Message…", accelerator=f"{accel}+Shift+V", command=lambda: self._open_validation(False)
+        )
+        tools_menu.add_command(
+            label="Validate All Messages…", command=lambda: self._open_validation(True)
+        )
         tools_menu.add_separator()
         tools_menu.add_command(label="Compare Messages…", command=self._compare_messages)
         tools_menu.add_command(label="Scrub PII (Anonymise)", command=self._scrub_pii)
@@ -221,6 +231,7 @@ class Ultra7App(tk.Tk):
         self.bind_all(f"<{mod}-comma>", lambda _e: self._open_preferences())
         self._bind_main_shortcut(f"<{mod}-f>", self._open_find)
         self._bind_main_shortcut(f"<{mod}-Shift-F>", self._pretty_print)
+        self._bind_main_shortcut(f"<{mod}-Shift-V>", lambda: self._open_validation(False))
         self._bind_main_shortcut(f"<{mod}-b>", self._toggle_sidebar)
         self._bind_main_shortcut(f"<{mod}-t>", self._toggle_structure_view)
         self._bind_main_shortcut(f"<{mod}-l>", self._toggle_log_panel)
@@ -306,7 +317,12 @@ class Ultra7App(tk.Tk):
         body = ttk.PanedWindow(right, orient=tk.VERTICAL)
         self._body_pane = body
 
-        self.editor_pane = EditorPane(body, on_change=self._mark_dirty)
+        self.editor_pane = EditorPane(
+            body,
+            on_change=self._mark_dirty,
+            on_validate=lambda: self._open_validation(False),
+            get_endpoint=self._get_current_endpoint,
+        )
         body.add(self.editor_pane, weight=3)
 
         bottom = ttk.Frame(body)
@@ -321,6 +337,7 @@ class Ultra7App(tk.Tk):
             on_change=self._mark_dirty,
             on_mllp_mode_change=self._handle_inline_mllp_mode_change,
             on_unconfigured_endpoint=self._prompt_configure_endpoint,
+            on_before_send=self._confirm_before_send,
         )
         self.send_controls.pack(fill=tk.X, padx=4, pady=4)
 
@@ -827,6 +844,7 @@ class Ultra7App(tk.Tk):
             self._configure_endpoint_btn.configure(style="Accent.TButton")
         self._endpoint_pill.pack(side=tk.LEFT, padx=(8, 0))
         self.send_controls.sync_endpoint(endpoint)
+        self.editor_pane.refresh_validation()
 
     def _handle_inline_mllp_mode_change(self, mode: MllpMode) -> None:
         if self.current_project is None or self.current_project.endpoint.kind != "mllp":
@@ -1017,6 +1035,50 @@ class Ultra7App(tk.Tk):
             self._log_visible = True
             if self._body_pane.winfo_ismapped():
                 self._body_pane.sashpos(0, self._saved_log_sash)
+
+    def _get_current_endpoint(self) -> Endpoint | None:
+        return self.current_project.endpoint if self.current_project is not None else None
+
+    def _confirm_before_send(self, endpoint: Endpoint, messages: list[Message]) -> bool:
+        if not self._prefs.validate_before_send:
+            return True
+        results = validate_project_messages(messages, endpoint=endpoint, include_schema=True)
+        failing = [(msg.name, rep.error_count) for _, msg, rep in results if not rep.is_valid]
+        if not failing:
+            return True
+        total_errors = sum(count for _, count in failing)
+        preview = "\n".join(f"  • {name}: {count} error(s)" for name, count in failing[:5])
+        if len(failing) > 5:
+            preview += f"\n  … and {len(failing) - 5} more message(s)"
+        proceed = messagebox.askyesno(
+            "Validation Errors Detected",
+            f"Found {total_errors} validation error(s) across {len(failing)} message(s):\n\n"
+            f"{preview}\n\n"
+            "Send anyway? (Choose No to open the Validation Inspector.)",
+            parent=self,
+        )
+        if not proceed:
+            self._open_validation(validate_all=len(messages) > 1)
+        return proceed
+
+    def _open_validation(self, validate_all: bool = False) -> None:
+        if self.current_project is None:
+            messagebox.showinfo("Ultra7", "Select or create a project first.")
+            return
+        if self._validation_win is not None and self._validation_win.winfo_exists():
+            self._validation_win._validate_all_mode = validate_all  # noqa: SLF001
+            self._validation_win.run_validation()
+            self._validation_win.lift()
+            return
+        self._validation_win = ValidationDialog(
+            self,
+            get_current_message=self.editor_pane.get_current_message_with_index,
+            get_all_messages=self.editor_pane.get_messages,
+            get_endpoint=self._get_current_endpoint,
+            on_jump_to_issue=self.editor_pane.jump_to_validation_issue,
+            validate_all=validate_all,
+            theme=self._theme,
+        )
 
     def _open_find(self) -> None:
         self.editor_pane.show_find_bar()

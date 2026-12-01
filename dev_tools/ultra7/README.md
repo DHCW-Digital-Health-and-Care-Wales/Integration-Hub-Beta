@@ -19,10 +19,11 @@ messages over **MLLP**, **REST / FHIR**, and **SOAP**.
 9. [Activity Log & Response Inspector](#9-activity-log--response-inspector)
 10. [Anonymising Clinical PII (Scrub PII)](#10-anonymising-clinical-pii-scrub-pii)
 11. [Comparing Messages (Side-by-Side Diff)](#11-comparing-messages-side-by-side-diff)
-12. [Built-in Mock MLLP / HTTP / FHIR Receiver](#12-built-in-mock-mllp--http--fhir-receiver)
-13. [Themes, Preferences & Built-in Help](#13-themes-preferences--built-in-help)
-14. [Keyboard & Mouse Shortcuts](#14-keyboard--mouse-shortcuts)
-15. [Data Storage, Troubleshooting & Quality Checks](#15-data-storage-troubleshooting--quality-checks)
+12. [Message Validation (HL7 XSD, FHIR, WPAS & RISP)](#12-message-validation-hl7-xsd-fhir-wpas--risp)
+13. [Built-in Mock MLLP / HTTP / FHIR Receiver](#13-built-in-mock-mllp--http--fhir-receiver)
+14. [Themes, Preferences & Built-in Help](#14-themes-preferences--built-in-help)
+15. [Keyboard & Mouse Shortcuts](#15-keyboard--mouse-shortcuts)
+16. [Data Storage, Troubleshooting & Quality Checks](#16-data-storage-troubleshooting--quality-checks)
 
 ---
 
@@ -339,7 +340,37 @@ current project:
 
 ---
 
-## 12. Built-in Mock MLLP / HTTP / FHIR Receiver
+## 12. Message Validation (HL7 XSD, FHIR, WPAS & RISP)
+
+Ultra7 provides both **live inline validation** while editing and a deep **Message Validation
+Inspector** (**Tools > Validate Message…**, `Cmd/Ctrl+Shift+V`, or click the live status pill
+in the editor toolbar):
+
+- **Live Feedback:** As you type, the toolbar pill shows error/warning counts (`✓`, `⚠`, `✗`)
+  and highlights offending fields/lines directly in the editor.
+- **Integration Hub Flow XSD Schemas (`shared_libs/hl7_validation`):** Run official DHCW XSD
+  flow schemas (`phw`, `chemo`, `mosaiq`, `paris`, `pims`, `wds`) or standard HL7 v2.4–v2.6
+  validation (`hl7apy`). Under the **Auto** profile, Ultra7 automatically infers the matching
+  Integration Hub flow from your configured endpoint port/URL (e.g. `:2575` → PHW, `:8085` →
+  RISP, `:8086` → FHIR).
+- **RISP Rules + XSD:** Validates both raw HL7 and JSON-wrapped `{"messageContent": "..."}`
+  payloads against RISP's HL7 v2.5.1 and permitted MSH-3 sender rules (`349` for ADT
+  `A28`/`A31`/`A40`; `350–358` for `ORU_R01`/`OMG_O19`) plus `2_5_1` structure XSDs.
+- **FHIR R4 / R4B (JSON & XML):** Checks official R4/R4B resource types, `Bundle` structure
+  (`MessageHeader` first on `message` Bundles), `urn:uuid:` reference integrity, required
+  clinical fields, ISO date formats, and Mod-11 NHS number check digits.
+- **WPAS / PROMS XML:** Checks `<eventCode>`, patient identifiers, Mod-11 NHS number check
+  digits, and ISO/UK date formats.
+- **Jump-to-Issue & Project-Wide Validation:** Double-click any issue row to jump straight to
+  the exact message and field in the editor, click **Validate All Messages** to check every
+  message in the project at once, or click **Copy Report** to copy a Markdown summary.
+- **Opt-in Pre-Send Guard:** Tick **Warn before sending invalid messages** in **Preferences**
+  (`Cmd/Ctrl+,`) to get a confirmation prompt before sending payloads that fail validation
+  (off by default so negative-test payloads can be sent unimpeded).
+
+---
+
+## 13. Built-in Mock MLLP / HTTP / FHIR Receiver
 
 Open **Tools > Mock Receiver…** to launch a local test listener directly inside Ultra7
 without starting Docker:
@@ -356,21 +387,21 @@ without starting Docker:
 
 ---
 
-## 13. Themes, Preferences & Built-in Help
+## 14. Themes, Preferences & Built-in Help
 
 - **15 Themes:** Switch via the **Theme** menu or **Preferences…** (`Cmd/Ctrl+,`) with live
   swatches and preview (including DHCW Light, DHCW Dark, GitHub Light/Dark, Catppuccin,
   Tokyo Night, Solarized, Dracula, Monokai, Nord, Gruvbox, One Dark, and High Contrast).
 - **Preferences (`Cmd/Ctrl+,`):** Customise UI font & size, editor monospace font & size,
   log font size, tree row height, word wrap, default left panel (`messages` / `structure`),
-  and auto-expand structure. Clicking **Apply** previews changes live; clicking **Cancel**
-  cleanly reverts them.
+  auto-expand structure, and pre-send validation warnings. Clicking **Apply** previews changes
+  live; clicking **Cancel** cleanly reverts them.
 - **Built-in Help (`F1`):** Searchable in-app documentation covering every feature plus
-  **HL7 v2.x Quick Reference** and **FHIR R4 / R4B Quick Reference**.
+  **HL7 v2.x Quick Reference**, **FHIR R4 / R4B Quick Reference**, and **Message Validation**.
 
 ---
 
-## 14. Keyboard & Mouse Shortcuts
+## 15. Keyboard & Mouse Shortcuts
 
 | Shortcut | Action |
 |---|---|
@@ -380,6 +411,7 @@ without starting Docker:
 | `Cmd/Ctrl+Return` | Send Selected Once |
 | `Cmd/Ctrl+F` | Open Find & Replace bar |
 | `Cmd/Ctrl+Shift+F` | Pretty Print XML / JSON |
+| `Cmd/Ctrl+Shift+V` | Open Message Validation Inspector |
 | `Cmd/Ctrl+B` | Toggle Projects sidebar |
 | `Cmd/Ctrl+T` | Toggle Messages / Structure tree view |
 | `Cmd/Ctrl+L` | Toggle Activity Log panel |
@@ -390,12 +422,13 @@ without starting Docker:
 | `Escape` | Close Find bar, dialogs, or cancel inline tree edit |
 | Double-click Structure leaf | Edit value inline |
 | Double-click Log row | Open Response Inspector |
+| Click Validation pill | Open Message Validation Inspector |
 | Click Status Bar path | Copy HL7 path / XPath / JSONPath to clipboard |
 | Right-click Sidebar / List / Editor / Log | Context menu (Rename, Duplicate, Mark, Inspect, Copy) |
 
 ---
 
-## 15. Data Storage, Troubleshooting & Quality Checks
+## 16. Data Storage, Troubleshooting & Quality Checks
 
 ### Persistence
 - **Projects:** `~/.ultra7/projects/<project>.json` — stores endpoint settings (including

@@ -109,6 +109,7 @@ class PreferencesDialog(tk.Toplevel):
         self._wrap_var = tk.BooleanVar(value=preferences.editor_word_wrap)
         self._left_view_var = tk.StringVar(value=preferences.default_left_view)
         self._auto_expand_var = tk.BooleanVar(value=preferences.auto_expand_structure)
+        self._validate_before_send_var = tk.BooleanVar(value=preferences.validate_before_send)
 
         body = ttk.Frame(self, padding=16)
         body.pack(fill=tk.BOTH, expand=True)
@@ -229,6 +230,9 @@ class PreferencesDialog(tk.Toplevel):
             state="readonly",
             width=18,
         ).grid(row=row, column=1, sticky="ew", pady=4)
+        ttk.Checkbutton(
+            body, text="Warn before sending invalid messages", variable=self._validate_before_send_var
+        ).grid(row=row, column=2, columnspan=2, sticky="w", padx=(12, 0), pady=4)
         row += 1
 
         # -- Live Preview (fixed-pixel container so font-size changes never resize the window) --
@@ -274,6 +278,7 @@ class PreferencesDialog(tk.Toplevel):
                 "tree_row_height": self._row_height_var.get(),
                 "default_left_view": self._left_view_var.get(),
                 "auto_expand_structure": self._auto_expand_var.get(),
+                "validate_before_send": self._validate_before_send_var.get(),
             }
         )
         return AppPreferences.from_dict(base)
@@ -324,6 +329,7 @@ class PreferencesDialog(tk.Toplevel):
         self._wrap_var.set(defaults.editor_word_wrap)
         self._left_view_var.set(defaults.default_left_view)
         self._auto_expand_var.set(defaults.auto_expand_structure)
+        self._validate_before_send_var.set(defaults.validate_before_send)
         self._refresh_preview()
 
     def _apply_only(self) -> None:

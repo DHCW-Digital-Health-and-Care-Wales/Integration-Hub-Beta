@@ -52,6 +52,7 @@ class SendControls(ttk.Frame):
         on_change: Callable[[], None] | None = None,
         on_mllp_mode_change: Callable[[MllpMode], None] | None = None,
         on_unconfigured_endpoint: Callable[[], bool] | None = None,
+        on_before_send: Callable[[Endpoint, list[Message]], bool] | None = None,
     ) -> None:
         super().__init__(parent)
         self._get_endpoint = get_endpoint
@@ -62,6 +63,7 @@ class SendControls(ttk.Frame):
         self._on_change = on_change
         self._on_mllp_mode_change = on_mllp_mode_change
         self._on_unconfigured_endpoint = on_unconfigured_endpoint
+        self._on_before_send = on_before_send
         self._queue: queue.Queue[_ResultItem] = queue.Queue()
         self._cancel_event = threading.Event()
         self._worker: threading.Thread | None = None
@@ -195,6 +197,8 @@ class SendControls(ttk.Frame):
         endpoint = self._ensure_configured_endpoint()
         if endpoint is None:
             return
+        if self._on_before_send is not None and not self._on_before_send(endpoint, messages):
+            return
         repeat_count = self.get_repeat_count()
         delay_ms = self.get_delay_ms()
 
@@ -215,6 +219,8 @@ class SendControls(ttk.Frame):
             return
         endpoint = self._ensure_configured_endpoint()
         if endpoint is None:
+            return
+        if self._on_before_send is not None and not self._on_before_send(endpoint, messages):
             return
 
         self._cancel_event = threading.Event()
