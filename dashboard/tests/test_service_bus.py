@@ -209,5 +209,78 @@ def test_get_queues_preserves_last_known_good_snapshot_on_transient_error() -> N
 
     assert len(first) == 1
     assert first[0]["name"] == "sbq-phw"
-    assert second == first
+    assert "stale" not in first[0]
+    assert len(second) == 1
+    assert second[0]["stale"] is True
+    assert second[0]["observed_at"]
+    assert {k: v for k, v in second[0].items() if k not in ("stale", "observed_at")} == first[0]
     assert second is not first
+
+
+def test_get_queues_expires_stale_fallback_after_max_age() -> None:
+    from dashboard.services import service_bus  # noqa: PLC0415
+
+    q_obj = SimpleNamespace(
+        name="sbq-phw",
+        status="Active",
+        count_details=SimpleNamespace(
+            active_message_count=0,
+            dead_letter_message_count=0,
+            scheduled_message_count=0,
+        ),
+        message_count=0,
+        size_in_bytes=0,
+        max_size_in_megabytes=1024,
+    )
+    client = SimpleNamespace(
+        queues=SimpleNamespace(
+            list_by_namespace=MagicMock(side_effect=[[q_obj], RuntimeError("ARM 503")])
+        )
+    )
+
+    with (
+        patch.object(service_bus.config, "AZURE_SUBSCRIPTION_ID", "sub-1"),
+        patch.object(service_bus.config, "AZURE_RESOURCE_GROUP", "rg-1"),
+        patch.object(service_bus.config, "AZURE_SERVICE_BUS_NAMESPACE", "sb-1"),
+        patch.object(service_bus, "_get_client", return_value=client),
+    ):
+        assert len(service_bus.get_queues()) == 1
+        # Simulate fallback cache older than _LAST_GOOD_MAX_AGE_SECONDS.
+        assert service_bus._last_good_queues is not None
+        items, _ts, observed_at = service_bus._last_good_queues
+        service_bus._last_good_queues = (items, -service_bus._LAST_GOOD_MAX_AGE_SECONDS - 10.0, observed_at)
+        assert service_bus.get_queues() == []
+        assert service_bus._last_good_queues is None
+
+
+def test_namespace_snapshot_marks_stale_entities_unknown() -> None:
+    from dashboard.services import service_bus  # noqa: PLC0415
+
+    stale_queue = {
+        "name": "sbq-phw",
+        "status": "Active",
+        "active_message_count": 0,
+        "dead_letter_message_count": 0,
+        "stale": True,
+        "observed_at": "2026-06-24T12:00:00+00:00",
+    }
+    stale_topic = {
+        "name": "sbt-mpi",
+        "status": "Active",
+        "active_message_count": 0,
+        "dead_letter_message_count": 0,
+        "stale": True,
+        "observed_at": "2026-06-24T12:00:00+00:00",
+    }
+
+    with (
+        patch.object(service_bus, "get_queues", return_value=[stale_queue]),
+        patch.object(service_bus, "get_topics", return_value=[stale_topic]),
+        patch.object(service_bus, "get_subscriptions", return_value=[]),
+        patch("dashboard.services.arm.get_subscription_consumers_by_topic", return_value={}),
+    ):
+        snapshot = service_bus.get_namespace_snapshot()
+
+    assert snapshot["stale"] is True
+    assert snapshot["queues"][0]["health"] == "unknown"
+    assert snapshot["topics"][0]["health"] == "unknown"

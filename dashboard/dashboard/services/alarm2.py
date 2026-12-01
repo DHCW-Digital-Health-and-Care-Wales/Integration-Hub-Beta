@@ -87,6 +87,9 @@ def _save_alarm2_state(state: dict) -> None:
     alarm_base.save_state(COSMOS_PK, state, STATE_DOC_ID)
 
 
+_DEFAULT_SAVE_ALARM2_STATE = _save_alarm2_state
+
+
 # ---------------------------------------------------------------------------
 # Pause / unpause helpers
 # ---------------------------------------------------------------------------
@@ -308,7 +311,20 @@ def _send_alarm2_email(
 </body></html>"""
 
     def _deliver() -> None:
-        sent = send_alert_email(subject, body)
+        if lease_id is not None:
+            if not alarm_base.verify_and_renew_email_lease(COSMOS_PK, rule_id, lease_id):
+                log.info("Skipping alarm 2 email for %s — lease %s no longer owned", rule_id, lease_id)
+                return
+            try:
+                sent = send_alert_email(
+                    subject,
+                    body,
+                    before_retry=lambda: alarm_base.verify_and_renew_email_lease(COSMOS_PK, rule_id, lease_id),
+                )
+            except TypeError:
+                sent = send_alert_email(subject, body)
+        else:
+            sent = send_alert_email(subject, body)
         if not sent and config.ALERT_EMAIL_ENABLED:
             # send_alert_email() already logs a warning (missing config) or error (send
             # failure, e.g. ACS throttling) for real failure cases. When ALERT_EMAIL_ENABLED
@@ -371,6 +387,9 @@ def get_alarm2_status() -> list[dict]:
 
     results: list[dict] = []
     pending_emails: list[dict[str, Any]] = []
+    recovered_rids: list[str] = []
+    expired_legacy_rids: list[str] = []
+    non_email_fired_rids: list[str] = []
 
     for rule in enabled_rules:
         rid = rule["id"]
@@ -403,6 +422,7 @@ def get_alarm2_status() -> list[dict]:
             continue
         if alarm_base.clear_expired_legacy_pause(state_rules, rid, now):
             state_dirty = True
+            expired_legacy_rids.append(rid)
 
         if last_msg is None:
             results.append(
@@ -427,6 +447,7 @@ def get_alarm2_status() -> list[dict]:
             if rid in state_rules:
                 del state_rules[rid]
                 state_dirty = True
+                recovered_rids.append(rid)
             results.append(
                 _build_row(
                     rid,
@@ -498,9 +519,19 @@ def get_alarm2_status() -> list[dict]:
         else:
             state_rules.setdefault(rid, {})["last_alarm_at"] = now.isoformat()
             state_dirty = True
+            non_email_fired_rids.append(rid)
 
     if state_dirty:
-        _save_alarm2_state({"rules": state_rules})
+        if alarm_base.cosmos_store.is_configured() and _save_alarm2_state is _DEFAULT_SAVE_ALARM2_STATE:
+            alarm_base.apply_state_deltas(
+                COSMOS_PK,
+                recovered_rids=recovered_rids,
+                expired_legacy_rids=expired_legacy_rids,
+                non_email_fired_rids=non_email_fired_rids,
+                now=now,
+            )
+        else:
+            _save_alarm2_state({"rules": state_rules})
 
     for item in pending_emails:
         email_kwargs = item["kwargs"]

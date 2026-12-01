@@ -24,6 +24,9 @@ log = logging.getLogger(__name__)
 
 _SUBSCRIPTION_FETCH_MAX_WORKERS = 8
 _NAME_CACHE_TTL_SECONDS = 300.0
+# Bound how long last-known-good queue/topic snapshots are served during an Azure
+# outage before expiring to empty (preventing indefinitely stale readings).
+_LAST_GOOD_MAX_AGE_SECONDS = 300.0
 
 _sb_client_lock = Lock()
 _sb_clients: dict[str, ServiceBusManagementClient] = {}
@@ -31,8 +34,8 @@ _sb_clients: dict[str, ServiceBusManagementClient] = {}
 _sb_cache_lock = Lock()
 _queue_names_cache: tuple[list[str], float] | None = None
 _topic_names_cache: tuple[list[str], float] | None = None
-_last_good_queues: list[dict] | None = None
-_last_good_topics: list[dict] | None = None
+_last_good_queues: tuple[list[dict], float, str] | None = None
+_last_good_topics: tuple[list[dict], float, str] | None = None
 
 
 def _get_client() -> Any:
@@ -110,15 +113,27 @@ def get_queues() -> list[dict]:
                 }
             )
         global _last_good_queues  # noqa: PLW0603
+        observed_at = datetime.now(timezone.utc).isoformat()
         with _sb_cache_lock:
-            _last_good_queues = copy.deepcopy(result)
+            _last_good_queues = (copy.deepcopy(result), time.monotonic(), observed_at)
         return result
     except Exception as exc:
         log.error("Failed to fetch Service Bus queues: %s", exc)
         with _sb_cache_lock:
             if _last_good_queues is not None:
-                log.warning("Serving last-known-good Service Bus queue snapshot (%d queues)", len(_last_good_queues))
-                return copy.deepcopy(_last_good_queues)
+                cached_queues, cached_ts, observed_at = _last_good_queues
+                age = time.monotonic() - cached_ts
+                if age <= _LAST_GOOD_MAX_AGE_SECONDS:
+                    log.warning(
+                        "Serving stale Service Bus queue snapshot (%d queues, age=%.0fs)",
+                        len(cached_queues),
+                        age,
+                    )
+                    return [
+                        {**q, "stale": True, "observed_at": observed_at}
+                        for q in copy.deepcopy(cached_queues)
+                    ]
+                _last_good_queues = None
         return []
 
 
@@ -191,15 +206,27 @@ def get_topics() -> list[dict]:
             for t in topics
         ]
         global _last_good_topics  # noqa: PLW0603
+        observed_at = datetime.now(timezone.utc).isoformat()
         with _sb_cache_lock:
-            _last_good_topics = copy.deepcopy(result)
+            _last_good_topics = (copy.deepcopy(result), time.monotonic(), observed_at)
         return result
     except Exception as exc:
         log.error("Failed to fetch Service Bus topics: %s", exc)
         with _sb_cache_lock:
             if _last_good_topics is not None:
-                log.warning("Serving last-known-good Service Bus topic snapshot (%d topics)", len(_last_good_topics))
-                return copy.deepcopy(_last_good_topics)
+                cached_topics, cached_ts, observed_at = _last_good_topics
+                age = time.monotonic() - cached_ts
+                if age <= _LAST_GOOD_MAX_AGE_SECONDS:
+                    log.warning(
+                        "Serving stale Service Bus topic snapshot (%d topics, age=%.0fs)",
+                        len(cached_topics),
+                        age,
+                    )
+                    return [
+                        {**t, "stale": True, "observed_at": observed_at}
+                        for t in copy.deepcopy(cached_topics)
+                    ]
+                _last_good_topics = None
         return []
 
 
@@ -290,7 +317,7 @@ def get_namespace_snapshot() -> dict:
                 **queue,
                 "entity_type": "queue",
                 "entity_name": queue["name"],
-                "health": _entity_health(active, dlq),
+                "health": "unknown" if queue.get("stale") else _entity_health(active, dlq),
             }
         )
 
@@ -375,14 +402,17 @@ def get_namespace_snapshot() -> dict:
                 **topic,
                 "entity_type": "topic",
                 "entity_name": topic["name"],
-                "health": _entity_health(active, dlq),
+                "health": "unknown" if topic.get("stale") else _entity_health(active, dlq),
                 "subscriptions": subscriptions,
             }
         )
 
+    is_stale = any(bool(q.get("stale")) for q in queues) or any(bool(t.get("stale")) for t in topics)
+
     return {
         "queues": queues,
         "topics": topics,
+        "stale": is_stale,
         "kpis": {
             "queue_active_messages": sum(q.get("active_message_count", 0) for q in queues),
             "queue_dead_letter_messages": sum(q.get("dead_letter_message_count", 0) for q in queues),

@@ -522,7 +522,7 @@ def flow_health(
     topic_name = flow.get("topic")
     if topic_name and topics_by_name is not None and flow.get("source_port"):
         topic = topics_by_name.get(topic_name)
-        if topic is None:
+        if topic is None or topic.get("stale"):
             statuses.append("unknown")
         else:
             statuses.append(
@@ -536,7 +536,7 @@ def flow_health(
     post_topic_name = flow.get("post_topic")
     if post_topic_name and topics_by_name is not None:
         post_topic = topics_by_name.get(post_topic_name)
-        if post_topic is None:
+        if post_topic is None or post_topic.get("stale"):
             statuses.append("unknown")
         else:
             statuses.append(
@@ -550,7 +550,7 @@ def flow_health(
     subscriptions = flow.get("subscriptions", [])
     if subscriptions:
         for sub in subscriptions:
-            if sub.get("status", "Unknown") == "Unknown":
+            if sub.get("status", "Unknown") == "Unknown" or sub.get("stale"):
                 statuses.append("unknown")
                 continue
             statuses.append(
@@ -564,7 +564,7 @@ def flow_health(
     relevant = [q for q in [flow.get("pre_queue"), flow.get("post_queue")] if q]
     for qname in relevant:
         q = queues_by_name.get(qname)
-        if q is None:
+        if q is None or q.get("stale"):
             statuses.append("unknown")
             continue
         statuses.append(
@@ -719,29 +719,35 @@ def build_flow_data(
             active = sub.get("active_message_count", 0)
             dlq = sub.get("dead_letter_message_count", 0)
             sub_topic_name = sub.get("topic") or topic_name
-            sub_summaries.append(
-                {
-                    "name": sub["name"],
-                    "topic": sub_topic_name,
-                    "entity_type": "subscription",
-                    "entity_name": (
-                        sub.get("entity_name")
-                        or f"{sub_topic_name}/{sub['name']}"
-                        if sub_topic_name
-                        else sub["name"]
-                    ),
-                    "active": active,
-                    "dlq": dlq,
-                    "status": sub.get("status", "Unknown"),
-                    "message_count": sub.get("message_count", 0),
-                    "consumer_apps": sub.get("consumer_apps", []),
-                    "health": (
-                        "unknown"
-                        if sub.get("status", "Unknown") == "Unknown"
-                        else queue_health(active, dlq)
-                    ),
-                }
-            )
+            parent_topic = (topics_by_name or {}).get(sub_topic_name or "")
+            is_stale = bool(sub.get("stale") or (parent_topic and parent_topic.get("stale")))
+            sub_entry = {
+                "name": sub["name"],
+                "topic": sub_topic_name,
+                "entity_type": "subscription",
+                "entity_name": (
+                    sub.get("entity_name")
+                    or f"{sub_topic_name}/{sub['name']}"
+                    if sub_topic_name
+                    else sub["name"]
+                ),
+                "active": active,
+                "dlq": dlq,
+                "status": sub.get("status", "Unknown"),
+                "message_count": sub.get("message_count", 0),
+                "consumer_apps": sub.get("consumer_apps", []),
+                "health": (
+                    "unknown"
+                    if is_stale or sub.get("status", "Unknown") == "Unknown"
+                    else queue_health(active, dlq)
+                ),
+            }
+            if is_stale:
+                sub_entry["stale"] = True
+                observed_at = sub.get("observed_at") or (parent_topic or {}).get("observed_at")
+                if observed_at:
+                    sub_entry["observed_at"] = observed_at
+            sub_summaries.append(sub_entry)
 
         result.append(
             {
@@ -789,16 +795,22 @@ def _queue_summary(name: str | None, q: dict | None) -> dict:
         }
     active = q.get("active_message_count", 0)
     dlq = q.get("dead_letter_message_count", 0)
-    return {
+    is_stale = bool(q.get("stale"))
+    summary: dict = {
         "name": name,
         "entity_type": "queue",
         "entity_name": name,
         "active": active,
         "dlq": dlq,
         "status": q.get("status", "Unknown"),
-        "health": queue_health(active, dlq),
+        "health": "unknown" if is_stale else queue_health(active, dlq),
         "exists": True,
     }
+    if is_stale:
+        summary["stale"] = True
+        if q.get("observed_at"):
+            summary["observed_at"] = q["observed_at"]
+    return summary
 
 
 def _topic_summary(name: str | None, topic: dict | None) -> dict:
@@ -825,12 +837,18 @@ def _topic_summary(name: str | None, topic: dict | None) -> dict:
         }
     active = topic.get("active_message_count", 0)
     dlq = topic.get("dead_letter_message_count", 0)
-    return {
+    is_stale = bool(topic.get("stale"))
+    summary: dict = {
         "name": name,
         "entity_type": "topic",
         "entity_name": name,
         "active": active,
         "dlq": dlq,
-        "health": queue_health(active, dlq),
+        "health": "unknown" if is_stale else queue_health(active, dlq),
         "exists": True,
     }
+    if is_stale:
+        summary["stale"] = True
+        if topic.get("observed_at"):
+            summary["observed_at"] = topic["observed_at"]
+    return summary

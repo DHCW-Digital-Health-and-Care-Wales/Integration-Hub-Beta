@@ -333,6 +333,71 @@ def claim_email_lease(
     return False, None
 
 
+def verify_and_renew_email_lease(
+    partition_key: str,
+    rule_id: str,
+    lease_id: str,
+    now: datetime | None = None,
+    state_doc_id: str = "state",
+) -> bool:
+    """Verify this worker still owns *lease_id* and extend its TTL before sending/retrying.
+
+    Prevents a queued or 429-retried email task from sending a duplicate alert if
+    its original lease expired and another replica already took over or delivered.
+    Returns ``True`` when ownership is confirmed (and renewed), ``False`` when
+    ownership was lost and the caller must abort sending.
+    """
+    current_time = now or datetime.now(timezone.utc)
+    new_until = current_time + timedelta(seconds=_EMAIL_LEASE_SECONDS)
+    key = (partition_key, rule_id)
+
+    with _local_state_lock:
+        local_lease = _local_leases.get(key)
+        if local_lease is not None and local_lease[0] != lease_id:
+            return False
+        _local_leases[key] = (lease_id, new_until)
+
+    if not cosmos_store.is_configured():
+        return True
+
+    for attempt in range(_CAS_MAX_ATTEMPTS):
+        try:
+            doc, etag = cosmos_store.get_document_with_etag(partition_key, state_doc_id, strict=True)
+        except cosmos_store.CosmosUnavailableError:
+            # Cosmos blip mid-delivery — keep sending under our verified local lease.
+            log.warning("Cosmos unavailable renewing email lease for %s/%s — continuing", partition_key, rule_id)
+            return True
+
+        state: dict = copy.deepcopy(doc) if doc else {"rules": {}}
+        state_rules: dict = state.setdefault("rules", {})
+        rule_state: dict = state_rules.get(rule_id, {})
+
+        if rule_state.get("email_lease_id") != lease_id:
+            # Lease was cleared (delivered/recovered) or superseded by another sender.
+            with _local_state_lock:
+                cur = _local_leases.get(key)
+                if cur is not None and cur[0] == lease_id:
+                    _local_leases.pop(key, None)
+            return False
+
+        rule_state["email_lease_until"] = new_until.isoformat()
+        try:
+            cosmos_store.replace_document(
+                partition_key,
+                state_doc_id,
+                state,
+                etag=etag,
+                doc_type="alarm_state",
+            )
+            return True
+        except cosmos_store.CosmosConflictError:
+            if attempt + 1 >= _CAS_MAX_ATTEMPTS:
+                log.warning("Exhausted ETag retries renewing email lease for %s/%s", partition_key, rule_id)
+                return False
+            continue
+    return False
+
+
 def commit_email_delivery(
     partition_key: str,
     rule_id: str,
@@ -343,10 +408,12 @@ def commit_email_delivery(
 ) -> None:
     """Finalise an email lease after delivery completes or fails.
 
-    When *delivered* is ``True``, records ``last_alarm_at`` (starting the full
-    alerting-gap cooldown) and clears the lease. When ``False``, clears the lease
-    without recording ``last_alarm_at`` so the next evaluation retries delivery
-    rather than silently suppressing the alert for 60 minutes.
+    When *delivered* is ``True``, records ``last_alarm_at`` monotonically (never
+    moving a newer cooldown timestamp backwards) and clears the lease fields ONLY
+    if the stored ``email_lease_id`` still matches *lease_id* (so a late sender
+    never deletes a newer sender's active lease). When ``False``, releases the
+    matching lease without recording ``last_alarm_at`` so the next evaluation
+    retries delivery rather than silently suppressing the alert for 60 minutes.
     """
     key = (partition_key, rule_id)
     with _local_state_lock:
@@ -354,7 +421,9 @@ def commit_email_delivery(
         if cur is not None and (lease_id is None or cur[0] == lease_id):
             _local_leases.pop(key, None)
         if delivered:
-            _local_cooldowns[key] = fired_at
+            existing_local = _local_cooldowns.get(key)
+            if existing_local is None or fired_at > existing_local:
+                _local_cooldowns[key] = fired_at
 
     if not cosmos_store.is_configured():
         return
@@ -372,9 +441,18 @@ def commit_email_delivery(
 
         if delivered:
             rule_state = state_rules.setdefault(rule_id, {})
-            rule_state["last_alarm_at"] = fired_at.isoformat()
-            rule_state.pop("email_lease_id", None)
-            rule_state.pop("email_lease_until", None)
+            existing_last = parse_log_analytics_datetime(rule_state.get("last_alarm_at"))
+            changed = False
+            if existing_last is None or fired_at > existing_last:
+                rule_state["last_alarm_at"] = fired_at.isoformat()
+                changed = True
+            if lease_id is None or rule_state.get("email_lease_id") == lease_id:
+                if "email_lease_id" in rule_state or "email_lease_until" in rule_state:
+                    rule_state.pop("email_lease_id", None)
+                    rule_state.pop("email_lease_until", None)
+                    changed = True
+            if not changed:
+                return
         else:
             if not rule_state:
                 return
@@ -417,6 +495,95 @@ def load_state(partition_key: str, state_doc_id: str = "state") -> dict:
 def save_state(partition_key: str, state: dict, state_doc_id: str = "state") -> None:
     """Persist an alarm's per-rule state to Cosmos DB."""
     cosmos_store.upsert_document(partition_key, state_doc_id, state, doc_type="alarm_state")
+
+
+def update_state_atomic(
+    partition_key: str,
+    mutator: Callable[[dict], bool],
+    state_doc_id: str = "state",
+    *,
+    max_attempts: int = 5,
+) -> bool:
+    """Read, mutate, and conditionally persist alarm state using Cosmos ETag CAS.
+
+    ``mutator(state_rules)`` mutates ``state["rules"]`` in place and returns
+    ``True`` if anything changed (``False`` skips the write). Uses strict ETag
+    reads + ``If-Match`` writes so concurrent updates from other replicas (such
+    as email leases or completions) are never overwritten by a stale full-doc
+    upsert. Returns ``True`` on success or no-op, ``False`` on failure.
+    """
+    if not cosmos_store.is_configured():
+        return True
+
+    for attempt in range(max(1, max_attempts)):
+        try:
+            doc, etag = cosmos_store.get_document_with_etag(partition_key, state_doc_id, strict=True)
+        except cosmos_store.CosmosUnavailableError:
+            log.warning("Cosmos unavailable during atomic state update for %s/%s", partition_key, state_doc_id)
+            return False
+
+        state: dict = copy.deepcopy(doc) if doc else {"rules": {}}
+        state_rules: dict = state.setdefault("rules", {})
+        changed = mutator(state_rules)
+        if not changed:
+            return True
+
+        try:
+            return cosmos_store.replace_document(
+                partition_key,
+                state_doc_id,
+                state,
+                etag=etag,
+                doc_type="alarm_state",
+            )
+        except cosmos_store.CosmosConflictError:
+            if attempt + 1 >= max(1, max_attempts):
+                log.warning(
+                    "Exhausted ETag retries updating alarm state for %s/%s",
+                    partition_key,
+                    state_doc_id,
+                )
+                return False
+            continue
+    return False
+
+
+def apply_state_deltas(
+    partition_key: str,
+    *,
+    recovered_rids: list[str],
+    expired_legacy_rids: list[str],
+    non_email_fired_rids: list[str],
+    now: datetime,
+    state_doc_id: str = "state",
+) -> bool:
+    """Apply per-rule alarm state transitions atomically via Cosmos ETag CAS.
+
+    Only touches the specific rule IDs that changed during this evaluation cycle,
+    leaving concurrent email leases and cooldowns on other rules intact and never
+    moving an existing ``last_alarm_at`` timestamp backwards.
+    """
+    if not (recovered_rids or expired_legacy_rids or non_email_fired_rids):
+        return True
+
+    def _mutate(state_rules: dict) -> bool:
+        changed = False
+        for rid in expired_legacy_rids:
+            if clear_expired_legacy_pause(state_rules, rid, now):
+                changed = True
+        for rid in recovered_rids:
+            if rid in state_rules:
+                del state_rules[rid]
+                changed = True
+        for rid in non_email_fired_rids:
+            rule_state = state_rules.setdefault(rid, {})
+            existing_last = parse_log_analytics_datetime(rule_state.get("last_alarm_at"))
+            if existing_last is None or now > existing_last:
+                rule_state["last_alarm_at"] = now.isoformat()
+                changed = True
+        return changed
+
+    return update_state_atomic(partition_key, _mutate, state_doc_id=state_doc_id)
 
 
 # Pause fields present on every status row; overwritten by resolve_pause() output when paused.
@@ -523,17 +690,37 @@ def unpause_rule(
     state_doc_id: str = "state",
 ) -> None:
     """Remove a legacy ``paused_until`` pause from a rule's state, restoring normal evaluation."""
+
+    def _clear_legacy(state_rules: dict) -> bool:
+        if "paused_until" not in state_rules.get(rule_id, {}):
+            return False
+        rule_state = state_rules.get(rule_id, {})
+        rule_state.pop("paused_until", None)
+        rule_state.pop("pause_reason", None)
+        if rule_state:
+            state_rules[rule_id] = rule_state
+        elif rule_id in state_rules:
+            del state_rules[rule_id]
+        return True
+
+    if cosmos_store.is_configured():
+        cleared = False
+
+        def _track_and_clear(state_rules: dict) -> bool:
+            nonlocal cleared
+            changed = _clear_legacy(state_rules)
+            cleared = changed
+            return changed
+
+        update_state_atomic(partition_key, _track_and_clear, state_doc_id=state_doc_id)
+        if cleared:
+            log.info("%s rule %s unpaused", alarm_label, rule_id)
+        return
+
     state = load_state(partition_key, state_doc_id)
     state_rules = state.get("rules", {})
-    if "paused_until" not in state_rules.get(rule_id, {}):
+    if not _clear_legacy(state_rules):
         return
-    rule_state = state_rules.get(rule_id, {})
-    rule_state.pop("paused_until", None)
-    rule_state.pop("pause_reason", None)
-    if rule_state:
-        state_rules[rule_id] = rule_state
-    elif rule_id in state_rules:
-        del state_rules[rule_id]
     save_state(partition_key, state, state_doc_id)
     log.info("%s rule %s unpaused", alarm_label, rule_id)
 
