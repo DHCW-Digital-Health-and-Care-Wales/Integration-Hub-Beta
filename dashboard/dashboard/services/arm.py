@@ -129,6 +129,7 @@ _DISPLAY_META: dict[str, dict] = {
         "destination": "TRRR",
         "colour": "#0d9488",
         "icon": "bi-database",
+        "transformer": "TRRR Mapper",
     },
     "lims-to-wrrs": {
         "label": "LIMS → WRRS",
@@ -194,6 +195,14 @@ _DISPLAY_META: dict[str, dict] = {
         "destination": "WRRS",
         "colour": "#4d7c0f",
         "icon": "bi-database",
+    },
+    "cav-pms-to-trrr": {
+        "label": "CAV PMS → TRRR",
+        "source": "PMS",
+        "destination": "TRRR",
+        "colour": "#10b981",
+        "icon": "bi-database",
+        "transformer": "TRRR Merge Mapper",
     },
     "wpas-to-proms": {
         "label": "WPAS → PROMS",

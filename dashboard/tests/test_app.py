@@ -1607,3 +1607,33 @@ class TestPhase3HardeningAndHygiene:
         assert "window.DLQ_WARN_THRESHOLD = 3;" in html
         # active=3 is >= custom warning threshold (2) and < critical (5) -> warning badge
         assert '<span class="status-badge warning">warning</span>' in html
+
+    def test_vendored_rubik_font_and_synced_translation_catalogs(self, client: FlaskClient) -> None:
+        pkg_dir = Path(app_module.__file__).resolve().parent
+        rubik_dir = pkg_dir / "static" / "vendor" / "rubik"
+        assert (rubik_dir / "rubik.css").is_file()
+        assert (rubik_dir / "rubik-latin.woff2").is_file()
+        assert (rubik_dir / "rubik-latin-ext.woff2").is_file()
+        assert not (pkg_dir / "static" / "vendor" / "inter").exists()
+
+        rubik_css = (rubik_dir / "rubik.css").read_text(encoding="utf-8")
+        assert "https://" not in rubik_css
+        assert "font-family: 'Rubik';" in rubik_css
+
+        with (
+            patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
+            patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
+            patch("dashboard.routes.pages.get_container_apps_metrics", return_value=EMPTY_CONTAINER_METRICS),
+        ):
+            index_html = client.get("/").get_data(as_text=True)
+        assert "vendor/rubik/rubik.css" in index_html
+        assert "vendor/inter/inter.css" not in index_html
+
+        dashboard_root = pkg_dir.parent
+        for lang in ("en", "cy"):
+            po_text = (dashboard_root / "translations" / lang / "LC_MESSAGES" / "messages.po").read_text(
+                encoding="utf-8"
+            )
+            assert "Minecraft Classic" not in po_text
+            assert "Critical (Sev 4)" in po_text
+            assert "Alarm 2 — Outgoing Inactivity" in po_text
