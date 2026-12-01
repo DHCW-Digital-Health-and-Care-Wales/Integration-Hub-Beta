@@ -739,3 +739,54 @@ def test_build_flow_assigns_deterministic_auto_colour() -> None:
     flow = arm._build_flow("custom-flow-xyz", apps)
     expected = arm._AUTO_COLOURS[zlib.crc32(b"custom-flow-xyz") % len(arm._AUTO_COLOURS)]
     assert flow["colour"] == expected
+
+
+def test_display_meta_for_cav_pms_to_trrr_and_lims_to_trrr_transformer() -> None:
+    cav_apps = [
+        _app(
+            "uks-dev-pms-hl7-server-ca",
+            {"WORKFLOW_ID": "pms-to-mpi", "EGRESS_TOPIC_NAME": "sbt-pms-hl7-input"},
+            target_port=2580,
+            tag="pms-to-mpi,cav-pms-to-trrr",
+        ),
+        _app(
+            "uks-dev-cav-pms-trrr-mapper-ca",
+            {
+                "WORKFLOW_ID": "cav-pms-to-trrr",
+                "INGRESS_TOPIC_NAME": "sbt-pms-hl7-input",
+                "INGRESS_SUBSCRIPTION_NAME": "sbs-pms-trrr-merge-mapper",
+                "EGRESS_TOPIC_NAME": "sbt-cav-trrr-idupdate",
+            },
+            tag="cav-pms-to-trrr",
+        ),
+        _app(
+            "uks-dev-cav-trrr-idupd-db-ca",
+            {
+                "WORKFLOW_ID": "cav-pms-to-trrr",
+                "INGRESS_TOPIC_NAME": "sbt-cav-trrr-idupdate",
+                "INGRESS_SUBSCRIPTION_NAME": "sbs-cav-trrr-idupdate-db",
+            },
+            tag="cav-pms-to-trrr",
+        ),
+    ]
+    cav_flow = arm._build_flow("cav-pms-to-trrr", cav_apps)
+    assert cav_flow["label"] == "CAV PMS → TRRR"
+    assert cav_flow["source"] == "PMS"
+    assert cav_flow["destination"] == "TRRR"
+    assert cav_flow["transformer"] == "TRRR Merge Mapper"
+    assert cav_flow["topic"] == "sbt-pms-hl7-input"
+    assert cav_flow["post_topic"] == "sbt-cav-trrr-idupdate"
+
+    lims_apps = [
+        _app(
+            "uks-dev-trrr-nhsid-mapper-ca",
+            {
+                "WORKFLOW_ID": "lims-to-trrr",
+                "INGRESS_TOPIC_NAME": "sbt-lims-hl7-input",
+                "INGRESS_SUBSCRIPTION_NAME": "sbs-trrr-nhsid-mapper",
+                "EGRESS_TOPIC_NAME": "sbt-lims-trrr-mapped",
+            },
+        ),
+    ]
+    lims_flow = arm._build_flow("lims-to-trrr", lims_apps)
+    assert lims_flow["transformer"] == "TRRR Mapper"

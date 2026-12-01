@@ -31,7 +31,7 @@
   --navbar-height:   60px;
   --navbar-bg:       rgba(15,23,42,0.92);
   --card-bg-solid:   #1b2a3b;
-  --font-main:       'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-main:       'Rubik', 'Segoe UI', system-ui, sans-serif;
   --font-mono:       'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, monospace;
 }
 
@@ -61,7 +61,7 @@
   --navbar-height:   60px;
   --navbar-bg:       #325083;
   --card-bg-solid:   #ffffff;
-  --font-main:       'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-main:       'Rubik', 'Segoe UI', system-ui, sans-serif;
   --font-mono:       'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, monospace;
 }
 
@@ -96,7 +96,7 @@ html { scroll-behavior: smooth; }
 body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
-  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-main);
   font-size: 0.9375rem;
   line-height: 1.6;
   min-height: 100vh;

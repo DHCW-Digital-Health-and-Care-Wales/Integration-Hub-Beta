@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-07-03 14:19+0000\n"
+"POT-Creation-Date: 2026-12-01 15:04+0000\n"
 "PO-Revision-Date: 2026-04-30 14:50+0100\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -16,981 +16,1471 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.10.3\n"
+"Generated-By: Babel 2.18.0\n"
 
-#: dashboard/templates/SB_Emulator_MC.html:59
-msgid "Minecraft Classic"
-msgstr ""
-
-#: dashboard/templates/SB_Emulator_MC.html:62
-#: dashboard/templates/flows_config.html:46
-msgid "Close (Esc)"
-msgstr ""
-
-#: dashboard/templates/SB_Emulator_MC.html:70
-msgid "ESC to close · Click inside to capture mouse"
-msgstr ""
-
-#: dashboard/templates/alarm.html:3 dashboard/templates/alarms_overview.html:64
+#: dashboard/templates/alarm.html:4
+#: dashboard/templates/alarm_flow_config.html:325
+#: dashboard/templates/alarm_flow_config.html:444
+#: dashboard/templates/alarms_by_flow.html:192
+#: dashboard/templates/alarms_overview.html:69
 msgid "Alarm 1 — Inactivity"
 msgstr ""
 
-#: dashboard/templates/alarm.html:12
+#: dashboard/templates/alarm.html:13
 msgid "Alarm 1 — Message Inactivity"
 msgstr ""
 
-#: dashboard/templates/alarm.html:15
+#: dashboard/templates/alarm.html:16
 msgid ""
 "Workflows that have not received a message within their configured "
 "threshold"
 msgstr ""
 
-#: dashboard/templates/alarm.html:20 dashboard/templates/alarm2.html:20
-#: dashboard/templates/alarm2_config.html:20 dashboard/templates/alarm3.html:20
-#: dashboard/templates/alarm3_config.html:20
-#: dashboard/templates/alarm_config.html:20
-#: dashboard/templates/alarms_overview.html:3
-#: dashboard/templates/alarms_overview.html:12
+#: dashboard/templates/alarm.html:21 dashboard/templates/alarm2.html:21
+#: dashboard/templates/alarm3.html:21
+#: dashboard/templates/alarm_flow_config.html:231
+#: dashboard/templates/alarm_pauses.html:60
+#: dashboard/templates/alarms_by_flow.html:123
+#: dashboard/templates/alarms_overview.html:4
+#: dashboard/templates/alarms_overview.html:13
 msgid "Alarms Summary"
 msgstr ""
 
-#: dashboard/templates/alarm.html:23 dashboard/templates/alarm2.html:23
-#: dashboard/templates/alarm3.html:23
-#: dashboard/templates/alarms_overview.html:118
-#: dashboard/templates/alarms_overview.html:203
-#: dashboard/templates/alarms_overview.html:288
+#: dashboard/templates/alarm.html:24 dashboard/templates/alarm2.html:24
+#: dashboard/templates/alarm3.html:24
+#: dashboard/templates/alarms_by_flow.html:53
+#: dashboard/templates/alarms_by_flow.html:96
+#: dashboard/templates/alarms_by_flow.html:127
+#: dashboard/templates/alarms_overview.html:123
+#: dashboard/templates/alarms_overview.html:208
+#: dashboard/templates/alarms_overview.html:293
+#: dashboard/templates/network_test.html:20
 msgid "Configure"
 msgstr ""
 
-#: dashboard/templates/alarm.html:26 dashboard/templates/alarm2.html:26
-#: dashboard/templates/alarm3.html:26
-#: dashboard/templates/alarms_overview.html:23
-#: dashboard/templates/flows.html:27 dashboard/templates/index.html:51
-#: dashboard/templates/messages.html:17 dashboard/templates/service_bus.html:17
+#: dashboard/templates/alarm.html:27 dashboard/templates/alarm2.html:27
+#: dashboard/templates/alarm3.html:27 dashboard/templates/alarm_pauses.html:63
+#: dashboard/templates/alarms_by_flow.html:130
+#: dashboard/templates/alarms_overview.html:28
+#: dashboard/templates/flows.html:41 dashboard/templates/index.html:63
+#: dashboard/templates/messages.html:24 dashboard/templates/service_bus.html:17
 msgid "Refresh"
 msgstr ""
 
-#: dashboard/templates/alarm.html:35
-#: dashboard/templates/alarms_overview.html:32
+#: dashboard/templates/alarm.html:36
+#: dashboard/templates/alarms_overview.html:37
 msgid ""
 "Log Analytics workspace is not configured — last message times cannot be "
 "retrieved."
 msgstr ""
 
-#: dashboard/templates/alarm.html:36
+#: dashboard/templates/alarm.html:37
 msgid "Last message data will show as"
 msgstr ""
 
-#: dashboard/templates/alarm.html:36 dashboard/templates/alarm.html:108
-#: dashboard/templates/alarm.html:194 dashboard/templates/alarm2.html:36
-#: dashboard/templates/alarm2.html:107 dashboard/templates/alarm2.html:194
-#: dashboard/templates/alarm3.html:36 dashboard/templates/alarm3.html:107
-#: dashboard/templates/alarm3.html:170
-#: dashboard/templates/alarms_overview.html:102
-#: dashboard/templates/alarms_overview.html:187
-#: dashboard/templates/alarms_overview.html:272
+#: dashboard/templates/alarm.html:37 dashboard/templates/alarm.html:109
+#: dashboard/templates/alarm.html:195 dashboard/templates/alarm2.html:37
+#: dashboard/templates/alarm2.html:108 dashboard/templates/alarm2.html:195
+#: dashboard/templates/alarm3.html:37 dashboard/templates/alarm3.html:108
+#: dashboard/templates/alarm3.html:171
+#: dashboard/templates/alarms_by_flow.html:22
+#: dashboard/templates/alarms_overview.html:107
+#: dashboard/templates/alarms_overview.html:192
+#: dashboard/templates/alarms_overview.html:277
+#: dashboard/templates/flows.html:735 dashboard/templates/flows.html:777
+#: dashboard/templates/flows.html:819
 msgid "Unknown"
 msgstr ""
 
-#: dashboard/templates/alarm.html:47
+#: dashboard/templates/alarm.html:48
 msgid "No alarms have been configured yet."
 msgstr ""
 
-#: dashboard/templates/alarm.html:49 dashboard/templates/alarm_config.html:3
+#: dashboard/templates/alarm.html:50
 msgid "Configure Alarms"
 msgstr ""
 
-#: dashboard/templates/alarm.html:58
+#: dashboard/templates/alarm.html:59
 msgid "All monitored workflows are within their inactivity threshold."
 msgstr ""
 
-#: dashboard/templates/alarm.html:80 dashboard/templates/alarm2.html:79
-#: dashboard/templates/alarm3.html:79
-#: dashboard/templates/alarms_overview.html:86
-#: dashboard/templates/alarms_overview.html:171
-#: dashboard/templates/alarms_overview.html:256
+#: dashboard/templates/alarm.html:81 dashboard/templates/alarm2.html:80
+#: dashboard/templates/alarm3.html:80
+#: dashboard/templates/alarms_overview.html:91
+#: dashboard/templates/alarms_overview.html:176
+#: dashboard/templates/alarms_overview.html:261
 msgid "Monitored"
 msgstr ""
 
-#: dashboard/templates/alarm.html:87 dashboard/templates/alarm.html:182
-#: dashboard/templates/alarm2.html:86 dashboard/templates/alarm2.html:182
-#: dashboard/templates/alarm3.html:86 dashboard/templates/alarm3.html:158
-#: dashboard/templates/alarms_overview.html:75
-#: dashboard/templates/alarms_overview.html:90
-#: dashboard/templates/alarms_overview.html:160
-#: dashboard/templates/alarms_overview.html:175
-#: dashboard/templates/alarms_overview.html:245
-#: dashboard/templates/alarms_overview.html:260
-#: dashboard/templates/index.html:221 dashboard/templates/index.html:236
-#: dashboard/templates/index.html:292 dashboard/templates/index.html:307
-#: dashboard/templates/index.html:359 dashboard/templates/index.html:374
+#: dashboard/templates/alarm.html:88 dashboard/templates/alarm.html:183
+#: dashboard/templates/alarm2.html:87 dashboard/templates/alarm2.html:183
+#: dashboard/templates/alarm3.html:87 dashboard/templates/alarm3.html:159
+#: dashboard/templates/alarms_by_flow.html:10
+#: dashboard/templates/alarms_overview.html:80
+#: dashboard/templates/alarms_overview.html:95
+#: dashboard/templates/alarms_overview.html:165
+#: dashboard/templates/alarms_overview.html:180
+#: dashboard/templates/alarms_overview.html:250
+#: dashboard/templates/alarms_overview.html:265
+#: dashboard/templates/base.html:189 dashboard/templates/flows.html:731
+#: dashboard/templates/flows.html:773 dashboard/templates/flows.html:815
+#: dashboard/templates/index.html:241 dashboard/templates/index.html:256
+#: dashboard/templates/index.html:317 dashboard/templates/index.html:332
+#: dashboard/templates/index.html:389 dashboard/templates/index.html:404
 msgid "In Alarm"
 msgstr ""
 
-#: dashboard/templates/alarm.html:94 dashboard/templates/alarm.html:186
-#: dashboard/templates/alarm2.html:93 dashboard/templates/alarm2.html:186
-#: dashboard/templates/alarm3.html:93 dashboard/templates/alarm3.html:162
-#: dashboard/templates/alarms_overview.html:76
-#: dashboard/templates/alarms_overview.html:94
-#: dashboard/templates/alarms_overview.html:161
-#: dashboard/templates/alarms_overview.html:179
-#: dashboard/templates/alarms_overview.html:246
-#: dashboard/templates/alarms_overview.html:264
-#: dashboard/templates/index.html:223 dashboard/templates/index.html:240
-#: dashboard/templates/index.html:294 dashboard/templates/index.html:311
-#: dashboard/templates/index.html:361 dashboard/templates/index.html:378
+#: dashboard/templates/alarm.html:95 dashboard/templates/alarm.html:187
+#: dashboard/templates/alarm2.html:94 dashboard/templates/alarm2.html:187
+#: dashboard/templates/alarm3.html:94 dashboard/templates/alarm3.html:163
+#: dashboard/templates/alarms_by_flow.html:12
+#: dashboard/templates/alarms_overview.html:81
+#: dashboard/templates/alarms_overview.html:99
+#: dashboard/templates/alarms_overview.html:166
+#: dashboard/templates/alarms_overview.html:184
+#: dashboard/templates/alarms_overview.html:251
+#: dashboard/templates/alarms_overview.html:269
+#: dashboard/templates/base.html:190 dashboard/templates/flows.html:732
+#: dashboard/templates/flows.html:774 dashboard/templates/flows.html:816
+#: dashboard/templates/index.html:243 dashboard/templates/index.html:260
+#: dashboard/templates/index.html:319 dashboard/templates/index.html:336
+#: dashboard/templates/index.html:391 dashboard/templates/index.html:408
 msgid "Suppressed"
 msgstr ""
 
-#: dashboard/templates/alarm.html:101 dashboard/templates/alarm.html:190
-#: dashboard/templates/alarm2.html:100 dashboard/templates/alarm2.html:190
-#: dashboard/templates/alarm3.html:100 dashboard/templates/alarm3.html:166
-#: dashboard/templates/alarms_overview.html:77
-#: dashboard/templates/alarms_overview.html:98
-#: dashboard/templates/alarms_overview.html:162
-#: dashboard/templates/alarms_overview.html:183
-#: dashboard/templates/alarms_overview.html:247
-#: dashboard/templates/alarms_overview.html:268
+#: dashboard/templates/alarm.html:102 dashboard/templates/alarm.html:191
+#: dashboard/templates/alarm2.html:101 dashboard/templates/alarm2.html:191
+#: dashboard/templates/alarm3.html:101 dashboard/templates/alarm3.html:167
+#: dashboard/templates/alarms_by_flow.html:15
+#: dashboard/templates/alarms_overview.html:82
+#: dashboard/templates/alarms_overview.html:103
+#: dashboard/templates/alarms_overview.html:167
+#: dashboard/templates/alarms_overview.html:188
+#: dashboard/templates/alarms_overview.html:252
+#: dashboard/templates/alarms_overview.html:273
+#: dashboard/templates/flows.html:733 dashboard/templates/flows.html:775
+#: dashboard/templates/flows.html:817 dashboard/templates/index.html:268
+#: dashboard/templates/index.html:344 dashboard/templates/index.html:416
 msgid "Paused"
 msgstr ""
 
-#: dashboard/templates/alarm.html:115 dashboard/templates/alarm2.html:114
-#: dashboard/templates/alarm3.html:114
-#: dashboard/templates/alarms_overview.html:106
-#: dashboard/templates/alarms_overview.html:191
-#: dashboard/templates/alarms_overview.html:276
-#: dashboard/templates/flows.html:54 dashboard/templates/flows.html:81
-#: dashboard/templates/index.html:131 dashboard/templates/index.html:244
-#: dashboard/templates/index.html:315 dashboard/templates/index.html:382
+#: dashboard/templates/alarm.html:116 dashboard/templates/alarm2.html:115
+#: dashboard/templates/alarm3.html:115
+#: dashboard/templates/alarms_overview.html:111
+#: dashboard/templates/alarms_overview.html:196
+#: dashboard/templates/alarms_overview.html:281
+#: dashboard/templates/flows.html:68 dashboard/templates/flows.html:95
+#: dashboard/templates/index.html:143 dashboard/templates/index.html:264
+#: dashboard/templates/index.html:340 dashboard/templates/index.html:412
 msgid "Healthy"
 msgstr ""
 
-#: dashboard/templates/alarm.html:123 dashboard/templates/alarm2.html:123
+#: dashboard/templates/alarm.html:124 dashboard/templates/alarm2.html:124
 msgid "Active period:"
 msgstr ""
 
-#: dashboard/templates/alarm.html:126 dashboard/templates/alarm2.html:126
+#: dashboard/templates/alarm.html:127 dashboard/templates/alarm2.html:127
 msgid "Day (Mon–Fri 09:00–17:00)"
 msgstr ""
 
-#: dashboard/templates/alarm.html:128 dashboard/templates/alarm2.html:128
+#: dashboard/templates/alarm.html:129 dashboard/templates/alarm2.html:129
 msgid "— day threshold applies"
 msgstr ""
 
-#: dashboard/templates/alarm.html:131 dashboard/templates/alarm2.html:131
+#: dashboard/templates/alarm.html:132 dashboard/templates/alarm2.html:132
 msgid "Evening (Mon–Fri 17:00–09:00)"
 msgstr ""
 
-#: dashboard/templates/alarm.html:133 dashboard/templates/alarm2.html:133
+#: dashboard/templates/alarm.html:134 dashboard/templates/alarm2.html:134
 msgid "— evening threshold applies"
 msgstr ""
 
-#: dashboard/templates/alarm.html:136 dashboard/templates/alarm2.html:136
+#: dashboard/templates/alarm.html:137 dashboard/templates/alarm2.html:137
 msgid "Weekend (Fri 17:00 – Mon 09:00)"
 msgstr ""
 
-#: dashboard/templates/alarm.html:138 dashboard/templates/alarm2.html:138
+#: dashboard/templates/alarm.html:139 dashboard/templates/alarm2.html:139
 msgid "— weekend threshold applies"
 msgstr ""
 
-#: dashboard/templates/alarm.html:145
-msgid "Alarm 1's"
+#: dashboard/templates/alarm.html:146
+msgid "Alarm 1 Rules"
 msgstr ""
 
-#: dashboard/templates/alarm.html:146 dashboard/templates/alarm2.html:146
-#: dashboard/templates/alarm3.html:124
+#: dashboard/templates/alarm.html:147 dashboard/templates/alarm2.html:147
+#: dashboard/templates/alarm3.html:125
+#: dashboard/templates/alarm_pauses.html:103
+#: dashboard/templates/alarms_by_flow.html:157
 msgid "Refreshed at"
-msgstr ""
-
-#: dashboard/templates/alarm.html:153 dashboard/templates/alarm2.html:153
-#: dashboard/templates/alarm3.html:131 dashboard/templates/index.html:146
-#: dashboard/templates/index.html:482 dashboard/templates/index.html:575
-#: dashboard/templates/service_bus.html:122
-msgid "Status"
 msgstr ""
 
 #: dashboard/templates/alarm.html:154 dashboard/templates/alarm2.html:154
 #: dashboard/templates/alarm3.html:132
+#: dashboard/templates/alarms_by_flow.html:198
+#: dashboard/templates/alarms_by_flow.html:233
+#: dashboard/templates/alarms_by_flow.html:268
+#: dashboard/templates/index.html:158 dashboard/templates/index.html:516
+#: dashboard/templates/index.html:609 dashboard/templates/network_test.html:99
+#: dashboard/templates/network_test.html:133
+#: dashboard/templates/service_bus.html:119
+#: dashboard/templates/service_bus.html:168
+#: dashboard/templates/service_bus.html:213
+msgid "Status"
+msgstr ""
+
+#: dashboard/templates/alarm.html:155 dashboard/templates/alarm2.html:155
+#: dashboard/templates/alarm3.html:133
+#: dashboard/templates/alarms_by_flow.html:199
+#: dashboard/templates/alarms_by_flow.html:234
+#: dashboard/templates/alarms_by_flow.html:269
 msgid "Rule"
 msgstr ""
 
-#: dashboard/templates/alarm.html:156 dashboard/templates/alarm2.html:156
-#: dashboard/templates/alarm2_config.html:44
-#: dashboard/templates/alarm2_config.html:168
-#: dashboard/templates/alarm2_config.html:259
-#: dashboard/templates/alarm3.html:134
-#: dashboard/templates/alarm3_config.html:44
-#: dashboard/templates/alarm3_config.html:157
-#: dashboard/templates/alarm3_config.html:253
-#: dashboard/templates/alarm_config.html:171
-#: dashboard/templates/alarm_config.html:254
-#: dashboard/templates/alarm_config.html:351
+#: dashboard/templates/alarm.html:157 dashboard/templates/alarm2.html:157
+#: dashboard/templates/alarm3.html:135
+#: dashboard/templates/alarm_flow_config.html:123
 msgid "Workflow ID"
 msgstr ""
 
-#: dashboard/templates/alarm.html:158 dashboard/templates/alarm2.html:158
+#: dashboard/templates/alarm.html:159 dashboard/templates/alarm2.html:159
+#: dashboard/templates/alarms_by_flow.html:200
 msgid "Last Message"
 msgstr ""
 
-#: dashboard/templates/alarm.html:159 dashboard/templates/alarm2.html:159
+#: dashboard/templates/alarm.html:160 dashboard/templates/alarm2.html:160
+#: dashboard/templates/alarms_by_flow.html:201
+#: dashboard/templates/alarms_by_flow.html:236
 msgid "Time Since"
 msgstr ""
 
-#: dashboard/templates/alarm.html:161 dashboard/templates/alarm2.html:161
-#: dashboard/templates/alarm2_config.html:49
-#: dashboard/templates/alarm2_config.html:184
-#: dashboard/templates/alarm2_config.html:293
-#: dashboard/templates/alarm_config.html:49
-#: dashboard/templates/alarm_config.html:187
-#: dashboard/templates/alarm_config.html:288
+#: dashboard/templates/alarm.html:162 dashboard/templates/alarm2.html:162
+#: dashboard/templates/alarm_flow_config.html:103
+#: dashboard/templates/alarm_flow_config.html:203
+#: dashboard/templates/alarm_flow_config.html:312
+#: dashboard/templates/flows.html:744 dashboard/templates/flows.html:786
 msgid "Day"
 msgstr ""
 
-#: dashboard/templates/alarm.html:164 dashboard/templates/alarm2.html:164
-#: dashboard/templates/alarm2_config.html:51
-#: dashboard/templates/alarm_config.html:51
+#: dashboard/templates/alarm.html:165 dashboard/templates/alarm2.html:165
+#: dashboard/templates/alarm_flow_config.html:205
+#: dashboard/templates/alarm_flow_config.html:314
+#: dashboard/templates/flows.html:745 dashboard/templates/flows.html:787
 msgid "Evening"
 msgstr ""
 
-#: dashboard/templates/alarm.html:167 dashboard/templates/alarm2.html:167
-#: dashboard/templates/alarm2_config.html:53
-#: dashboard/templates/alarm_config.html:53
+#: dashboard/templates/alarm.html:168 dashboard/templates/alarm2.html:168
+#: dashboard/templates/alarm_flow_config.html:207
+#: dashboard/templates/alarm_flow_config.html:316
+#: dashboard/templates/flows.html:746 dashboard/templates/flows.html:788
 msgid "Weekend"
 msgstr ""
 
-#: dashboard/templates/alarm.html:170 dashboard/templates/alarm2.html:170
-#: dashboard/templates/alarm2_config.html:46
-#: dashboard/templates/alarm2_config.html:208
-#: dashboard/templates/alarm2_config.html:312
-#: dashboard/templates/alarm3.html:146
-#: dashboard/templates/alarm3_config.html:46
-#: dashboard/templates/alarm3_config.html:202
-#: dashboard/templates/alarm3_config.html:310
-#: dashboard/templates/alarm_config.html:45
-#: dashboard/templates/alarm_config.html:211
-#: dashboard/templates/alarm_config.html:307
+#: dashboard/templates/alarm.html:171 dashboard/templates/alarm2.html:171
+#: dashboard/templates/alarm3.html:147
+#: dashboard/templates/alarm_flow_config.html:196
+#: dashboard/templates/alarm_flow_config.html:339
+#: dashboard/templates/alarm_flow_config.html:353
+#: dashboard/templates/alarm_flow_config.html:376
+#: dashboard/templates/alarm_flow_config.html:390
+#: dashboard/templates/alarm_flow_config.html:414
+#: dashboard/templates/alarm_flow_config.html:429
+#: dashboard/templates/alarms_by_flow.html:203
+#: dashboard/templates/alarms_by_flow.html:238
+#: dashboard/templates/alarms_by_flow.html:273
 msgid "Alerting Gap"
 msgstr ""
 
-#: dashboard/templates/alarm.html:198 dashboard/templates/alarm2.html:198
-#: dashboard/templates/alarm3.html:174
+#: dashboard/templates/alarm.html:199 dashboard/templates/alarm2.html:199
+#: dashboard/templates/alarm3.html:175
+#: dashboard/templates/alarms_by_flow.html:20
+#: dashboard/templates/flows.html:734 dashboard/templates/flows.html:776
+#: dashboard/templates/flows.html:818
 msgid "OK"
 msgstr ""
 
-#: dashboard/templates/alarm.html:214 dashboard/templates/alarm.html:218
-#: dashboard/templates/alarm2.html:214 dashboard/templates/alarm2.html:218
+#: dashboard/templates/alarm.html:216 dashboard/templates/alarm.html:220
+#: dashboard/templates/alarm2.html:216 dashboard/templates/alarm2.html:220
+#: dashboard/templates/network_test.html:199
+#: dashboard/templates/network_test.html:200
+#: dashboard/templates/network_test.html:201
+#: dashboard/templates/network_test.html:202
 msgid "ago"
 msgstr ""
 
-#: dashboard/templates/alarm.html:237 dashboard/templates/alarm.html:244
-#: dashboard/templates/alarm.html:251 dashboard/templates/alarm.html:257
-#: dashboard/templates/alarm2.html:239 dashboard/templates/alarm2.html:246
-#: dashboard/templates/alarm2.html:253 dashboard/templates/alarm2.html:258
-#: dashboard/templates/alarm2_config.html:215
-#: dashboard/templates/alarm2_config.html:318
-#: dashboard/templates/alarm3.html:205
-#: dashboard/templates/alarm3_config.html:177
-#: dashboard/templates/alarm3_config.html:209
-#: dashboard/templates/alarm3_config.html:290
-#: dashboard/templates/alarm3_config.html:316
-#: dashboard/templates/alarm_config.html:202
-#: dashboard/templates/alarm_config.html:218
-#: dashboard/templates/alarm_config.html:300
-#: dashboard/templates/alarm_config.html:313
+#: dashboard/templates/alarm.html:239 dashboard/templates/alarm.html:246
+#: dashboard/templates/alarm.html:253 dashboard/templates/alarm.html:259
+#: dashboard/templates/alarm2.html:241 dashboard/templates/alarm2.html:248
+#: dashboard/templates/alarm2.html:255 dashboard/templates/alarm2.html:260
+#: dashboard/templates/alarm3.html:207
+#: dashboard/templates/alarm_flow_config.html:109
+#: dashboard/templates/alarm_flow_config.html:340
+#: dashboard/templates/alarm_flow_config.html:354
+#: dashboard/templates/alarm_flow_config.html:377
+#: dashboard/templates/alarm_flow_config.html:391
+#: dashboard/templates/alarm_flow_config.html:409
+#: dashboard/templates/alarm_flow_config.html:415
+#: dashboard/templates/alarm_flow_config.html:426
+#: dashboard/templates/alarm_flow_config.html:430
+#: dashboard/templates/alarms_by_flow.html:36
+#: dashboard/templates/alarms_by_flow.html:75
+#: dashboard/templates/alarms_by_flow.html:79
+#: dashboard/templates/alarms_by_flow.html:287
 msgid "min"
 msgstr ""
 
-#: dashboard/templates/alarm.html:260 dashboard/templates/alarm.html:265
-#: dashboard/templates/alarm2.html:261 dashboard/templates/alarm2.html:266
-#: dashboard/templates/alarm3.html:208 dashboard/templates/alarm3.html:213
+#: dashboard/templates/alarm.html:262 dashboard/templates/alarm.html:267
+#: dashboard/templates/alarm2.html:263 dashboard/templates/alarm2.html:268
+#: dashboard/templates/alarm3.html:210 dashboard/templates/alarm3.html:215
+#: dashboard/templates/alarm_pauses.html:122
+#: dashboard/templates/alarms_by_flow.html:39
+#: dashboard/templates/alarms_by_flow.html:44
 msgid "min left"
 msgstr ""
 
-#: dashboard/templates/alarm.html:373 dashboard/templates/alarm2.html:394
-#: dashboard/templates/alarm3.html:326
-msgid "Pause Alarm"
+#: dashboard/templates/alarm2.html:4 dashboard/templates/alarm2.html:13
+#: dashboard/templates/alarm_flow_config.html:362
+#: dashboard/templates/alarm_flow_config.html:463
+#: dashboard/templates/alarms_by_flow.html:226
+#: dashboard/templates/alarms_overview.html:154
+msgid "Alarm 2 — Outgoing Inactivity"
 msgstr ""
 
-#: dashboard/templates/alarm.html:375 dashboard/templates/alarm2.html:396
-#: dashboard/templates/alarm3.html:328
-msgid "Close"
-msgstr ""
-
-#: dashboard/templates/alarm.html:379 dashboard/templates/alarm2.html:400
-#: dashboard/templates/alarm3.html:332
-msgid "Temporarily silence"
-msgstr ""
-
-#: dashboard/templates/alarm.html:380 dashboard/templates/alarm2.html:401
-#: dashboard/templates/alarm3.html:333
-msgid "The alarm will automatically resume when the pause window expires."
-msgstr ""
-
-#: dashboard/templates/alarm.html:384 dashboard/templates/alarm2.html:405
-#: dashboard/templates/alarm3.html:337
-msgid "Pause Duration"
-msgstr ""
-
-#: dashboard/templates/alarm.html:399 dashboard/templates/alarm2.html:420
-#: dashboard/templates/alarm3.html:352
-msgid "Custom…"
-msgstr ""
-
-#: dashboard/templates/alarm.html:411 dashboard/templates/alarm2.html:431
-#: dashboard/templates/alarm3.html:363
-msgid "minutes"
-msgstr ""
-
-#: dashboard/templates/alarm.html:412 dashboard/templates/alarm2.html:432
-#: dashboard/templates/alarm3.html:364
-msgid "hours"
-msgstr ""
-
-#: dashboard/templates/alarm.html:418 dashboard/templates/alarm2.html:438
-#: dashboard/templates/alarm3.html:370
-msgid "Reason"
-msgstr ""
-
-#: dashboard/templates/alarm.html:418 dashboard/templates/alarm2.html:438
-#: dashboard/templates/alarm3.html:370
-msgid "optional"
-msgstr ""
-
-#: dashboard/templates/alarm.html:424 dashboard/templates/alarm2.html:444
-#: dashboard/templates/alarm3.html:376
-msgid "e.g. Planned maintenance, known issue…"
-msgstr ""
-
-#: dashboard/templates/alarm.html:429 dashboard/templates/alarm2.html:449
-#: dashboard/templates/alarm3.html:381
-msgid "Cancel"
-msgstr ""
-
-#: dashboard/templates/alarm.html:432 dashboard/templates/alarm2.html:452
-#: dashboard/templates/alarm3.html:384
-msgid "Confirm Pause"
-msgstr ""
-
-#: dashboard/templates/alarm.html:512 dashboard/templates/alarm2.html:526
-#: dashboard/templates/alarm3.html:458
-msgid "Please select a valid duration."
-msgstr ""
-
-#: dashboard/templates/alarm.html:528 dashboard/templates/alarm2.html:541
-#: dashboard/templates/alarm3.html:473
-msgid "An error occurred. Please try again."
-msgstr ""
-
-#: dashboard/templates/alarm.html:533 dashboard/templates/alarm2.html:546
-#: dashboard/templates/alarm3.html:478
-msgid "Network error. Please try again."
-msgstr ""
-
-#: dashboard/templates/alarm2.html:3 dashboard/templates/alarm2.html:12
-#: dashboard/templates/alarms_overview.html:149
-msgid "Alarm 2 — Outgoing Message Volume"
-msgstr ""
-
-#: dashboard/templates/alarm2.html:15
+#: dashboard/templates/alarm2.html:16
 msgid ""
-"Fires when the count of outgoing messages sent falls at or below the "
-"configured threshold"
+"Fires when no outgoing messages are sent within the configured inactivity"
+" threshold"
 msgstr ""
 
-#: dashboard/templates/alarm2.html:35
+#: dashboard/templates/alarm2.html:36
 msgid ""
 "Log Analytics workspace is not configured — message counts cannot be "
 "retrieved."
 msgstr ""
 
-#: dashboard/templates/alarm2.html:36 dashboard/templates/alarm3.html:36
+#: dashboard/templates/alarm2.html:37 dashboard/templates/alarm3.html:37
 msgid "Results will show as"
 msgstr ""
 
-#: dashboard/templates/alarm2.html:47
+#: dashboard/templates/alarm2.html:48
 msgid "No Alarm 2 rules have been configured yet."
 msgstr ""
 
-#: dashboard/templates/alarm2.html:49 dashboard/templates/alarm2_config.html:3
+#: dashboard/templates/alarm2.html:50
 msgid "Configure Alarm 2"
 msgstr ""
 
-#: dashboard/templates/alarm2.html:58
-msgid "All monitored flows are within their message volume threshold."
+#: dashboard/templates/alarm2.html:59
+msgid "All monitored flows are within their outgoing inactivity threshold."
 msgstr ""
 
-#: dashboard/templates/alarm2.html:145
+#: dashboard/templates/alarm2.html:146
 msgid "Alarm 2 Rules"
 msgstr ""
 
-#: dashboard/templates/alarm2_config.html:12
-msgid "Alarm 2 Configuration"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:15
-msgid "Configure Alarm 2 (outgoing message volume) settings per flow rule"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:23
-msgid "View Alarm 2"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:32
-#: dashboard/templates/alarm3_config.html:32
-#: dashboard/templates/alarm_config.html:32
-msgid "Configuration saved successfully."
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:42
-msgid "How Alarm 2 works"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:43
-#: dashboard/templates/alarm3_config.html:43
-msgid "The alarm queries"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:43
-msgid "in Log Analytics for the"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:44
-msgid "metric, filtered by"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:45
-msgid ""
-"It fires when the workflow has sent no messages for longer than the "
-"threshold for the current time period."
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:46
-#: dashboard/templates/alarm3_config.html:46
-#: dashboard/templates/alarm_config.html:45
-msgid "Once fired, it will not re-fire until the"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:46
-#: dashboard/templates/alarm3_config.html:46
-msgid "has elapsed."
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:49
-#: dashboard/templates/alarm_config.html:49
-msgid "Mon–Fri 09:00–17:00"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:51
-#: dashboard/templates/alarm_config.html:51
-msgid "Mon–Fri 17:00–09:00"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:53
-#: dashboard/templates/alarm_config.html:53
-msgid "Fri 17:00 → Mon 09:00"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:78 dashboard/templates/index.html:283
-msgid "Alarm 2"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:90
-#: dashboard/templates/alarm2_config.html:112
-#: dashboard/templates/alarm2_config.html:135
-#: dashboard/templates/alarm2_config.html:269
-#: dashboard/templates/alarm2_config.html:282
-#: dashboard/templates/alarm2_config.html:412
-#: dashboard/templates/alarm3_config.html:79
-#: dashboard/templates/alarm3_config.html:101
-#: dashboard/templates/alarm3_config.html:124
-#: dashboard/templates/alarm3_config.html:263
-#: dashboard/templates/alarm3_config.html:276
-#: dashboard/templates/alarm3_config.html:398
-#: dashboard/templates/alarm_config.html:89
-#: dashboard/templates/alarm_config.html:113
-#: dashboard/templates/alarm_config.html:137
-#: dashboard/templates/alarm_config.html:264
-#: dashboard/templates/alarm_config.html:277
-#: dashboard/templates/alarm_config.html:455
-msgid "Enabled"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:90
-#: dashboard/templates/alarm2_config.html:112
-#: dashboard/templates/alarm2_config.html:135
-#: dashboard/templates/alarm2_config.html:413
-#: dashboard/templates/alarm3_config.html:79
-#: dashboard/templates/alarm3_config.html:101
-#: dashboard/templates/alarm3_config.html:124
-#: dashboard/templates/alarm3_config.html:399
-#: dashboard/templates/alarm_config.html:89
-#: dashboard/templates/alarm_config.html:113
-#: dashboard/templates/alarm_config.html:137
-#: dashboard/templates/alarm_config.html:456 dashboard/templates/flows.html:459
-#: dashboard/templates/flows.html:500 dashboard/templates/flows.html:540
-msgid "Disabled"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:99
-#: dashboard/templates/alarm3_config.html:88
-#: dashboard/templates/alarm_config.html:98
-msgid "Email"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:106
-#: dashboard/templates/alarm3_config.html:95
-#: dashboard/templates/alarm_config.html:107
-msgid "Configure SMTP in .env to enable"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:122
-#: dashboard/templates/alarm3_config.html:111
-#: dashboard/templates/alarm_config.html:123
-msgid "Email OOH"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:144
-#: dashboard/templates/alarm3_config.html:133
-msgid "Remove this rule"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:156
-#: dashboard/templates/alarm2_config.html:248
-#: dashboard/templates/alarm3_config.html:145
-#: dashboard/templates/alarm3_config.html:242
-#: dashboard/templates/alarm_config.html:159
-#: dashboard/templates/alarm_config.html:243
-#: dashboard/templates/alarm_config.html:359
-msgid "Display Name"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:161
-#: dashboard/templates/alarm3_config.html:150
-#: dashboard/templates/alarm_config.html:164
-msgid "Human-readable label shown in the dashboard"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:173
-#: dashboard/templates/alarm2_config.html:263
-#: dashboard/templates/alarm3_config.html:162
-#: dashboard/templates/alarm3_config.html:257
-#: dashboard/templates/alarm_config.html:176
-#: dashboard/templates/alarm_config.html:258
-#: dashboard/templates/alarm_config.html:355
-msgid "e.g. phw-to-mpi"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:174
-#: dashboard/templates/alarm2_config.html:264
-msgid "filter value"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:181
-#: dashboard/templates/alarm2_config.html:290
-msgid "Inactivity Thresholds"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:189
-#: dashboard/templates/alarm2_config.html:297
-#: dashboard/templates/alarm_config.html:192
-#: dashboard/templates/alarm_config.html:292
-msgid "Eve"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:194
-#: dashboard/templates/alarm2_config.html:301
-#: dashboard/templates/alarm_config.html:197
-#: dashboard/templates/alarm_config.html:296
-msgid "Wkd"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:201
-msgid "Alarm fires when no messages sent for longer than this threshold"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:217
-#: dashboard/templates/alarm3_config.html:211
-#: dashboard/templates/alarm_config.html:220
-msgid "Minimum gap between successive alarm fires"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:229
-msgid "No Alarm 2 rules yet. Use the Add Rule button below to create one."
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:240
-#: dashboard/templates/alarm3_config.html:234
-#: dashboard/templates/alarm_config.html:235
-#: dashboard/templates/alarm_config.html:344
-msgid "New Rule"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:252
-msgid "e.g. PIMS → MPI"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:253
-#: dashboard/templates/alarm3_config.html:247
-#: dashboard/templates/alarm_config.html:248
-msgid "Human-readable label (auto-generated if blank)"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:328
-#: dashboard/templates/alarm2_config.html:503
-#: dashboard/templates/alarm3_config.html:326
-#: dashboard/templates/alarm3_config.html:478
-#: dashboard/templates/alarm_config.html:323
-#: dashboard/templates/alarm_config.html:370
-msgid "Add Rule"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:331
-#: dashboard/templates/alarm3_config.html:329
-#: dashboard/templates/alarm_config.html:326
-#: dashboard/templates/alarm_config.html:373
-msgid "Save All Settings"
-msgstr ""
-
-#: dashboard/templates/alarm2_config.html:414
-#: dashboard/templates/alarm3_config.html:400
-msgid "Remove rule \"{id}\"? This will take effect when you save."
-msgstr ""
-
-#: dashboard/templates/alarm3.html:3 dashboard/templates/alarm3.html:12
-#: dashboard/templates/alarms_overview.html:234
+#: dashboard/templates/alarm3.html:4 dashboard/templates/alarm3.html:13
+#: dashboard/templates/alarm_flow_config.html:399
+#: dashboard/templates/alarm_flow_config.html:482
+#: dashboard/templates/alarms_by_flow.html:261
+#: dashboard/templates/alarms_overview.html:239
 msgid "Alarm 3 — Message Processing Failures"
 msgstr ""
 
-#: dashboard/templates/alarm3.html:15
+#: dashboard/templates/alarm3.html:16
 msgid ""
 "Fires when the count of MESSAGE_FAILED events meets or exceeds the "
 "configured threshold"
 msgstr ""
 
-#: dashboard/templates/alarm3.html:35
+#: dashboard/templates/alarm3.html:36
 msgid ""
 "Log Analytics workspace is not configured — failure counts cannot be "
 "retrieved."
 msgstr ""
 
-#: dashboard/templates/alarm3.html:47
+#: dashboard/templates/alarm3.html:48
 msgid "No Alarm 3 rules have been configured yet."
 msgstr ""
 
-#: dashboard/templates/alarm3.html:49 dashboard/templates/alarm3_config.html:3
+#: dashboard/templates/alarm3.html:50
 msgid "Configure Alarm 3"
 msgstr ""
 
-#: dashboard/templates/alarm3.html:58
+#: dashboard/templates/alarm3.html:59
 msgid "No MESSAGE_FAILED events detected — all monitored workflows are healthy."
 msgstr ""
 
-#: dashboard/templates/alarm3.html:123
+#: dashboard/templates/alarm3.html:124
 msgid "Alarm 3 Rules"
 msgstr ""
 
-#: dashboard/templates/alarm3.html:137
+#: dashboard/templates/alarm3.html:138
+#: dashboard/templates/alarms_by_flow.html:270
+#: dashboard/templates/flows.html:811 dashboard/templates/flows.html:837
 msgid "Failures"
 msgstr ""
 
-#: dashboard/templates/alarm3.html:140
-#: dashboard/templates/alarm3_config.html:45
-#: dashboard/templates/alarm3_config.html:186
-#: dashboard/templates/alarm3_config.html:297
+#: dashboard/templates/alarm3.html:141
+#: dashboard/templates/alarm_flow_config.html:411
+#: dashboard/templates/alarm_flow_config.html:427
+#: dashboard/templates/alarm_flow_config.html:491
+#: dashboard/templates/alarms_by_flow.html:202
+#: dashboard/templates/alarms_by_flow.html:237
+#: dashboard/templates/alarms_by_flow.html:272
+#: dashboard/templates/flows.html:829
 msgid "Threshold"
 msgstr ""
 
-#: dashboard/templates/alarm3.html:143
-#: dashboard/templates/alarm3_config.html:44
+#: dashboard/templates/alarm3.html:144
+#: dashboard/templates/alarms_by_flow.html:271
+#: dashboard/templates/flows.html:828
 msgid "Window"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:12
-msgid "Alarm 3 Configuration"
+#: dashboard/templates/alarm_flow_config.html:3
+#: dashboard/templates/alarm_flow_config.html:225
+msgid "Alarm Configuration"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:15
-msgid "Configure Alarm 3 (message processing failures) settings per workflow rule"
+#: dashboard/templates/alarm_flow_config.html:9
+#: dashboard/templates/alarm_flow_config.html:132
+#: dashboard/templates/alarm_flow_config.html:625
+msgid "Enabled"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:23
-msgid "View Alarm 3"
+#: dashboard/templates/alarm_flow_config.html:9
+#: dashboard/templates/alarm_flow_config.html:626
+#: dashboard/templates/alarms_by_flow.html:18
+#: dashboard/templates/flows.html:738 dashboard/templates/flows.html:780
+#: dashboard/templates/flows.html:822
+msgid "Disabled"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:42
-msgid "How Alarm 3 works"
+#: dashboard/templates/alarm_flow_config.html:36
+#: dashboard/templates/alarm_flow_config.html:187
+#: dashboard/templates/contacts.html:136 dashboard/templates/contacts.html:592
+#: dashboard/templates/flows.html:748 dashboard/templates/flows.html:790
+#: dashboard/templates/flows.html:831
+msgid "Email"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:43
-msgid "in Log Analytics for"
+#: dashboard/templates/alarm_flow_config.html:45
+msgid "Configure Azure Communication Services email settings to enable"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:43
-msgid "events,"
+#: dashboard/templates/alarm_flow_config.html:53
+#: dashboard/templates/alarm_flow_config.html:189
+msgid "Email OOH"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:44
-msgid "filtered by"
+#: dashboard/templates/alarm_flow_config.html:66
+msgid "Remove this rule"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:44
-msgid "over the configured"
+#: dashboard/templates/alarm_flow_config.html:75
+#: dashboard/templates/alarm_flow_config.html:191
+msgid "Display Name"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:45
-msgid "It fires when the failure count is at or above the"
+#: dashboard/templates/alarm_flow_config.html:78
+msgid "Human-readable label shown in the dashboard"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:67 dashboard/templates/index.html:350
-msgid "Alarm 3"
+#: dashboard/templates/alarm_flow_config.html:103
+msgid "Eve"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:170
-#: dashboard/templates/alarm3_config.html:284
-msgid "Lookback Window"
+#: dashboard/templates/alarm_flow_config.html:103
+msgid "Wkd"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:179
-msgid "Time window for the MESSAGE_FAILED query (e.g. 15 = 15 minutes)"
+#: dashboard/templates/alarm_flow_config.html:120
+#, python-format
+msgid "New %(alarm)s rule"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:195
-msgid "Alarm fires when failure count &gt;= this value"
+#: dashboard/templates/alarm_flow_config.html:158
+msgid "Help"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:223
-msgid "No Alarm 3 rules yet. Use the Add Rule button below to create one."
+#: dashboard/templates/alarm_flow_config.html:161
+msgid "View Status"
 msgstr ""
 
-#: dashboard/templates/alarm3_config.html:246
-msgid "e.g. PHW → MPI Failures"
+#: dashboard/templates/alarm_flow_config.html:178
+#: dashboard/templates/contacts.html:122 dashboard/templates/contacts.html:197
+#: dashboard/templates/contacts.html:201 dashboard/templates/contacts.html:215
+#: dashboard/templates/contacts.html:239
+#: dashboard/templates/network_test_config.html:125
+#: dashboard/templates/partials/pause_modal.html:55
+msgid "Close"
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:12
-msgid "Alarm 1 Configuration"
+#: dashboard/templates/alarm_flow_config.html:185
+msgid "Enable switch"
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:15
-msgid "Configure Alarm 1 (message inactivity) settings per HL7 server"
-msgstr ""
-
-#: dashboard/templates/alarm_config.html:23
-msgid "View Alarm 1"
-msgstr ""
-
-#: dashboard/templates/alarm_config.html:42
-msgid "How Alarm 1 works"
-msgstr ""
-
-#: dashboard/templates/alarm_config.html:43
+#: dashboard/templates/alarm_flow_config.html:186
 msgid ""
-"The alarm fires when an HL7 server has received no messages for longer "
-"than"
+"Turns evaluation on or off. A disabled rule keeps its settings but never "
+"fires."
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:44
-msgid "the"
+#: dashboard/templates/alarm_flow_config.html:188
+msgid ""
+"Sends an email alert each time the alarm fires. Greyed out when email "
+"alerting is not configured for the dashboard."
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:44
-msgid "period threshold"
+#: dashboard/templates/alarm_flow_config.html:190
+msgid ""
+"Out-of-hours email preference for this rule. Only available while Email "
+"is on; turning Email off clears it."
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:44
-msgid "for the current time window (Day / Evening / Weekend)."
+#: dashboard/templates/alarm_flow_config.html:192
+msgid "Label shown on the alarm pages and in alert emails."
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:45
-msgid "has elapsed"
+#: dashboard/templates/alarm_flow_config.html:197
+msgid ""
+"After the alarm fires it will not fire again for this many minutes — the "
+"rule shows as Suppressed instead. Once the condition clears the gap "
+"resets, so the next problem alerts straight away."
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:46
-msgid "— this prevents repeated alerts for the same ongoing outage."
+#: dashboard/templates/alarm_flow_config.html:203
+#: dashboard/templates/alarm_flow_config.html:312
+msgid "Mon–Fri 09:00–17:00"
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:75 dashboard/templates/index.html:212
+#: dashboard/templates/alarm_flow_config.html:205
+#: dashboard/templates/alarm_flow_config.html:314
+msgid "Mon–Fri 17:00–09:00"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:207
+#: dashboard/templates/alarm_flow_config.html:316
+msgid "Fri 17:00 → Mon 09:00"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:214
+#, python-format
+msgid "No %(alarm)s rules are configured for this flow."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:227
+msgid "Configure Alarm 1, 2 and 3 for a single integration flow"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:235
+#: dashboard/templates/alarms_overview.html:25
+msgid "View by Flow"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:244
+#: dashboard/templates/alarms_by_flow.html:145
+#: dashboard/templates/contacts.html:51 dashboard/templates/index.html:154
+#: dashboard/templates/index.html:604
+#: dashboard/templates/partials/pause_modal.html:74
+msgid "Flow"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:247
+msgid "Search flows or enter a new workflow ID…"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:256
+msgid "Open"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:257
+msgid ""
+"To add alarms for a flow that isn't listed, enter its workflow ID and "
+"press Open."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:265
+msgid ""
+"Invalid workflow ID. Use letters, numbers, '_' or '-' (max 120 "
+"characters)."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:283
+msgid "Configuration saved successfully."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:292
+msgid "Select a flow to configure its alarms."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:304
+msgid ""
+"is not a discovered flow and has no alarms yet. Add rules below — it will"
+" appear in the flow list once saved."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:326
+msgid ""
+"Fires when the flow has received no messages for longer than the current "
+"period threshold."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:327
+msgid "Add Alarm 1 rule"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:330
+#: dashboard/templates/alarm_flow_config.html:346
+#: dashboard/templates/alarm_flow_config.html:349
+#: dashboard/templates/index.html:232
 msgid "Alarm 1"
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:146
-msgid "Remove this server"
-msgstr ""
-
-#: dashboard/templates/alarm_config.html:184
-#: dashboard/templates/alarm_config.html:285
+#: dashboard/templates/alarm_flow_config.html:337
+#: dashboard/templates/alarm_flow_config.html:351
 msgid "Thresholds"
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:204
+#: dashboard/templates/alarm_flow_config.html:338
+#: dashboard/templates/alarm_flow_config.html:352
 msgid "Inactivity duration before alarm fires for the current time period"
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:247
-msgid "e.g. PHW HL7 Server"
+#: dashboard/templates/alarm_flow_config.html:341
+#: dashboard/templates/alarm_flow_config.html:378
+#: dashboard/templates/alarm_flow_config.html:416
+msgid "Minimum gap between successive alarm fires"
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:335
-msgid "No Alarm 1 rules found. Add one below."
-msgstr ""
-
-#: dashboard/templates/alarm_config.html:363
+#: dashboard/templates/alarm_flow_config.html:349
 msgid "Auto-generated if blank"
 msgstr ""
 
-#: dashboard/templates/alarm_config.html:457
-msgid "Remove server \"{id}\"? This will take effect when you save."
+#: dashboard/templates/alarm_flow_config.html:363
+msgid ""
+"Fires when the flow has sent no messages (messages_sent metric) for "
+"longer than the current period threshold."
 msgstr ""
 
-#: dashboard/templates/alarms_overview.html:15
-msgid "Monitoring alerts for the Integration Hub"
+#: dashboard/templates/alarm_flow_config.html:364
+msgid "Add Alarm 2 rule"
 msgstr ""
 
-#: dashboard/templates/alarms_overview.html:20
-msgid "Auto-refresh active"
+#: dashboard/templates/alarm_flow_config.html:367
+#: dashboard/templates/alarm_flow_config.html:383
+#: dashboard/templates/alarm_flow_config.html:386
+#: dashboard/templates/index.html:308
+msgid "Alarm 2"
 msgstr ""
 
-#: dashboard/templates/alarms_overview.html:65
-msgid "HL7 server message inactivity monitoring"
+#: dashboard/templates/alarm_flow_config.html:374
+#: dashboard/templates/alarm_flow_config.html:388
+msgid "Inactivity Thresholds"
 msgstr ""
 
-#: dashboard/templates/alarms_overview.html:78
-#: dashboard/templates/alarms_overview.html:163
-#: dashboard/templates/alarms_overview.html:248
-#: dashboard/templates/index.html:225 dashboard/templates/index.html:296
-#: dashboard/templates/index.html:363
-msgid "All OK"
+#: dashboard/templates/alarm_flow_config.html:375
+#: dashboard/templates/alarm_flow_config.html:389
+msgid "Alarm fires when no messages sent for longer than this threshold"
 msgstr ""
 
-#: dashboard/templates/alarms_overview.html:79
-#: dashboard/templates/alarms_overview.html:164
-#: dashboard/templates/alarms_overview.html:249
-#: dashboard/templates/index.html:227 dashboard/templates/index.html:298
-#: dashboard/templates/index.html:365
-msgid "Not Configured"
+#: dashboard/templates/alarm_flow_config.html:400
+msgid ""
+"Fires when MESSAGE_FAILED events within the lookback window meet or "
+"exceed the threshold."
 msgstr ""
 
-#: dashboard/templates/alarms_overview.html:110
-msgid "No servers have been configured for this alarm yet."
+#: dashboard/templates/alarm_flow_config.html:401
+msgid "Add Alarm 3 rule"
 msgstr ""
 
-#: dashboard/templates/alarms_overview.html:115
-#: dashboard/templates/alarms_overview.html:200
-#: dashboard/templates/alarms_overview.html:285
-#: dashboard/templates/index.html:255 dashboard/templates/index.html:326
-#: dashboard/templates/index.html:393
+#: dashboard/templates/alarm_flow_config.html:404
+#: dashboard/templates/alarm_flow_config.html:421
+#: dashboard/templates/alarm_flow_config.html:424
+#: dashboard/templates/index.html:380
+msgid "Alarm 3"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:408
+#: dashboard/templates/alarm_flow_config.html:425
+#: dashboard/templates/alarm_flow_config.html:489
+msgid "Lookback Window"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:410
+msgid "Time window for the MESSAGE_FAILED query (e.g. 15 = 15 minutes)"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:412
+#: dashboard/templates/alarm_flow_config.html:428
+#: dashboard/templates/flows.html:829
+msgid "failures"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:413
+msgid "Alarm fires when failure count >= this value"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:436
+msgid "Save Flow Settings"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:445
+#: dashboard/templates/alarm_flow_config.html:464
+#: dashboard/templates/alarm_flow_config.html:483
+msgid "What it does"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:446
+msgid ""
+"Alerts when this flow stops receiving messages. Each time alarm status "
+"refreshes, the dashboard looks up the most recent MESSAGE_RECEIVED event "
+"logged for the flow's workflow ID in Log Analytics (AppTraces). If the "
+"time since that message is longer than the threshold for the current "
+"period, the alarm fires."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:447
+msgid "Use it to catch a source system or HL7 server that has gone quiet."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:449
+#: dashboard/templates/alarm_flow_config.html:468
+#: dashboard/templates/alarm_flow_config.html:486
+msgid "How to configure"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:452
+msgid "Thresholds (Day / Eve / Wkd)"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:453
+msgid ""
+"Minutes without a received message before the alarm fires, for each "
+"period. Set lower values for busy periods and higher values for naturally"
+" quiet ones."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:456
+#: dashboard/templates/alarm_flow_config.html:475
+#: dashboard/templates/alarm_flow_config.html:495
+msgid "Good to know"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:458
+msgid ""
+"If no message has been seen in the last 30 days the status shows Unknown "
+"rather than In Alarm."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:459
+msgid ""
+"For planned outages, pause the rule from the Alarm 1 status page instead "
+"of disabling it."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:465
+msgid ""
+"Alerts when this flow stops sending messages to its destination. Each "
+"time alarm status refreshes, the dashboard looks up the most recent "
+"messages_sent metric recorded for the flow's workflow ID in Log Analytics"
+" (AppMetrics). If the time since the last sent message is longer than the"
+" threshold for the current period, the alarm fires."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:466
+msgid ""
+"Pair it with Alarm 1: Alarm 1 watches messages coming in, Alarm 2 watches"
+" messages going out, so a flow that receives but no longer delivers is "
+"still caught."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:471
+msgid "Inactivity Thresholds (Day / Eve / Wkd)"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:472
+msgid "Minutes without a sent message before the alarm fires, for each period."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:477
+msgid ""
+"The search looks back one day longer than the largest threshold (up to 30"
+" days); if nothing was sent in that time the status shows Unknown."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:478
+msgid ""
+"For planned outages, pause the rule from the Alarm 2 status page instead "
+"of disabling it."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:484
+msgid ""
+"Alerts when messages on this flow are failing. Each time alarm status "
+"refreshes, the dashboard counts the MESSAGE_FAILED events logged for the "
+"flow's workflow ID in Log Analytics (AppTraces) over the lookback window."
+" If the count is at or above the threshold, the alarm fires."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:485
+msgid ""
+"Unlike Alarms 1 and 2 it does not change by time of day — the same window"
+" and threshold apply at all times."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:490
+msgid ""
+"How many minutes of history to count failures over, e.g. 15 counts "
+"failures in the last 15 minutes."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:492
+msgid ""
+"Number of failures in the window that trips the alarm. 1 alerts on any "
+"failure; raise it to ignore occasional one-off failures."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:497
+msgid ""
+"A longer window with a higher threshold smooths out bursts; a short "
+"window with a low threshold alerts fastest."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:498
+msgid ""
+"For planned outages, pause the rule from the Alarm 3 status page instead "
+"of disabling it."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:627
+#, python-format
+msgid "Remove rule \"%(name)s\"? This will take effect when you save."
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:628
+msgid "Removing…"
+msgstr ""
+
+#: dashboard/templates/alarm_flow_config.html:629
+#: dashboard/templates/alarm_pauses.html:161
+#: dashboard/templates/contacts.html:180 dashboard/templates/contacts.html:222
+#: dashboard/templates/contacts.html:252
+#: dashboard/templates/network_test_config.html:138
+#: dashboard/templates/partials/pause_modal.html:150
+msgid "Cancel"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:7
+#: dashboard/templates/alarm_pauses.html:54
+msgid "Alarm Pauses"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:12
+#: dashboard/templates/contacts.html:53
+#: dashboard/templates/partials/pause_modal.html:66
+msgid "All flows"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:15
+#: dashboard/templates/partials/pause_modal.html:64
+msgid "Single flow"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:15
+#, python-format
+msgid "%(n)s flows"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:19
+#: dashboard/templates/partials/pause_modal.html:63
+msgid "Single alarm"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:19
+#, python-format
+msgid "%(n)s alarms"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:32
+#: dashboard/templates/partials/pause_macros.html:39
+#: dashboard/templates/partials/pause_modal.html:105
+msgid "Until cancelled"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:56
+msgid "Paused alarms and scheduled pauses for planned maintenance and downtime"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:66
+msgid "Pause storage is not configured"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:68
+#: dashboard/templates/partials/pause_modal.html:172
+msgid "Schedule pause"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:77
+msgid ""
+"Cosmos DB is not configured — pauses cannot be created on this dashboard "
+"instance."
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:87
+#: dashboard/templates/alarm_pauses.html:102
+msgid "Active pauses"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:94
+#: dashboard/templates/alarm_pauses.html:142
+msgid "Scheduled pauses"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:109
+#: dashboard/templates/alarm_pauses.html:148
+#: dashboard/templates/alarm_pauses.html:182
+msgid "Scope"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:109
+msgid "Started"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:109
+#: dashboard/templates/alarm_pauses.html:148
+msgid "Ends"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:110
+#: dashboard/templates/alarm_pauses.html:149
+#: dashboard/templates/alarm_pauses.html:183
+#: dashboard/templates/partials/pause_modal.html:132
+msgid "Reason"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:110
+#: dashboard/templates/alarm_pauses.html:149
+#: dashboard/templates/alarm_pauses.html:183
+#: dashboard/templates/partials/pause_modal.html:137
+msgid "Requested by"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:127
+msgid "End now"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:132
+msgid "No alarms are paused."
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:148
+msgid "Starts"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:166
+msgid "No pauses are scheduled."
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:176
+msgid "Recently ended (last 7 days)"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:182
+#: dashboard/templates/partials/pause_modal.html:90
+msgid "Start"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:182
+#: dashboard/templates/partials/pause_modal.html:101
+msgid "End"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:183
+msgid "Outcome"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:194
+msgid "Cancelled before start"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:196
+msgid "Ended early"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:198
+msgid "Completed"
+msgstr ""
+
+#: dashboard/templates/alarm_pauses.html:204
+msgid "No pauses have ended in the last 7 days."
+msgstr ""
+
+#: dashboard/templates/alarms_by_flow.html:4
+#: dashboard/templates/alarms_by_flow.html:117
+msgid "Alarms by Flow"
+msgstr ""
+
+#: dashboard/templates/alarms_by_flow.html:93
+#: dashboard/templates/alarms_overview.html:120
+#: dashboard/templates/alarms_overview.html:205
+#: dashboard/templates/alarms_overview.html:290
+#: dashboard/templates/index.html:279 dashboard/templates/index.html:355
+#: dashboard/templates/index.html:427
 msgid "View Details"
 msgstr ""
 
-#: dashboard/templates/alarms_overview.html:150
-msgid "Fires when outgoing messages sent drops at or below threshold"
+#: dashboard/templates/alarms_by_flow.html:105
+msgid "No rules are configured for this flow."
 msgstr ""
 
-#: dashboard/templates/alarms_overview.html:195
-#: dashboard/templates/alarms_overview.html:280
-msgid "No rules have been configured for this alarm yet."
+#: dashboard/templates/alarms_by_flow.html:119
+msgid "Alarm 1, 2 and 3 status for a single integration flow"
 msgstr ""
 
-#: dashboard/templates/alarms_overview.html:235
+#: dashboard/templates/alarms_by_flow.html:135
+msgid "Pause this flow"
+msgstr ""
+
+#: dashboard/templates/alarms_by_flow.html:148
+msgid "Search flows…"
+msgstr ""
+
+#: dashboard/templates/alarms_by_flow.html:166
+msgid ""
+"Log Analytics workspace is not configured — alarm status cannot be "
+"evaluated."
+msgstr ""
+
+#: dashboard/templates/alarms_by_flow.html:175
+msgid "No flows are available."
+msgstr ""
+
+#: dashboard/templates/alarms_by_flow.html:183
+msgid "Select a flow to view its alarms."
+msgstr ""
+
+#: dashboard/templates/alarms_by_flow.html:192
+#: dashboard/templates/alarms_overview.html:70
+msgid "HL7 server message inactivity monitoring"
+msgstr ""
+
+#: dashboard/templates/alarms_by_flow.html:227
+#: dashboard/templates/alarms_overview.html:155
+msgid "Fires when no outgoing messages are sent within the configured threshold"
+msgstr ""
+
+#: dashboard/templates/alarms_by_flow.html:235
+msgid "Last Sent"
+msgstr ""
+
+#: dashboard/templates/alarms_by_flow.html:262
+#: dashboard/templates/alarms_overview.html:240
 msgid "Fires when MESSAGE_FAILED events meet or exceed threshold"
 msgstr ""
 
-#: dashboard/templates/base.html:123
+#: dashboard/templates/alarms_overview.html:16
+msgid "Monitoring alerts for the Integration Hub"
+msgstr ""
+
+#: dashboard/templates/alarms_overview.html:21
+msgid "Auto-refresh active"
+msgstr ""
+
+#: dashboard/templates/alarms_overview.html:83
+#: dashboard/templates/alarms_overview.html:168
+#: dashboard/templates/alarms_overview.html:253
+#: dashboard/templates/base.html:191 dashboard/templates/index.html:245
+#: dashboard/templates/index.html:321 dashboard/templates/index.html:393
+msgid "All OK"
+msgstr ""
+
+#: dashboard/templates/alarms_overview.html:84
+#: dashboard/templates/alarms_overview.html:169
+#: dashboard/templates/alarms_overview.html:254
+#: dashboard/templates/base.html:192 dashboard/templates/index.html:247
+#: dashboard/templates/index.html:323 dashboard/templates/index.html:395
+msgid "Not Configured"
+msgstr ""
+
+#: dashboard/templates/alarms_overview.html:115
+msgid "No servers have been configured for this alarm yet."
+msgstr ""
+
+#: dashboard/templates/alarms_overview.html:200
+#: dashboard/templates/alarms_overview.html:285
+msgid "No rules have been configured for this alarm yet."
+msgstr ""
+
+#: dashboard/templates/base.html:33
+msgid "Skip to main content"
+msgstr ""
+
+#: dashboard/templates/base.html:52
 msgid "Toggle navigation"
 msgstr ""
 
-#: dashboard/templates/base.html:133 dashboard/templates/index.html:3
+#: dashboard/templates/base.html:63 dashboard/templates/index.html:4
 msgid "Overview"
 msgstr ""
 
-#: dashboard/templates/base.html:140
+#: dashboard/templates/base.html:71
 msgid "Flows"
 msgstr ""
 
-#: dashboard/templates/base.html:147 dashboard/templates/service_bus.html:3
+#: dashboard/templates/base.html:79 dashboard/templates/service_bus.html:3
 msgid "Service Bus"
 msgstr ""
 
-#: dashboard/templates/base.html:154 dashboard/templates/exceptions.html:3
-#: dashboard/templates/trace.html:73 dashboard/templates/trace.html:107
+#: dashboard/templates/base.html:87 dashboard/templates/exceptions.html:3
+#: dashboard/templates/trace.html:74 dashboard/templates/trace.html:110
 msgid "Exceptions"
 msgstr ""
 
-#: dashboard/templates/base.html:161 dashboard/templates/messages.html:3
+#: dashboard/templates/base.html:95 dashboard/templates/messages.html:3
 msgid "Messages"
 msgstr ""
 
-#: dashboard/templates/base.html:168 dashboard/templates/index.html:187
+#: dashboard/templates/base.html:103 dashboard/templates/network_test.html:3
+#: dashboard/templates/network_test.html:12
+#: dashboard/templates/network_test_config.html:20
+msgid "Network Test"
+msgstr ""
+
+#: dashboard/templates/base.html:111 dashboard/templates/contacts.html:3
+#: dashboard/templates/contacts.html:12 dashboard/templates/contacts.html:75
+msgid "Contacts"
+msgstr ""
+
+#: dashboard/templates/base.html:119 dashboard/templates/flows.html:714
+#: dashboard/templates/index.html:206
 msgid "Alarms"
 msgstr ""
 
-#: dashboard/templates/base.html:178
-msgid "Updated"
-msgstr ""
-
-#: dashboard/templates/base.html:184
+#: dashboard/templates/base.html:131
 msgid "Health Status"
 msgstr ""
 
-#: dashboard/templates/base.html:185
+#: dashboard/templates/base.html:132 dashboard/templates/base.html:185
 msgid "ALL HEALTHY"
 msgstr ""
 
-#: dashboard/templates/base.html:186
+#: dashboard/templates/base.html:133 dashboard/templates/base.html:186
 msgid "WARNINGS"
 msgstr ""
 
-#: dashboard/templates/base.html:187
+#: dashboard/templates/base.html:134 dashboard/templates/base.html:187
 msgid "CRITICAL"
 msgstr ""
 
-#: dashboard/templates/base.html:188
+#: dashboard/templates/base.html:135 dashboard/templates/base.html:188
 msgid "UNKNOWN"
 msgstr ""
 
-#: dashboard/templates/base.html:192
+#: dashboard/templates/base.html:139
 msgid "Environment"
 msgstr ""
 
-#: dashboard/templates/base.html:198
+#: dashboard/templates/base.html:146 dashboard/templates/base.html:147
 msgid "Toggle light/dark theme"
 msgstr ""
 
-#: dashboard/templates/base.html:206
+#: dashboard/templates/base.html:155
 msgid "Switch to English"
 msgstr ""
 
-#: dashboard/templates/base.html:206
+#: dashboard/templates/base.html:155
 msgid "Switch to Welsh"
 msgstr ""
 
-#: dashboard/templates/base.html:222
+#: dashboard/templates/base.html:166
+msgid "Updated"
+msgstr ""
+
+#: dashboard/templates/base.html:175
 msgid "NHS Wales — Integration Hub Dashboard"
 msgstr ""
 
-#: dashboard/templates/base.html:223
+#: dashboard/templates/base.html:176
 msgid "Powered by Azure Service Bus & Application Insights"
 msgstr ""
 
-#: dashboard/templates/base.html:330
+#: dashboard/templates/base.html:193 dashboard/templates/index.html:11
+#: dashboard/templates/index.html:563
+msgid "All queues healthy"
+msgstr ""
+
+#: dashboard/templates/base.html:194 dashboard/templates/index.html:642
+msgid "No retry delays over 60 seconds were observed in the last hour."
+msgstr ""
+
+#: dashboard/templates/base.html:195 dashboard/templates/index.html:630
+msgid "1 min +"
+msgstr ""
+
+#: dashboard/templates/base.html:196 dashboard/templates/index.html:632
+msgid "Observed"
+msgstr ""
+
+#: dashboard/templates/base.html:197 dashboard/templates/index.html:634
+msgid "Unavailable"
+msgstr ""
+
+#: dashboard/templates/base.html:198
+msgid "Metric unavailable"
+msgstr ""
+
+#: dashboard/templates/base.html:360
 msgid "Unsaved Changes"
 msgstr ""
 
-#: dashboard/templates/base.html:333
+#: dashboard/templates/base.html:363
 msgid "You have changes that haven't been saved yet."
 msgstr ""
 
-#: dashboard/templates/base.html:340
+#: dashboard/templates/base.html:370
 msgid ""
 "Would you like to stay on this page and save your changes, or leave and "
 "discard them?"
 msgstr ""
 
-#: dashboard/templates/base.html:352
+#: dashboard/templates/base.html:382
 msgid "Leave without saving"
 msgstr ""
 
-#: dashboard/templates/base.html:360
+#: dashboard/templates/base.html:390
 msgid "Stay & save"
+msgstr ""
+
+#: dashboard/templates/contacts.html:15
+msgid "People to contact about a flow — Teams, Health Boards, and Suppliers."
+msgstr ""
+
+#: dashboard/templates/contacts.html:20
+msgid "Import CSV"
+msgstr ""
+
+#: dashboard/templates/contacts.html:23 dashboard/templates/contacts.html:120
+#: dashboard/templates/contacts.html:532
+msgid "Add Contact"
+msgstr ""
+
+#: dashboard/templates/contacts.html:46
+msgid "Search"
+msgstr ""
+
+#: dashboard/templates/contacts.html:48
+msgid "Name, email, phone, organisation…"
+msgstr ""
+
+#: dashboard/templates/contacts.html:63
+msgid "Show deleted contacts"
+msgstr ""
+
+#: dashboard/templates/contacts.html:82 dashboard/templates/contacts.html:590
+msgid "Name"
+msgstr ""
+
+#: dashboard/templates/contacts.html:83 dashboard/templates/contacts.html:591
+msgid "Organisation"
+msgstr ""
+
+#: dashboard/templates/contacts.html:84
+msgid "Contact info"
+msgstr ""
+
+#: dashboard/templates/contacts.html:85 dashboard/templates/contacts.html:163
+#: dashboard/templates/contacts.html:594
+msgid "Linked flows"
+msgstr ""
+
+#: dashboard/templates/contacts.html:95
+msgid "No contacts found — add one above or import a CSV."
+msgstr ""
+
+#: dashboard/templates/contacts.html:102
+msgid "Previous"
+msgstr ""
+
+#: dashboard/templates/contacts.html:105
+msgid "Next"
+msgstr ""
+
+#: dashboard/templates/contacts.html:128
+msgid "First name"
+msgstr ""
+
+#: dashboard/templates/contacts.html:132
+msgid "Last name"
+msgstr ""
+
+#: dashboard/templates/contacts.html:140
+msgid "Phone number"
+msgstr ""
+
+#: dashboard/templates/contacts.html:144
+msgid "At least one of email or phone number is required."
+msgstr ""
+
+#: dashboard/templates/contacts.html:147
+msgid "Organisation type"
+msgstr ""
+
+#: dashboard/templates/contacts.html:155
+msgid "Organisation name"
+msgstr ""
+
+#: dashboard/templates/contacts.html:159 dashboard/templates/contacts.html:595
+msgid "Notes"
+msgstr ""
+
+#: dashboard/templates/contacts.html:172
+#: dashboard/templates/partials/pause_modal.html:192
+msgid "No flows available."
+msgstr ""
+
+#: dashboard/templates/contacts.html:182
+#: dashboard/templates/network_test_config.html:140
+msgid "Save"
+msgstr ""
+
+#: dashboard/templates/contacts.html:195
+msgid "Contact details"
+msgstr ""
+
+#: dashboard/templates/contacts.html:213
+msgid "Delete contact?"
+msgstr ""
+
+#: dashboard/templates/contacts.html:219
+#, python-format
+msgid ""
+"Soft-deleted contacts can be restored from this screen for %(days)s days "
+"before they are permanently purged."
+msgstr ""
+
+#: dashboard/templates/contacts.html:224 dashboard/templates/contacts.html:397
+#: dashboard/templates/contacts.html:627
+#: dashboard/templates/network_test_config.html:202
+#: dashboard/templates/network_test_config.html:358
+msgid "Delete"
+msgstr ""
+
+#: dashboard/templates/contacts.html:237
+msgid "Import contacts from CSV"
+msgstr ""
+
+#: dashboard/templates/contacts.html:244
+#: dashboard/templates/network_test_config.html:75
+msgid "Header row with columns"
+msgstr ""
+
+#: dashboard/templates/contacts.html:247
+msgid "Use"
+msgstr ""
+
+#: dashboard/templates/contacts.html:247
+msgid "to separate multiple flow ids in one cell."
+msgstr ""
+
+#: dashboard/templates/contacts.html:254
+#: dashboard/templates/network_test_config.html:80
+msgid "Upload"
+msgstr ""
+
+#: dashboard/templates/contacts.html:303
+#: dashboard/templates/network_test.html:307
+#: dashboard/templates/network_test.html:554
+#: dashboard/templates/network_test_config.html:223
+#: dashboard/templates/network_test_config.html:269
+#: dashboard/templates/network_test_config.html:306
+#: dashboard/templates/network_test_config.html:350
+#: dashboard/templates/network_test_config.html:373
+msgid "Could not reach the dashboard API — check your connection and try again."
+msgstr ""
+
+#: dashboard/templates/contacts.html:311
+msgid "None"
+msgstr ""
+
+#: dashboard/templates/contacts.html:330
+msgid "purges soon"
+msgstr ""
+
+#: dashboard/templates/contacts.html:333
+msgid "purges in 1 day"
+msgstr ""
+
+#: dashboard/templates/contacts.html:334
+#, python-brace-format
+msgid "purges in {days} days"
+msgstr ""
+
+#: dashboard/templates/contacts.html:352
+msgid "Deleted"
+msgstr ""
+
+#: dashboard/templates/contacts.html:380 dashboard/templates/flows.html:740
+#: dashboard/templates/flows.html:782 dashboard/templates/flows.html:824
+msgid "View"
+msgstr ""
+
+#: dashboard/templates/contacts.html:388
+#: dashboard/templates/network_test_config.html:194
+msgid "Edit"
+msgstr ""
+
+#: dashboard/templates/contacts.html:407
+msgid "Restore"
+msgstr ""
+
+#: dashboard/templates/contacts.html:424
+msgid "Showing"
+msgstr ""
+
+#: dashboard/templates/contacts.html:424
+msgid "of"
+msgstr ""
+
+#: dashboard/templates/contacts.html:454
+msgid "Failed to load contacts."
+msgstr ""
+
+#: dashboard/templates/contacts.html:518
+msgid "Edit Contact"
+msgstr ""
+
+#: dashboard/templates/contacts.html:570
+msgid "Failed to save contact."
+msgstr ""
+
+#: dashboard/templates/contacts.html:593
+msgid "Phone"
+msgstr ""
+
+#: dashboard/templates/contacts.html:616
+msgid "Failed to restore contact."
+msgstr ""
+
+#: dashboard/templates/contacts.html:640
+msgid "Failed to delete contact."
+msgstr ""
+
+#: dashboard/templates/contacts.html:668
+#: dashboard/templates/network_test_config.html:281
+msgid "Choose a CSV file to upload first."
+msgstr ""
+
+#: dashboard/templates/contacts.html:680
+#: dashboard/templates/network_test_config.html:292
+msgid "Failed to import CSV."
+msgstr ""
+
+#: dashboard/templates/contacts.html:685
+msgid "Created"
+msgstr ""
+
+#: dashboard/templates/contacts.html:685
+msgid "updated"
 msgstr ""
 
 #: dashboard/templates/exceptions.html:12
@@ -1011,577 +1501,933 @@ msgid "Total Exceptions"
 msgstr ""
 
 #: dashboard/templates/exceptions.html:44
-msgid "Critical (Sev 1)"
+msgid "Critical (Sev 4)"
 msgstr ""
 
 #: dashboard/templates/exceptions.html:51
-msgid "Error (Sev 2)"
+msgid "Error (Sev 3)"
 msgstr ""
 
 #: dashboard/templates/exceptions.html:58
-msgid "Warning (Sev 3)"
+msgid "Warning (Sev 2)"
 msgstr ""
 
 #: dashboard/templates/exceptions.html:66
 msgid "Exception Log"
 msgstr ""
 
-#: dashboard/templates/exceptions.html:67
-#: dashboard/templates/exceptions.html:125
+#: dashboard/templates/exceptions.html:70
+msgid "Filter by app, type, or message…"
+msgstr ""
+
+#: dashboard/templates/exceptions.html:72
+#: dashboard/templates/exceptions.html:147
 msgid "Sorted by most recent"
 msgstr ""
 
-#: dashboard/templates/exceptions.html:79
+#: dashboard/templates/exceptions.html:87
 msgid "Sev"
 msgstr ""
 
-#: dashboard/templates/exceptions.html:90 dashboard/templates/index.html:444
+#: dashboard/templates/exceptions.html:101
+#: dashboard/templates/exceptions.html:148
+msgid "Show full message"
+msgstr ""
+
+#: dashboard/templates/exceptions.html:109 dashboard/templates/index.html:478
 msgid "View trace"
 msgstr ""
 
-#: dashboard/templates/exceptions.html:92 dashboard/templates/index.html:446
+#: dashboard/templates/exceptions.html:111 dashboard/templates/index.html:480
 msgid "trace"
 msgstr ""
 
-#: dashboard/templates/exceptions.html:106
+#: dashboard/templates/exceptions.html:119
+msgid "No exceptions match your filters."
+msgstr ""
+
+#: dashboard/templates/exceptions.html:128
 msgid "No exceptions"
 msgstr ""
 
-#: dashboard/templates/exceptions.html:109
-#: dashboard/templates/messages.html:149
+#: dashboard/templates/exceptions.html:131
+#: dashboard/templates/messages.html:157
 msgid "Azure Log Analytics credentials are not configured."
 msgstr ""
 
-#: dashboard/templates/exceptions.html:111
+#: dashboard/templates/exceptions.html:133
 #, python-format
 msgid "No exceptions were found in the last %(hours)s hours."
 msgstr ""
 
-#: dashboard/templates/exceptions.html:123
+#: dashboard/templates/exceptions.html:145
+#, python-brace-format
 msgid "Severity {sev} only"
 msgstr ""
 
-#: dashboard/templates/exceptions.html:124
+#: dashboard/templates/exceptions.html:146
 msgid "Show all"
+msgstr ""
+
+#: dashboard/templates/exceptions.html:149
+msgid "Show less"
+msgstr ""
+
+#: dashboard/templates/exceptions.html:150
+#, python-brace-format
+msgid "{visible} of {total} exceptions"
 msgstr ""
 
 #: dashboard/templates/flows.html:3
 msgid "Flow Detail"
 msgstr ""
 
-#: dashboard/templates/flows.html:16 dashboard/templates/index.html:118
+#: dashboard/templates/flows.html:20 dashboard/templates/index.html:130
 msgid "Integration Flows"
 msgstr ""
 
-#: dashboard/templates/flows.html:18
+#: dashboard/templates/flows.html:22
 msgid "Per-flow queue depths, health status and container metrics"
 msgstr ""
 
-#: dashboard/templates/flows.html:21 dashboard/templates/index.html:45
+#: dashboard/templates/flows.html:26 dashboard/templates/index.html:48
+msgid "Refresh failed — data may be stale"
+msgstr ""
+
+#: dashboard/templates/flows.html:28 dashboard/templates/index.html:50
 msgid "Last updated:"
 msgstr ""
 
-#: dashboard/templates/flows.html:24 dashboard/templates/index.html:48
+#: dashboard/templates/flows.html:31 dashboard/templates/index.html:53
 msgid "s"
 msgstr ""
 
-#: dashboard/templates/flows.html:38
+#: dashboard/templates/flows.html:35 dashboard/templates/flows.html:38
+#: dashboard/templates/index.html:57 dashboard/templates/index.html:60
+#: dashboard/templates/partials/pause_modal.html:152
+#: dashboard/templates/partials/pause_modal.html:171
+msgid "Pause"
+msgstr ""
+
+#: dashboard/templates/flows.html:36 dashboard/templates/index.html:58
+msgid "Resume"
+msgstr ""
+
+#: dashboard/templates/flows.html:37 dashboard/templates/index.html:59
+msgid "Pause or resume automatic refresh"
+msgstr ""
+
+#: dashboard/templates/flows.html:52
 msgid "Active Msgs"
 msgstr ""
 
-#: dashboard/templates/flows.html:47
+#: dashboard/templates/flows.html:61
 msgid "Dead-Letter"
 msgstr ""
 
-#: dashboard/templates/flows.html:61 dashboard/templates/flows.html:82
-#: dashboard/templates/index.html:132
+#: dashboard/templates/flows.html:75 dashboard/templates/flows.html:96
+#: dashboard/templates/index.html:144
 msgid "Warning"
 msgstr ""
 
-#: dashboard/templates/flows.html:68 dashboard/templates/flows.html:83
-#: dashboard/templates/index.html:133
+#: dashboard/templates/flows.html:82 dashboard/templates/flows.html:97
+#: dashboard/templates/index.html:145
 msgid "Critical"
 msgstr ""
 
-#: dashboard/templates/flows.html:77 dashboard/templates/index.html:127
-msgid "Search flows…"
+#: dashboard/templates/flows.html:91 dashboard/templates/index.html:139
+msgid "Search flows, systems, or ports…"
 msgstr ""
 
-#: dashboard/templates/flows.html:80 dashboard/templates/index.html:130
-#: dashboard/templates/index.html:630 dashboard/templates/index.html:641
+#: dashboard/templates/flows.html:94 dashboard/templates/index.html:142
+#: dashboard/templates/index.html:664 dashboard/templates/index.html:675
 msgid "All"
 msgstr ""
 
-#: dashboard/templates/flows.html:86 dashboard/templates/flows.html:88
-#: dashboard/templates/index.html:182
+#: dashboard/templates/flows.html:101
+msgid "Expand all"
+msgstr ""
+
+#: dashboard/templates/flows.html:104
+msgid "Collapse all"
+msgstr ""
+
+#: dashboard/templates/flows.html:108 dashboard/templates/index.html:201
 msgid "No flows match your search."
 msgstr ""
 
-#: dashboard/templates/flows.html:114
+#: dashboard/templates/flows.html:136
 msgid "flows"
 msgstr ""
 
-#: dashboard/templates/flows.html:114
+#: dashboard/templates/flows.html:136
 msgid "flow"
 msgstr ""
 
-#: dashboard/templates/flows.html:115
+#: dashboard/templates/flows.html:137 dashboard/templates/service_bus.html:200
 msgid "Active:"
 msgstr ""
 
-#: dashboard/templates/flows.html:117
+#: dashboard/templates/flows.html:139
 msgid "DLQ:"
 msgstr ""
 
-#: dashboard/templates/flows.html:160
+#: dashboard/templates/flows.html:176
+msgid "Alarms paused"
+msgstr ""
+
+#: dashboard/templates/flows.html:177
+#: dashboard/templates/partials/pause_modal.html:174
+msgid "until cancelled"
+msgstr ""
+
+#: dashboard/templates/flows.html:177
+msgid "until"
+msgstr ""
+
+#: dashboard/templates/flows.html:182
+#: dashboard/templates/partials/pause_macros.html:49
+msgid "Pause scheduled"
+msgstr ""
+
+#: dashboard/templates/flows.html:196
 msgid "Message Flow"
 msgstr ""
 
-#: dashboard/templates/flows.html:168 dashboard/templates/flows.html:239
+#: dashboard/templates/flows.html:204 dashboard/templates/flows.html:489
 msgid "HL7 Server"
 msgstr ""
 
-#: dashboard/templates/flows.html:179
+#: dashboard/templates/flows.html:215 dashboard/templates/flows.html:295
 msgid "TOPIC"
 msgstr ""
 
-#: dashboard/templates/flows.html:190
+#: dashboard/templates/flows.html:226
 msgid "SUBSCRIPTIONS"
 msgstr ""
 
-#: dashboard/templates/flows.html:191
+#: dashboard/templates/flows.html:227
 msgid "senders"
 msgstr ""
 
-#: dashboard/templates/flows.html:209
+#: dashboard/templates/flows.html:245 dashboard/templates/service_bus.html:167
 msgid "Subscriptions"
 msgstr ""
 
-#: dashboard/templates/flows.html:220 dashboard/templates/flows.html:325
-#: dashboard/templates/flows.html:353 dashboard/templates/index.html:144
-#: dashboard/templates/index.html:479 dashboard/templates/service_bus.html:116
+#: dashboard/templates/flows.html:256 dashboard/templates/flows.html:393
+#: dashboard/templates/flows.html:416 dashboard/templates/flows.html:444
+#: dashboard/templates/flows.html:467 dashboard/templates/flows.html:571
+#: dashboard/templates/flows.html:599 dashboard/templates/index.html:156
+#: dashboard/templates/index.html:513 dashboard/templates/service_bus.html:113
+#: dashboard/templates/service_bus.html:164
+#: dashboard/templates/service_bus.html:210
 msgid "Active"
 msgstr ""
 
-#: dashboard/templates/flows.html:224 dashboard/templates/flows.html:329
-#: dashboard/templates/flows.html:357 dashboard/templates/index.html:145
-#: dashboard/templates/index.html:480 dashboard/templates/service_bus.html:117
+#: dashboard/templates/flows.html:260 dashboard/templates/flows.html:397
+#: dashboard/templates/flows.html:420 dashboard/templates/flows.html:448
+#: dashboard/templates/flows.html:471 dashboard/templates/flows.html:575
+#: dashboard/templates/flows.html:603 dashboard/templates/index.html:157
+#: dashboard/templates/index.html:514 dashboard/templates/service_bus.html:114
+#: dashboard/templates/service_bus.html:165
+#: dashboard/templates/service_bus.html:211
 msgid "DLQ"
 msgstr ""
 
-#: dashboard/templates/flows.html:251
-msgid "PRE-QUEUE"
+#: dashboard/templates/flows.html:285
+msgid "Server"
 msgstr ""
 
-#: dashboard/templates/flows.html:256 dashboard/templates/flows.html:285
+#: dashboard/templates/flows.html:285
+msgid "SOURCE"
+msgstr ""
+
+#: dashboard/templates/flows.html:295
+msgid "INPUT TOPIC"
+msgstr ""
+
+#: dashboard/templates/flows.html:305 dashboard/templates/flows.html:352
+msgid "SUBSCRIPTION"
+msgstr ""
+
+#: dashboard/templates/flows.html:309 dashboard/templates/flows.html:334
+#: dashboard/templates/flows.html:356 dashboard/templates/flows.html:505
+#: dashboard/templates/flows.html:532
 msgid "active"
 msgstr ""
 
-#: dashboard/templates/flows.html:268
+#: dashboard/templates/flows.html:319 dashboard/templates/flows.html:516
 msgid "TRANSFORMER"
 msgstr ""
 
-#: dashboard/templates/flows.html:280
+#: dashboard/templates/flows.html:330 dashboard/templates/flows.html:528
 msgid "POST-QUEUE"
 msgstr ""
 
-#: dashboard/templates/flows.html:296
+#: dashboard/templates/flows.html:342
+msgid "OUTPUT TOPIC"
+msgstr ""
+
+#: dashboard/templates/flows.html:367 dashboard/templates/flows.html:542
 msgid "SENDER"
 msgstr ""
 
-#: dashboard/templates/flows.html:297
-msgid "HL7 Sender"
+#: dashboard/templates/flows.html:368
+msgid "Sender"
 msgstr ""
 
-#: dashboard/templates/flows.html:332
+#: dashboard/templates/flows.html:400 dashboard/templates/flows.html:578
 msgid "Pre"
 msgstr ""
 
-#: dashboard/templates/flows.html:333 dashboard/templates/flows.html:361
+#: dashboard/templates/flows.html:400 dashboard/templates/flows.html:474
+#: dashboard/templates/service_bus.html:209
+msgid "Subscription"
+msgstr ""
+
+#: dashboard/templates/flows.html:401 dashboard/templates/flows.html:424
+#: dashboard/templates/flows.html:452 dashboard/templates/flows.html:475
+#: dashboard/templates/flows.html:579 dashboard/templates/flows.html:607
 msgid "Stage"
 msgstr ""
 
-#: dashboard/templates/flows.html:340 dashboard/templates/flows.html:368
-msgid "Queue not found in namespace"
-msgstr ""
-
-#: dashboard/templates/flows.html:360
+#: dashboard/templates/flows.html:423 dashboard/templates/flows.html:451
+#: dashboard/templates/flows.html:606
 msgid "Post"
 msgstr ""
 
-#: dashboard/templates/flows.html:377
+#: dashboard/templates/flows.html:431 dashboard/templates/flows.html:586
+#: dashboard/templates/flows.html:614
+msgid "Queue not found in namespace"
+msgstr ""
+
+#: dashboard/templates/flows.html:501
+msgid "PRE-QUEUE"
+msgstr ""
+
+#: dashboard/templates/flows.html:543
+msgid "HL7 Sender"
+msgstr ""
+
+#: dashboard/templates/flows.html:623
 msgid "Container Apps"
 msgstr ""
 
-#: dashboard/templates/flows.html:389 dashboard/templates/flows.html:415
+#: dashboard/templates/flows.html:635 dashboard/templates/flows.html:661
 msgid "CPU"
 msgstr ""
 
-#: dashboard/templates/flows.html:394 dashboard/templates/flows.html:419
+#: dashboard/templates/flows.html:640 dashboard/templates/flows.html:665
 msgid "Memory"
 msgstr ""
 
-#: dashboard/templates/flows.html:400
+#: dashboard/templates/flows.html:646
 msgid "replica(s)"
 msgstr ""
 
-#: dashboard/templates/flows.html:405
+#: dashboard/templates/flows.html:651
 msgid "History"
 msgstr ""
 
-#: dashboard/templates/flows.html:569 dashboard/templates/flows.html:577
-#: dashboard/templates/index.html:177
+#: dashboard/templates/flows.html:680
+msgid "Linked Contacts"
+msgstr ""
+
+#: dashboard/templates/flows.html:682 dashboard/templates/flows.html:684
+msgid "Show contacts"
+msgstr ""
+
+#: dashboard/templates/flows.html:682
+msgid "Hide contacts"
+msgstr ""
+
+#: dashboard/templates/flows.html:727 dashboard/templates/flows.html:754
+msgid "Inactivity"
+msgstr ""
+
+#: dashboard/templates/flows.html:747 dashboard/templates/flows.html:789
+#: dashboard/templates/flows.html:830
+msgid "Cooldown"
+msgstr ""
+
+#: dashboard/templates/flows.html:755 dashboard/templates/flows.html:797
+#: dashboard/templates/flows.html:838
+msgid "Not configured"
+msgstr ""
+
+#: dashboard/templates/flows.html:769 dashboard/templates/flows.html:796
+#: dashboard/templates/index.html:309
+msgid "Outgoing Inactivity"
+msgstr ""
+
+#: dashboard/templates/flows.html:851 dashboard/templates/flows.html:859
+#: dashboard/templates/index.html:196
 msgid "No flow data available — check Azure credentials"
 msgstr ""
 
-#: dashboard/templates/flows_config.html:44
-msgid "Street Lamp Simulator"
-msgstr ""
-
-#: dashboard/templates/flows_config.html:48
-msgid "👆 Drag · 🤏 Pinch zoom · ESC to close"
-msgstr ""
-
-#: dashboard/templates/index.html:10 dashboard/templates/index.html:529
-msgid "All queues healthy"
-msgstr ""
-
-#: dashboard/templates/index.html:23
+#: dashboard/templates/index.html:24
 msgid "Monitoring Dashboard"
 msgstr ""
 
-#: dashboard/templates/index.html:40
+#: dashboard/templates/index.html:41
 msgid "Mission Control"
 msgstr ""
 
-#: dashboard/templates/index.html:42
+#: dashboard/templates/index.html:43
 msgid "Real-time view of all HL7 integration flows"
 msgstr ""
 
-#: dashboard/templates/index.html:50
+#: dashboard/templates/index.html:62
 msgid "Refresh now"
 msgstr ""
 
-#: dashboard/templates/index.html:63
+#: dashboard/templates/index.html:75
 msgid "Active Messages"
 msgstr ""
 
-#: dashboard/templates/index.html:74
+#: dashboard/templates/index.html:86
 msgid "Dead-Letter Messages"
 msgstr ""
 
-#: dashboard/templates/index.html:84
+#: dashboard/templates/index.html:96
 msgid "Exceptions (1h)"
 msgstr ""
 
-#: dashboard/templates/index.html:92
+#: dashboard/templates/index.html:104
 msgid "Flows Healthy"
 msgstr ""
 
-#: dashboard/templates/index.html:101
+#: dashboard/templates/index.html:113
 msgid "Flows Warning"
 msgstr ""
 
-#: dashboard/templates/index.html:110
+#: dashboard/templates/index.html:122
 msgid "Flows Critical"
 msgstr ""
 
-#: dashboard/templates/index.html:120
+#: dashboard/templates/index.html:132
 msgid "Detailed View"
 msgstr ""
 
-#: dashboard/templates/index.html:142 dashboard/templates/index.html:570
-msgid "Flow"
-msgstr ""
-
-#: dashboard/templates/index.html:143
+#: dashboard/templates/index.html:155
 msgid "Route"
 msgstr ""
 
-#: dashboard/templates/index.html:189
+#: dashboard/templates/index.html:208
 msgid "All Alarms"
 msgstr ""
 
-#: dashboard/templates/index.html:213
+#: dashboard/templates/index.html:233
 msgid "Message Inactivity"
 msgstr ""
 
-#: dashboard/templates/index.html:249 dashboard/templates/index.html:320
-#: dashboard/templates/index.html:387
+#: dashboard/templates/index.html:273 dashboard/templates/index.html:349
+#: dashboard/templates/index.html:421
 msgid "No rules configured."
 msgstr ""
 
-#: dashboard/templates/index.html:249 dashboard/templates/index.html:320
-#: dashboard/templates/index.html:387
+#: dashboard/templates/index.html:273 dashboard/templates/index.html:349
+#: dashboard/templates/index.html:421
 msgid "No data available."
 msgstr ""
 
-#: dashboard/templates/index.html:284
-msgid "Outgoing Volume"
-msgstr ""
-
-#: dashboard/templates/index.html:351
+#: dashboard/templates/index.html:381
 msgid "Processing Failures"
 msgstr ""
 
-#: dashboard/templates/index.html:409
+#: dashboard/templates/index.html:443
 msgid "Recent Exceptions"
 msgstr ""
 
-#: dashboard/templates/index.html:409
+#: dashboard/templates/index.html:443
 msgid "last hour"
 msgstr ""
 
-#: dashboard/templates/index.html:411
+#: dashboard/templates/index.html:445
 msgid "View All"
 msgstr ""
 
-#: dashboard/templates/index.html:419
+#: dashboard/templates/index.html:453
 msgid "Time"
 msgstr ""
 
-#: dashboard/templates/index.html:420 dashboard/templates/trace.html:114
-#: dashboard/templates/trace.html:149
+#: dashboard/templates/index.html:454 dashboard/templates/trace.html:117
+#: dashboard/templates/trace.html:155
 msgid "App"
 msgstr ""
 
-#: dashboard/templates/index.html:421 dashboard/templates/trace.html:115
+#: dashboard/templates/index.html:455 dashboard/templates/trace.html:118
 msgid "Type"
 msgstr ""
 
-#: dashboard/templates/index.html:422 dashboard/templates/trace.html:116
-#: dashboard/templates/trace.html:151
+#: dashboard/templates/index.html:456 dashboard/templates/trace.html:119
+#: dashboard/templates/trace.html:157
 msgid "Message"
 msgstr ""
 
-#: dashboard/templates/index.html:423 dashboard/templates/trace.html:3
+#: dashboard/templates/index.html:457 dashboard/templates/trace.html:3
 #: dashboard/templates/trace.html:13
 msgid "Trace"
 msgstr ""
 
-#: dashboard/templates/index.html:457
+#: dashboard/templates/index.html:491
 msgid "No exceptions in the last hour"
 msgstr ""
 
-#: dashboard/templates/index.html:468
+#: dashboard/templates/index.html:502
 msgid "Queue Health"
 msgstr ""
 
-#: dashboard/templates/index.html:470
+#: dashboard/templates/index.html:504
 msgid "Full View"
 msgstr ""
 
-#: dashboard/templates/index.html:478
+#: dashboard/templates/index.html:512
 msgid "Queue Name"
 msgstr ""
 
-#: dashboard/templates/index.html:481
+#: dashboard/templates/index.html:515
 msgid "Sched."
 msgstr ""
 
-#: dashboard/templates/index.html:539
+#: dashboard/templates/index.html:573
 msgid "Queue data unavailable — check Azure Service Bus credentials"
 msgstr ""
 
-#: dashboard/templates/index.html:549
+#: dashboard/templates/index.html:583
 msgid "Retry Delays"
 msgstr ""
 
-#: dashboard/templates/index.html:551
+#: dashboard/templates/index.html:585
 msgid "Shows flows with retry wait over 60 seconds observed in the last hour"
 msgstr ""
 
-#: dashboard/templates/index.html:559
+#: dashboard/templates/index.html:593
 msgid "Retry Wait by Flow (Last 1 Hour, Over 60s)"
 msgstr ""
 
-#: dashboard/templates/index.html:562
+#: dashboard/templates/index.html:596
 msgid "Flows Reporting:"
 msgstr ""
 
-#: dashboard/templates/index.html:563
+#: dashboard/templates/index.html:597
 msgid "Over 60s:"
 msgstr ""
 
-#: dashboard/templates/index.html:571
+#: dashboard/templates/index.html:605
 msgid "Current Wait"
 msgstr ""
 
-#: dashboard/templates/index.html:572
+#: dashboard/templates/index.html:606
 msgid "Attempt"
 msgstr ""
 
-#: dashboard/templates/index.html:573 dashboard/templates/service_bus.html:115
+#: dashboard/templates/index.html:607 dashboard/templates/service_bus.html:112
 msgid "Queue"
 msgstr ""
 
-#: dashboard/templates/index.html:574
+#: dashboard/templates/index.html:608
 msgid "Last Seen"
 msgstr ""
 
-#: dashboard/templates/index.html:596
-msgid "1 min +"
-msgstr ""
-
-#: dashboard/templates/index.html:598
-msgid "Observed"
-msgstr ""
-
-#: dashboard/templates/index.html:600
-msgid "Unavailable"
-msgstr ""
-
-#: dashboard/templates/index.html:608
-msgid "No retry delays over 60 seconds were observed in the last hour."
-msgstr ""
-
-#: dashboard/templates/index.html:619
+#: dashboard/templates/index.html:653
 msgid "HL7 Message Throughput"
 msgstr ""
 
-#: dashboard/templates/index.html:626
+#: dashboard/templates/index.html:660
 msgid "Health Board:"
 msgstr ""
 
-#: dashboard/templates/index.html:637
+#: dashboard/templates/index.html:671
 msgid "Service:"
 msgstr ""
 
-#: dashboard/templates/index.html:649
+#: dashboard/templates/index.html:683
 msgid "Time Range:"
 msgstr ""
 
-#: dashboard/templates/index.html:651
+#: dashboard/templates/index.html:685
 msgid "24h"
 msgstr ""
 
-#: dashboard/templates/index.html:652
+#: dashboard/templates/index.html:686
 msgid "3d"
 msgstr ""
 
-#: dashboard/templates/index.html:653
+#: dashboard/templates/index.html:687
 msgid "7d"
 msgstr ""
 
-#: dashboard/templates/index.html:654
+#: dashboard/templates/index.html:688
 msgid "14d"
 msgstr ""
 
-#: dashboard/templates/index.html:655
+#: dashboard/templates/index.html:689
 msgid "30d"
 msgstr ""
 
-#: dashboard/templates/index.html:662 dashboard/templates/messages.html:90
+#: dashboard/templates/index.html:696 dashboard/templates/messages.html:96
 msgid "Loading metrics…"
 msgstr ""
 
-#: dashboard/templates/messages.html:12
+#: dashboard/templates/messages.html:19
 msgid "HL7 Messages"
 msgstr ""
 
-#: dashboard/templates/messages.html:14
+#: dashboard/templates/messages.html:21
 msgid "Messages processed today via Application Insights custom events"
 msgstr ""
 
-#: dashboard/templates/messages.html:25
-msgid "Filtered by queue:"
+#: dashboard/templates/messages.html:32
+msgid "Filtered by"
 msgstr ""
 
-#: dashboard/templates/messages.html:29
+#: dashboard/templates/messages.html:37
 msgid "Clear filter"
 msgstr ""
 
-#: dashboard/templates/messages.html:41
+#: dashboard/templates/messages.html:49
 msgid "Messages Today"
 msgstr ""
 
-#: dashboard/templates/messages.html:49
+#: dashboard/templates/messages.html:57
 msgid "Distinct Apps"
 msgstr ""
 
-#: dashboard/templates/messages.html:57
+#: dashboard/templates/messages.html:65
 msgid "Event Types"
 msgstr ""
 
-#: dashboard/templates/messages.html:65
+#: dashboard/templates/messages.html:73
 msgid "Service Bus Messages"
 msgstr ""
 
-#: dashboard/templates/messages.html:69
+#: dashboard/templates/messages.html:77
 msgid "Show data for the last:"
 msgstr ""
 
-#: dashboard/templates/messages.html:72
+#: dashboard/templates/messages.html:80
 msgid "1 hour"
 msgstr ""
 
-#: dashboard/templates/messages.html:73
+#: dashboard/templates/messages.html:81
 msgid "6 hours"
 msgstr ""
 
-#: dashboard/templates/messages.html:74
+#: dashboard/templates/messages.html:82
 msgid "12 hours"
 msgstr ""
 
-#: dashboard/templates/messages.html:75
+#: dashboard/templates/messages.html:83
 msgid "1 day"
 msgstr ""
 
-#: dashboard/templates/messages.html:76
+#: dashboard/templates/messages.html:84
 msgid "7 days"
 msgstr ""
 
-#: dashboard/templates/messages.html:77
+#: dashboard/templates/messages.html:85
 msgid "30 days"
 msgstr ""
 
-#: dashboard/templates/messages.html:81
+#: dashboard/templates/messages.html:89
 msgid "Reset Zoom"
 msgstr ""
 
-#: dashboard/templates/messages.html:97
+#: dashboard/templates/messages.html:105
 msgid "Message Log"
 msgstr ""
 
-#: dashboard/templates/messages.html:101
-msgid "Filter by application…"
-msgstr ""
-
-#: dashboard/templates/messages.html:103
-msgid "messages"
-msgstr ""
-
-#: dashboard/templates/messages.html:110 dashboard/templates/trace.html:113
-#: dashboard/templates/trace.html:148
-msgid "Timestamp"
+#: dashboard/templates/messages.html:109
+msgid "Filter by app, event, or details…"
 msgstr ""
 
 #: dashboard/templates/messages.html:111
+msgid "messages"
+msgstr ""
+
+#: dashboard/templates/messages.html:118 dashboard/templates/trace.html:116
+#: dashboard/templates/trace.html:154
+msgid "Timestamp"
+msgstr ""
+
+#: dashboard/templates/messages.html:119
 msgid "Event"
 msgstr ""
 
-#: dashboard/templates/messages.html:112
+#: dashboard/templates/messages.html:120
 msgid "Application"
 msgstr ""
 
-#: dashboard/templates/messages.html:113
+#: dashboard/templates/messages.html:121
 msgid "Details"
 msgstr ""
 
-#: dashboard/templates/messages.html:146
+#: dashboard/templates/messages.html:154
 msgid "No messages found"
 msgstr ""
 
-#: dashboard/templates/messages.html:151
+#: dashboard/templates/messages.html:159
 msgid "No messages were processed today."
 msgstr ""
 
-#: dashboard/templates/messages.html:174
+#: dashboard/templates/messages.html:183
+#, python-brace-format
 msgid "{visible} of {total} messages"
 msgstr ""
 
-#: dashboard/templates/messages.html:175
+#: dashboard/templates/messages.html:184
+#, python-brace-format
 msgid "{total} messages"
+msgstr ""
+
+#: dashboard/templates/network_test.html:15
+msgid ""
+"Check TCP connectivity and latency to flow servers, flow destinations, or"
+" any host:port."
+msgstr ""
+
+#: dashboard/templates/network_test.html:19
+msgid "Configure flow source servers"
+msgstr ""
+
+#: dashboard/templates/network_test.html:30
+msgid "Flow Source Server"
+msgstr ""
+
+#: dashboard/templates/network_test.html:33
+msgid "Search source servers…"
+msgstr ""
+
+#: dashboard/templates/network_test.html:41
+msgid "No flow source servers configured yet."
+msgstr ""
+
+#: dashboard/templates/network_test.html:42
+msgid "Add one on the configuration screen."
+msgstr ""
+
+#: dashboard/templates/network_test.html:49
+msgid "Flow Destination"
+msgstr ""
+
+#: dashboard/templates/network_test.html:52
+msgid "Search flow destinations…"
+msgstr ""
+
+#: dashboard/templates/network_test.html:59
+msgid "No flow destinations discovered yet."
+msgstr ""
+
+#: dashboard/templates/network_test.html:69
+msgid "Host / IP"
+msgstr ""
+
+#: dashboard/templates/network_test.html:72
+msgid "e.g. msg.mpi.sit.cymru.nhs.uk"
+msgstr ""
+
+#: dashboard/templates/network_test.html:75
+#: dashboard/templates/network_test_config.html:56
+#: dashboard/templates/network_test_config.html:100
+#: dashboard/templates/network_test_config.html:133
+msgid "Port"
+msgstr ""
+
+#: dashboard/templates/network_test.html:80
+msgid "Run Test"
+msgstr ""
+
+#: dashboard/templates/network_test.html:93
+msgid "Latest Result"
+msgstr ""
+
+#: dashboard/templates/network_test.html:103
+#: dashboard/templates/network_test.html:134
+#: dashboard/templates/network_test.html:243
+msgid "Avg Latency"
+msgstr ""
+
+#: dashboard/templates/network_test.html:107
+#: dashboard/templates/network_test.html:135
+msgid "Loss"
+msgstr ""
+
+#: dashboard/templates/network_test.html:111
+msgid "DNS Resolution"
+msgstr ""
+
+#: dashboard/templates/network_test.html:123
+msgid "Tested Endpoints"
+msgstr ""
+
+#: dashboard/templates/network_test.html:125
+msgid "Click a row to view its latency history"
+msgstr ""
+
+#: dashboard/templates/network_test.html:132
+msgid "Endpoint"
+msgstr ""
+
+#: dashboard/templates/network_test.html:136
+msgid "Last Tested"
+msgstr ""
+
+#: dashboard/templates/network_test.html:146
+msgid "No endpoints tested yet — run a test above."
+msgstr ""
+
+#: dashboard/templates/network_test.html:226
+msgid "Failed"
+msgstr ""
+
+#: dashboard/templates/network_test.html:230
+msgid "Attempts"
+msgstr ""
+
+#: dashboard/templates/network_test.html:231
+msgid "failed"
+msgstr ""
+
+#: dashboard/templates/network_test.html:244
+msgid "Min / Max"
+msgstr ""
+
+#: dashboard/templates/network_test.html:245
+msgid "Packet Loss"
+msgstr ""
+
+#: dashboard/templates/network_test.html:255
+msgid "Reachable"
+msgstr ""
+
+#: dashboard/templates/network_test.html:256
+msgid "Unreachable"
+msgstr ""
+
+#: dashboard/templates/network_test.html:298
+msgid "Failed to delete endpoint data."
+msgstr ""
+
+#: dashboard/templates/network_test.html:337
+msgid "No history to export for this endpoint yet."
+msgstr ""
+
+#: dashboard/templates/network_test.html:372
+msgid "Export this endpoint’s history as CSV"
+msgstr ""
+
+#: dashboard/templates/network_test.html:373
+msgid "Export"
+msgstr ""
+
+#: dashboard/templates/network_test.html:375
+msgid "Delete stored history for this endpoint"
+msgstr ""
+
+#: dashboard/templates/network_test.html:376
+msgid "Delete Data"
+msgstr ""
+
+#: dashboard/templates/network_test.html:383
+msgid "No history yet — run the test a few more times."
+msgstr ""
+
+#: dashboard/templates/network_test.html:420
+msgid "Delete all stored test history for"
+msgstr ""
+
+#: dashboard/templates/network_test.html:420
+#: dashboard/templates/network_test_config.html:358
+msgid "This cannot be undone."
+msgstr ""
+
+#: dashboard/templates/network_test.html:492
+msgid "Run test for this endpoint"
+msgstr ""
+
+#: dashboard/templates/network_test.html:527
+msgid "Testing…"
+msgstr ""
+
+#: dashboard/templates/network_test.html:538
+msgid "Test failed."
+msgstr ""
+
+#: dashboard/templates/network_test.html:572
+msgid "Enter a host and port, or pick one from the dropdowns above."
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:3
+#: dashboard/templates/network_test_config.html:12
+#: dashboard/templates/network_test_config.html:91
+msgid "Flow Source Servers"
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:15
+msgid ""
+"Maintain the list of flow source servers available on the Network Test "
+"page."
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:42
+msgid "Add Source"
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:46
+#: dashboard/templates/network_test_config.html:98
+#: dashboard/templates/network_test_config.html:129
+msgid "Description"
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:48
+msgid "e.g. PHW HL7 Server"
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:51
+#: dashboard/templates/network_test_config.html:99
+#: dashboard/templates/network_test_config.html:131
+msgid "URL"
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:53
+msgid "e.g. phw.example.nhs.uk"
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:61
+msgid "Add"
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:69
+msgid "Import from CSV"
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:110
+msgid "No flow source servers configured yet — add one above or import a CSV."
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:123
+msgid "Edit Source"
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:217
+msgid "Failed to load configured sources."
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:260
+msgid "Failed to add source."
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:296
+msgid "Imported"
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:342
+msgid "Failed to save source."
+msgstr ""
+
+#: dashboard/templates/network_test_config.html:367
+msgid "Failed to delete source."
 msgstr ""
 
 #: dashboard/templates/service_bus.html:12
@@ -1589,71 +2435,109 @@ msgid "Azure Service Bus"
 msgstr ""
 
 #: dashboard/templates/service_bus.html:14
-msgid "Queue depths, dead-letter counts and flow mapping"
+msgid "Namespace inventory with queue, topic and subscription visibility"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:35
-msgid "Total Active"
+#: dashboard/templates/service_bus.html:31
+msgid "Queue Backlog"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:44
-msgid "Total DLQ"
+#: dashboard/templates/service_bus.html:40
+msgid "Queue DLQ"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:51
-#: dashboard/templates/service_bus.html:118
-msgid "Scheduled"
+#: dashboard/templates/service_bus.html:47
+msgid "Topic Backlog"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:58
-msgid "Total Queues"
+#: dashboard/templates/service_bus.html:54
+msgid "Topic DLQ"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:65
-msgid "Warning Queues"
+#: dashboard/templates/service_bus.html:61
+msgid "Subscription Backlog"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:72
-msgid "Critical Queues"
+#: dashboard/templates/service_bus.html:68
+msgid "Subscription DLQ"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:80
+#: dashboard/templates/service_bus.html:76
 msgid "Flow Summary"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:104
-msgid "All Queues"
+#: dashboard/templates/service_bus.html:101
+msgid "Namespace Inventory"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:108
-msgid "Queue Details"
+#: dashboard/templates/service_bus.html:105
+msgid "Queues"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:109
-msgid "Click column headers to sort"
+#: dashboard/templates/service_bus.html:106
+msgid "queues"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:119
+#: dashboard/templates/service_bus.html:115
+#: dashboard/templates/service_bus.html:166
+msgid "Scheduled"
+msgstr ""
+
+#: dashboard/templates/service_bus.html:116
+#: dashboard/templates/service_bus.html:212
 msgid "Total"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:120
+#: dashboard/templates/service_bus.html:117
 msgid "Size"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:121
+#: dashboard/templates/service_bus.html:118
 msgid "Max"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:123
+#: dashboard/templates/service_bus.html:120
+#: dashboard/templates/service_bus.html:169
 msgid "Health"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:161
-msgid "Service Bus data unavailable"
+#: dashboard/templates/service_bus.html:156
+msgid "Topics"
+msgstr ""
+
+#: dashboard/templates/service_bus.html:157
+msgid "topics"
 msgstr ""
 
 #: dashboard/templates/service_bus.html:163
+msgid "Topic"
+msgstr ""
+
+#: dashboard/templates/service_bus.html:192
+msgid "Topic Drill-Down"
+msgstr ""
+
+#: dashboard/templates/service_bus.html:199
+msgid "subscriptions"
+msgstr ""
+
+#: dashboard/templates/service_bus.html:214
+msgid "Consumer Apps"
+msgstr ""
+
+#: dashboard/templates/service_bus.html:215
+msgid "Workflows"
+msgstr ""
+
+#: dashboard/templates/service_bus.html:249
+msgid "No subscriptions found for this topic"
+msgstr ""
+
+#: dashboard/templates/service_bus.html:262
+msgid "Service Bus data unavailable"
+msgstr ""
+
+#: dashboard/templates/service_bus.html:264
 msgid "Check AZURE_SERVICE_BUS_NAMESPACE and credentials in your .env file"
 msgstr ""
 
@@ -1669,1012 +2553,247 @@ msgstr ""
 msgid "Total Duration"
 msgstr ""
 
-#: dashboard/templates/trace.html:61
+#: dashboard/templates/trace.html:62
 msgid "Apps Involved"
 msgstr ""
 
-#: dashboard/templates/trace.html:84
+#: dashboard/templates/trace.html:86
 msgid "Span Waterfall"
 msgstr ""
 
-#: dashboard/templates/trace.html:140
+#: dashboard/templates/trace.html:146
 msgid "Trace Logs"
 msgstr ""
 
-#: dashboard/templates/trace.html:150
+#: dashboard/templates/trace.html:156
 msgid "Severity"
 msgstr ""
 
-#: dashboard/templates/trace.html:177
+#: dashboard/templates/trace.html:183
 msgid "No trace found"
 msgstr ""
 
-#: dashboard/templates/trace.html:180
+#: dashboard/templates/trace.html:186
 msgid "This exception has no trace context — it was not part of a traced request."
 msgstr ""
 
-#: dashboard/templates/trace.html:182
+#: dashboard/templates/trace.html:188
 msgid "No spans were found for operation ID:"
 msgstr ""
 
-#~ msgid "Health Board"
-#~ msgstr ""
-
-#~ msgid "Peer Service"
-#~ msgstr ""
-
-#~ msgid "and"
-#~ msgstr ""
-
-#~ msgid "dimensions over the configured"
-#~ msgstr ""
-
-#~ msgid "Refreshing data…"
-#~ msgstr ""
-
-#~ msgid "Remove rule \"%(id)s\"? This will take effect when you save."
-#~ msgstr ""
-
-#~ msgid "Remove server \"%(id)s\"? This will take effect when you save."
-#~ msgstr ""
-
-#~ msgid "Severity %(sev)s only"
-#~ msgstr ""
-
-#~ msgid "%(visible)s of %(total)s messages"
-#~ msgstr ""
-
-#~ msgid "%(total)s messages"
-#~ msgstr ""
-
-#~ msgid "Minecraft Classic"
-#~ msgstr ""
-
-#~ msgid "Close (Esc)"
-#~ msgstr ""
-
-#~ msgid "ESC to close · Click inside to capture mouse"
-#~ msgstr ""
-
-#~ msgid "Alarm 1 — Inactivity"
-#~ msgstr ""
-
-#~ msgid "Alarm 1 — Message Inactivity"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "Workflows that have not received a "
-#~ "message within their configured threshold"
-#~ msgstr ""
-
-#~ msgid "Alarms Summary"
-#~ msgstr ""
-
-#~ msgid "Configure"
-#~ msgstr ""
-
-#~ msgid "Refresh"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "Log Analytics workspace is not "
-#~ "configured — last message times cannot"
-#~ " be retrieved."
-#~ msgstr ""
-
-#~ msgid "Last message data will show as"
-#~ msgstr ""
-
-#~ msgid "Unknown"
-#~ msgstr ""
-
-#~ msgid "No alarms have been configured yet."
-#~ msgstr ""
-
-#~ msgid "Configure Alarms"
-#~ msgstr ""
-
-#~ msgid "All monitored workflows are within their inactivity threshold."
-#~ msgstr ""
-
-#~ msgid "Monitored"
-#~ msgstr ""
-
-#~ msgid "In Alarm"
-#~ msgstr ""
-
-#~ msgid "Suppressed"
-#~ msgstr ""
-
-#~ msgid "Healthy"
-#~ msgstr ""
-
-#~ msgid "Active period:"
-#~ msgstr ""
-
-#~ msgid "Day (Mon–Fri 09:00–17:00)"
-#~ msgstr ""
-
-#~ msgid "— day threshold applies"
-#~ msgstr ""
-
-#~ msgid "Evening (Mon–Fri 17:00–09:00)"
-#~ msgstr ""
-
-#~ msgid "— evening threshold applies"
-#~ msgstr ""
-
-#~ msgid "Weekend (Fri 17:00 – Mon 09:00)"
-#~ msgstr ""
-
-#~ msgid "— weekend threshold applies"
-#~ msgstr ""
-
-#~ msgid "Alarm 1's"
-#~ msgstr ""
-
-#~ msgid "Refreshed at"
-#~ msgstr ""
-
-#~ msgid "Status"
-#~ msgstr ""
-
-#~ msgid "Rule"
-#~ msgstr ""
-
-#~ msgid "Workflow ID"
-#~ msgstr ""
-
-#~ msgid "Last Message"
-#~ msgstr ""
-
-#~ msgid "Time Since"
-#~ msgstr ""
-
-#~ msgid "Day"
-#~ msgstr ""
-
-#~ msgid "Evening"
-#~ msgstr ""
-
-#~ msgid "Weekend"
-#~ msgstr ""
-
-#~ msgid "Alerting Gap"
-#~ msgstr ""
-
-#~ msgid "OK"
-#~ msgstr ""
-
-#~ msgid "ago"
-#~ msgstr ""
-
-#~ msgid "min"
-#~ msgstr ""
-
-#~ msgid "min left"
-#~ msgstr ""
-
-#~ msgid "Alarm 2 — Outgoing Message Volume"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "Fires when the count of outgoing "
-#~ "messages sent falls at or below "
-#~ "the configured threshold"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "Log Analytics workspace is not "
-#~ "configured — message counts cannot be"
-#~ " retrieved."
-#~ msgstr ""
-
-#~ msgid "Results will show as"
-#~ msgstr ""
-
-#~ msgid "No Alarm 2 rules have been configured yet."
-#~ msgstr ""
-
-#~ msgid "Configure Alarm 2"
-#~ msgstr ""
-
-#~ msgid "All monitored flows are within their message volume threshold."
-#~ msgstr ""
-
-#~ msgid "Alarm 2 Rules"
-#~ msgstr ""
-
-#~ msgid "Messages Sent"
-#~ msgstr ""
-
-#~ msgid "Threshold"
-#~ msgstr ""
-
-#~ msgid "Window"
-#~ msgstr ""
-
-#~ msgid "Alarm 2 Configuration"
-#~ msgstr ""
-
-#~ msgid "Configure Alarm 2 (outgoing message volume) settings per flow rule"
-#~ msgstr ""
-
-#~ msgid "View Alarm 2"
-#~ msgstr ""
-
-#~ msgid "Configuration saved successfully."
-#~ msgstr ""
-
-#~ msgid "How Alarm 2 works"
-#~ msgstr ""
-
-#~ msgid "The alarm queries"
-#~ msgstr ""
-
-#~ msgid "in Log Analytics for the"
-#~ msgstr ""
-
-#~ msgid "metric, filtered by"
-#~ msgstr ""
-
-#~ msgid "over the configured"
-#~ msgstr ""
-
-#~ msgid "It fires when the total count of messages sent is at or below the"
-#~ msgstr ""
-
-#~ msgid "Once fired, it will not re-fire until the"
-#~ msgstr ""
-
-#~ msgid "has elapsed."
-#~ msgstr ""
-
-#~ msgid "Alarm 2"
-#~ msgstr ""
-
-#~ msgid "Enabled"
-#~ msgstr ""
-
-#~ msgid "Disabled"
-#~ msgstr ""
-
-#~ msgid "Email"
-#~ msgstr ""
-
-#~ msgid "Configure SMTP in .env to enable"
-#~ msgstr ""
-
-#~ msgid "Remove this rule"
-#~ msgstr ""
-
-#~ msgid "Display Name"
-#~ msgstr ""
-
-#~ msgid "Human-readable label shown in the dashboard"
-#~ msgstr ""
-
-#~ msgid "e.g. phw-to-mpi"
-#~ msgstr ""
-
-#~ msgid "filter value"
-#~ msgstr ""
-
-#~ msgid "Lookback Window"
-#~ msgstr ""
-
-#~ msgid "Time window for the messages_sent query (e.g. 2880 = 2 days)"
-#~ msgstr ""
-
-#~ msgid "Alarm fires when messages sent &lt;= this value"
-#~ msgstr ""
-
-#~ msgid "Minimum gap between successive alarm fires"
-#~ msgstr ""
-
-#~ msgid "New Rule"
-#~ msgstr ""
-
-#~ msgid "e.g. PIMS → MPI"
-#~ msgstr ""
-
-#~ msgid "Human-readable label (auto-generated if blank)"
-#~ msgstr ""
-
-#~ msgid "Add Rule"
-#~ msgstr ""
-
-#~ msgid "Save All Settings"
-#~ msgstr ""
-
-#~ msgid "No Alarm 2 rules found."
-#~ msgstr ""
-
-#~ msgid "Remove rule \"{id}\"? This will take effect when you save."
-#~ msgstr ""
-
-#~ msgid "Alarm 3 — Message Processing Failures"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "Fires when the count of MESSAGE_FAILED"
-#~ " events meets or exceeds the "
-#~ "configured threshold"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "Log Analytics workspace is not "
-#~ "configured — failure counts cannot be"
-#~ " retrieved."
-#~ msgstr ""
-
-#~ msgid "No Alarm 3 rules have been configured yet."
-#~ msgstr ""
-
-#~ msgid "Configure Alarm 3"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "No MESSAGE_FAILED events detected — all"
-#~ " monitored workflows are healthy."
-#~ msgstr ""
-
-#~ msgid "Alarm 3 Rules"
-#~ msgstr ""
-
-#~ msgid "Failures"
-#~ msgstr ""
-
-#~ msgid "Alarm 3 Configuration"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "Configure Alarm 3 (message processing "
-#~ "failures) settings per workflow rule"
-#~ msgstr ""
-
-#~ msgid "View Alarm 3"
-#~ msgstr ""
-
-#~ msgid "How Alarm 3 works"
-#~ msgstr ""
-
-#~ msgid "in Log Analytics for"
-#~ msgstr ""
-
-#~ msgid "events,"
-#~ msgstr ""
-
-#~ msgid "filtered by"
-#~ msgstr ""
-
-#~ msgid "It fires when the failure count is at or above the"
-#~ msgstr ""
-
-#~ msgid "Alarm 3"
-#~ msgstr ""
-
-#~ msgid "Time window for the MESSAGE_FAILED query (e.g. 15 = 15 minutes)"
-#~ msgstr ""
-
-#~ msgid "Alarm fires when failure count &gt;= this value"
-#~ msgstr ""
-
-#~ msgid "e.g. PHW → MPI Failures"
-#~ msgstr ""
-
-#~ msgid "No Alarm 3 rules found."
-#~ msgstr ""
-
-#~ msgid "Alarm Configuration"
-#~ msgstr ""
-
-#~ msgid "Configure Alarm 1 (message inactivity) settings per HL7 server"
-#~ msgstr ""
-
-#~ msgid "View Alarm 1"
-#~ msgstr ""
-
-#~ msgid "How Alarm 1 works"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "The alarm fires when an HL7 server"
-#~ " has received no messages for longer"
-#~ " than"
-#~ msgstr ""
-
-#~ msgid "the"
-#~ msgstr ""
-
-#~ msgid "period threshold"
-#~ msgstr ""
-
-#~ msgid "for the current time window (Day / Evening / Weekend)."
-#~ msgstr ""
-
-#~ msgid "has elapsed"
-#~ msgstr ""
-
-#~ msgid "— this prevents repeated alerts for the same ongoing outage."
-#~ msgstr ""
-
-#~ msgid "Mon–Fri 09:00–17:00"
-#~ msgstr ""
-
-#~ msgid "Mon–Fri 17:00–08:00"
-#~ msgstr ""
-
-#~ msgid "Fri 17:00 → Mon 09:00"
-#~ msgstr ""
-
-#~ msgid "Alarm 1"
-#~ msgstr ""
-
-#~ msgid "Remove this server"
-#~ msgstr ""
-
-#~ msgid "Day Threshold"
-#~ msgstr ""
-
-#~ msgid "No messages for this long (Mon–Fri 08:00–17:00) → alarm fires"
-#~ msgstr ""
-
-#~ msgid "Evening Threshold"
-#~ msgstr ""
-
-#~ msgid "No messages for this long (Mon–Fri 17:00–08:00) → alarm fires"
-#~ msgstr ""
-
-#~ msgid "Weekend Threshold"
-#~ msgstr ""
-
-#~ msgid "No messages for this long (Fri 17:00–Mon 09:00) → alarm fires"
-#~ msgstr ""
-
-#~ msgid "e.g. PHW HL7 Server"
-#~ msgstr ""
-
-#~ msgid "No Alarm 1 rules found. Add one below."
-#~ msgstr ""
-
-#~ msgid "Auto-generated if blank"
-#~ msgstr ""
-
-#~ msgid "Remove server \"{id}\"? This will take effect when you save."
-#~ msgstr ""
-
-#~ msgid "Monitoring alerts for the Integration Hub"
-#~ msgstr ""
-
-#~ msgid "Auto-refresh active"
-#~ msgstr ""
-
-#~ msgid "HL7 server message inactivity monitoring"
-#~ msgstr ""
-
-#~ msgid "All OK"
-#~ msgstr ""
-
-#~ msgid "Not Configured"
-#~ msgstr ""
-
-#~ msgid "No servers have been configured for this alarm yet."
-#~ msgstr ""
-
-#~ msgid "View Details"
-#~ msgstr ""
-
-#~ msgid "Fires when outgoing messages sent drops at or below threshold"
-#~ msgstr ""
-
-#~ msgid "No rules have been configured for this alarm yet."
-#~ msgstr ""
-
-#~ msgid "Fires when MESSAGE_FAILED events meet or exceed threshold"
-#~ msgstr ""
-
-#~ msgid "Updated"
-#~ msgstr ""
-
-#~ msgid "Toggle navigation"
-#~ msgstr ""
-
-#~ msgid "Overview"
-#~ msgstr ""
-
-#~ msgid "Flows"
-#~ msgstr ""
-
-#~ msgid "Service Bus"
-#~ msgstr ""
-
-#~ msgid "Exceptions"
-#~ msgstr ""
-
-#~ msgid "Messages"
-#~ msgstr ""
-
-#~ msgid "Alarms"
-#~ msgstr ""
-
-#~ msgid "ALL HEALTHY"
-#~ msgstr ""
-
-#~ msgid "WARNINGS"
-#~ msgstr ""
-
-#~ msgid "CRITICAL"
-#~ msgstr ""
-
-#~ msgid "UNKNOWN"
-#~ msgstr ""
-
-#~ msgid "LIVE"
-#~ msgstr ""
-
-#~ msgid "Environment"
-#~ msgstr ""
-
-#~ msgid "Health Status"
-#~ msgstr ""
-
-#~ msgid "Toggle light/dark theme"
-#~ msgstr ""
-
-#~ msgid "Switch to English"
-#~ msgstr ""
-
-#~ msgid "Switch to Welsh"
-#~ msgstr ""
-
-#~ msgid "NHS Wales — Integration Hub Dashboard"
-#~ msgstr ""
-
-#~ msgid "Powered by Azure Service Bus & Application Insights"
-#~ msgstr ""
-
-#~ msgid "Unsaved Changes"
-#~ msgstr ""
-
-#~ msgid "You have changes that haven't been saved yet."
-#~ msgstr ""
-
-#~ msgid ""
-#~ "Would you like to stay on this "
-#~ "page and save your changes, or "
-#~ "leave and discard them?"
-#~ msgstr ""
-
-#~ msgid "Leave without saving"
-#~ msgstr ""
-
-#~ msgid "Stay & save"
-#~ msgstr ""
-
-#~ msgid "Application Exceptions"
-#~ msgstr ""
-
-#~ msgid "Last %(hours)s hours — %(count)s exception(s)"
-#~ msgstr ""
-
-#~ msgid "Show last"
-#~ msgstr ""
-
-#~ msgid "Total Exceptions"
-#~ msgstr ""
-
-#~ msgid "Critical (Sev 1)"
-#~ msgstr ""
-
-#~ msgid "Error (Sev 2)"
-#~ msgstr ""
-
-#~ msgid "Warning (Sev 3)"
-#~ msgstr ""
-
-#~ msgid "Exception Log"
-#~ msgstr ""
-
-#~ msgid "Sorted by most recent"
-#~ msgstr ""
-
-#~ msgid "Sev"
-#~ msgstr ""
-
-#~ msgid "View trace"
-#~ msgstr ""
-
-#~ msgid "trace"
-#~ msgstr ""
-
-#~ msgid "No exceptions"
-#~ msgstr ""
-
-#~ msgid "Azure Log Analytics credentials are not configured."
-#~ msgstr ""
-
-#~ msgid "No exceptions were found in the last %(hours)s hours."
-#~ msgstr ""
-
-#~ msgid "Severity {sev} only"
-#~ msgstr ""
-
-#~ msgid "Show all"
-#~ msgstr ""
-
-#~ msgid "Flow Detail"
-#~ msgstr ""
-
-#~ msgid "Integration Flows"
-#~ msgstr ""
-
-#~ msgid "Per-flow queue depths, health status and container metrics"
-#~ msgstr ""
-
-#~ msgid "Last updated:"
-#~ msgstr ""
-
-#~ msgid "s"
-#~ msgstr ""
-
-#~ msgid "Active Msgs"
-#~ msgstr ""
-
-#~ msgid "Dead-Letter"
-#~ msgstr ""
-
-#~ msgid "Warning"
-#~ msgstr ""
-
-#~ msgid "Critical"
-#~ msgstr ""
-
-#~ msgid "Search flows…"
-#~ msgstr ""
-
-#~ msgid "All"
-#~ msgstr ""
-
-#~ msgid "No flows match your search."
-#~ msgstr ""
-
-#~ msgid "flows"
-#~ msgstr ""
-
-#~ msgid "flow"
-#~ msgstr ""
-
-#~ msgid "Active:"
-#~ msgstr ""
-
-#~ msgid "DLQ:"
-#~ msgstr ""
-
-#~ msgid "Message Flow"
-#~ msgstr ""
-
-#~ msgid "HL7 Server"
-#~ msgstr ""
-
-#~ msgid "TOPIC"
-#~ msgstr ""
-
-#~ msgid "SUBSCRIPTIONS"
-#~ msgstr ""
-
-#~ msgid "senders"
-#~ msgstr ""
-
-#~ msgid "Subscriptions"
-#~ msgstr ""
-
-#~ msgid "Active"
-#~ msgstr ""
-
-#~ msgid "DLQ"
-#~ msgstr ""
-
-#~ msgid "PRE-QUEUE"
-#~ msgstr ""
-
-#~ msgid "active"
-#~ msgstr ""
-
-#~ msgid "TRANSFORMER"
-#~ msgstr ""
-
-#~ msgid "POST-QUEUE"
-#~ msgstr ""
-
-#~ msgid "SENDER"
-#~ msgstr ""
-
-#~ msgid "HL7 Sender"
-#~ msgstr ""
-
-#~ msgid "Pre"
-#~ msgstr ""
-
-#~ msgid "Stage"
-#~ msgstr ""
-
-#~ msgid "Queue not found in namespace"
-#~ msgstr ""
-
-#~ msgid "Post"
-#~ msgstr ""
-
-#~ msgid "Container Apps"
-#~ msgstr ""
-
-#~ msgid "CPU"
-#~ msgstr ""
-
-#~ msgid "Memory"
-#~ msgstr ""
-
-#~ msgid "replica(s)"
-#~ msgstr ""
-
-#~ msgid "No flow data available — check Azure credentials"
-#~ msgstr ""
-
-#~ msgid "Street Lamp Simulator"
-#~ msgstr ""
-
-#~ msgid "👆 Drag · 🤏 Pinch zoom · ESC to close"
-#~ msgstr ""
-
-#~ msgid "Mission Control"
-#~ msgstr ""
-
-#~ msgid "Real-time view of all HL7 integration flows"
-#~ msgstr ""
-
-#~ msgid "Refresh now"
-#~ msgstr ""
-
-#~ msgid "Active Messages"
-#~ msgstr ""
-
-#~ msgid "Dead-Letter Messages"
-#~ msgstr ""
-
-#~ msgid "Exceptions (1h)"
-#~ msgstr ""
-
-#~ msgid "Flows Healthy"
-#~ msgstr ""
-
-#~ msgid "Flows Warning"
-#~ msgstr ""
-
-#~ msgid "Flows Critical"
-#~ msgstr ""
-
-#~ msgid "Detailed View"
-#~ msgstr ""
-
-#~ msgid "Flow"
-#~ msgstr ""
-
-#~ msgid "Route"
-#~ msgstr ""
-
-#~ msgid "Recent Exceptions"
-#~ msgstr ""
-
-#~ msgid "last hour"
-#~ msgstr ""
-
-#~ msgid "View All"
-#~ msgstr ""
-
-#~ msgid "Time"
-#~ msgstr ""
-
-#~ msgid "App"
-#~ msgstr ""
-
-#~ msgid "Type"
-#~ msgstr ""
-
-#~ msgid "Message"
-#~ msgstr ""
-
-#~ msgid "Trace"
-#~ msgstr ""
-
-#~ msgid "No exceptions in the last hour"
-#~ msgstr ""
-
-#~ msgid "Queue Health"
-#~ msgstr ""
-
-#~ msgid "Full View"
-#~ msgstr ""
-
-#~ msgid "Queue Name"
-#~ msgstr ""
-
-#~ msgid "Sched."
-#~ msgstr ""
-
-#~ msgid "Queue data unavailable — check Azure Service Bus credentials"
-#~ msgstr ""
-
-#~ msgid "HL7 Messages"
-#~ msgstr ""
-
-#~ msgid "Messages processed today via Application Insights custom events"
-#~ msgstr ""
-
-#~ msgid "Filtered by queue:"
-#~ msgstr ""
-
-#~ msgid "Clear filter"
-#~ msgstr ""
-
-#~ msgid "Messages Today"
-#~ msgstr ""
-
-#~ msgid "Distinct Apps"
-#~ msgstr ""
-
-#~ msgid "Event Types"
-#~ msgstr ""
-
-#~ msgid "Service Bus Messages"
-#~ msgstr ""
-
-#~ msgid "Show data for the last:"
-#~ msgstr ""
-
-#~ msgid "1 hour"
-#~ msgstr ""
-
-#~ msgid "6 hours"
-#~ msgstr ""
-
-#~ msgid "12 hours"
-#~ msgstr ""
-
-#~ msgid "1 day"
-#~ msgstr ""
-
-#~ msgid "7 days"
-#~ msgstr ""
-
-#~ msgid "30 days"
-#~ msgstr ""
-
-#~ msgid "Reset Zoom"
-#~ msgstr ""
-
-#~ msgid "Loading metrics…"
-#~ msgstr ""
-
-#~ msgid "Message Log"
-#~ msgstr ""
-
-#~ msgid "Filter by application…"
-#~ msgstr ""
-
-#~ msgid "messages"
-#~ msgstr ""
-
-#~ msgid "Timestamp"
-#~ msgstr ""
-
-#~ msgid "Event"
-#~ msgstr ""
-
-#~ msgid "Application"
-#~ msgstr ""
-
-#~ msgid "Details"
-#~ msgstr ""
-
-#~ msgid "No messages found"
-#~ msgstr ""
-
-#~ msgid "No messages were processed today."
-#~ msgstr ""
-
-#~ msgid "{visible} of {total} messages"
-#~ msgstr ""
-
-#~ msgid "{total} messages"
-#~ msgstr ""
-
-#~ msgid "Azure Service Bus"
-#~ msgstr ""
-
-#~ msgid "Queue depths, dead-letter counts and flow mapping"
-#~ msgstr ""
-
-#~ msgid "Total Active"
-#~ msgstr ""
-
-#~ msgid "Total DLQ"
-#~ msgstr ""
-
-#~ msgid "Scheduled"
-#~ msgstr ""
-
-#~ msgid "Total Queues"
-#~ msgstr ""
-
-#~ msgid "Warning Queues"
-#~ msgstr ""
-
-#~ msgid "Critical Queues"
-#~ msgstr ""
-
-#~ msgid "Flow Summary"
-#~ msgstr ""
-
-#~ msgid "All Queues"
-#~ msgstr ""
-
-#~ msgid "Queue Details"
-#~ msgstr ""
-
-#~ msgid "Click column headers to sort"
-#~ msgstr ""
-
-#~ msgid "Queue"
-#~ msgstr ""
-
-#~ msgid "Total"
-#~ msgstr ""
-
-#~ msgid "Size"
-#~ msgstr ""
-
-#~ msgid "Max"
-#~ msgstr ""
-
-#~ msgid "Health"
-#~ msgstr ""
-
-#~ msgid "Service Bus data unavailable"
-#~ msgstr ""
-
-#~ msgid "Check AZURE_SERVICE_BUS_NAMESPACE and credentials in your .env file"
-#~ msgstr ""
-
-#~ msgid "Back"
-#~ msgstr ""
-
-#~ msgid "Spans"
-#~ msgstr ""
-
-#~ msgid "Total Duration"
-#~ msgstr ""
-
-#~ msgid "Apps Involved"
-#~ msgstr ""
-
-#~ msgid "Span Waterfall"
-#~ msgstr ""
-
-#~ msgid "Trace Logs"
-#~ msgstr ""
-
-#~ msgid "Severity"
-#~ msgstr ""
-
-#~ msgid "No trace found"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "This exception has no trace context "
-#~ "— it was not part of a "
-#~ "traced request."
-#~ msgstr ""
-
-#~ msgid "No spans were found for operation ID:"
-#~ msgstr ""
+#: dashboard/templates/partials/pause_macros.html:14
+msgid "View paused alarms and scheduled pauses"
+msgstr ""
+
+#: dashboard/templates/partials/pause_macros.html:16
+msgid "paused"
+msgstr ""
+
+#: dashboard/templates/partials/pause_macros.html:19
+msgid "scheduled"
+msgstr ""
+
+#: dashboard/templates/partials/pause_macros.html:41
+msgid "Until"
+msgstr ""
+
+#: dashboard/templates/partials/pause_macros.html:43
+msgid "By"
+msgstr ""
+
+#: dashboard/templates/partials/pause_macros.html:61
+msgid "Manage pause"
+msgstr ""
+
+#: dashboard/templates/partials/pause_macros.html:67
+msgid "Resume alarm for"
+msgstr ""
+
+#: dashboard/templates/partials/pause_macros.html:75
+msgid "Pause alarm for"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:53
+msgid "Pause Alarms"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:61
+msgid "What to pause"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:65
+msgid "Multiple flows"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:71
+msgid "Alarm"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:75
+msgid ""
+"Pauses all alarm types (Inactivity, Outgoing Inactivity, Failures) for "
+"the flow, including rules added later."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:78
+msgid "Filter flows…"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:78
+msgid "Filter flows"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:80
+msgid "Pauses all alarm types for each selected flow."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:83
+msgid ""
+"Every alarm on every flow will be paused. No alerts will be raised while "
+"this pause is active."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:92
+msgid "Now"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:93
+#: dashboard/templates/partials/pause_modal.html:104
+msgid "At a date and time"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:95
+msgid "Start time"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:96
+msgid "Times are UK time (Europe/London)."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:103
+msgid "After"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:112
+msgid "Custom…"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:115
+msgid "Duration"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:116
+msgid "Unit"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:117
+msgid "minutes"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:118
+msgid "hours"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:119
+msgid "days"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:123
+msgid "End time"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:125
+msgid "Alarms stay paused until someone cancels this pause."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:134
+msgid "e.g. Planned maintenance, deployment, known issue…"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:139
+msgid "Your name"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:148
+msgid "View all pauses"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:173
+msgid "now"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:175
+#, python-brace-format
+msgid "Pause {target} from {start} {end}."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:176
+#, python-brace-format
+msgid "Pause all alarms on {count} flow(s) from {start} {end}."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:177
+#, python-brace-format
+msgid "Pause ALL alarms on every flow from {start} {end}."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:178
+#, python-brace-format
+msgid "for {duration}"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:179
+#, python-brace-format
+msgid "until {time}"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:180
+#, python-brace-format
+msgid "{n} min"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:181
+#, python-brace-format
+msgid "{n} h"
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:182
+msgid "Select what to pause."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:183
+msgid "Enter a start date and time."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:184
+msgid "Enter an end date and time."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:185
+msgid "Select a valid duration."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:186
+msgid "Enter a reason."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:187
+msgid "Enter who requested the pause."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:188
+msgid "An error occurred. Please try again."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:189
+msgid "Network error. Please try again."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:190
+msgid "Cancel this scheduled pause? Alarms will not be paused."
+msgstr ""
+
+#: dashboard/templates/partials/pause_modal.html:191
+msgid "End this pause now? Alarms will resume immediately."
+msgstr ""
 
