@@ -471,3 +471,52 @@ class TestGetContainer:
         cosmos_store._container_cache["container"] = container
 
         assert cosmos_store.get_document("alarm1", "config", strict=True) is None
+
+
+class TestOptimisticConcurrency:
+    def test_get_document_with_etag_returns_payload_and_etag(self) -> None:
+        container = MagicMock(name="container")
+        container.read_item.return_value = {
+            "id": "config",
+            "pk": "alarm1",
+            "type": "alarm_config",
+            "_etag": '"etag-42"',
+            "rules": {"r1": {"alarm_enabled": True}},
+        }
+        cosmos_store._container_cache["container"] = container
+
+        doc, etag = cosmos_store.get_document_with_etag("alarm1", "config", strict=True)
+        assert doc == {"rules": {"r1": {"alarm_enabled": True}}}
+        assert etag == '"etag-42"'
+
+    def test_replace_document_uses_if_not_modified_and_raises_conflict_on_412(self) -> None:
+        from azure.core import MatchConditions  # noqa: PLC0415
+        from azure.cosmos.exceptions import CosmosAccessConditionFailedError  # noqa: PLC0415
+
+        container = MagicMock(name="container")
+        cosmos_store._container_cache["container"] = container
+
+        ok = cosmos_store.replace_document("alarm1", "config", {"rules": {}}, etag='"e1"', doc_type="alarm_config")
+        assert ok is True
+        container.replace_item.assert_called_once_with(
+            item="config",
+            body={"rules": {}, "id": "config", "pk": "alarm1", "type": "alarm_config"},
+            etag='"e1"',
+            match_condition=MatchConditions.IfNotModified,
+        )
+
+        container.replace_item.side_effect = CosmosAccessConditionFailedError(status_code=412, message="stale")
+        with pytest.raises(cosmos_store.CosmosConflictError):
+            cosmos_store.replace_document("alarm1", "config", {"rules": {}}, etag='"e1"', doc_type="alarm_config")
+
+    def test_replace_document_without_etag_creates_and_raises_conflict_on_409(self) -> None:
+        container = MagicMock(name="container")
+        cosmos_store._container_cache["container"] = container
+
+        ok = cosmos_store.replace_document("alarm1", "state", {"rules": {}}, etag=None, doc_type="alarm_state")
+        assert ok is True
+        container.create_item.assert_called_once()
+
+        container.create_item.side_effect = CosmosResourceExistsError(status_code=409, message="exists")
+        with pytest.raises(cosmos_store.CosmosConflictError):
+            cosmos_store.replace_document("alarm1", "state", {"rules": {}}, etag=None, doc_type="alarm_state")

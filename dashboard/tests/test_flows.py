@@ -783,3 +783,108 @@ class TestTopicToTopicFlows:
         ):
             assert flow_health("phw-to-mpi", {}, flows, topics_warning) == "warning"
             assert flow_health("phw-to-mpi", {}, flows, topics_missing_post) == "unknown"
+
+
+class TestFlowsTtlAndFallbackResilience:
+    def test_get_flows_refreshes_after_ttl_and_preserves_last_good_on_outage(self) -> None:
+        from dashboard.services import flows as flows_mod  # noqa: PLC0415
+
+        discovered_v1: dict[str, dict] = {
+            "phw-to-mpi": {
+                "label": "PHW → MPI",
+                "source": "PHW",
+                "pre_queue": "sbq-phw-pre",
+                "post_queue": "sbq-phw-post",
+                "topic": None,
+                "subscriptions": [],
+                "destination": "MPI",
+            }
+        }
+        discovered_v2 = {
+            **discovered_v1,
+            "pims-to-mpi": {
+                "label": "PIMS → MPI",
+                "source": "PIMS",
+                "pre_queue": "sbq-pims-pre",
+                "post_queue": "sbq-pims-post",
+                "topic": None,
+                "subscriptions": [],
+                "destination": "MPI",
+            },
+        }
+
+        with (
+            patch.object(flows_mod, "discover_flows", side_effect=[discovered_v1, {}, discovered_v2]),
+            patch.object(flows_mod, "get_queue_names", return_value=[]),
+            patch.object(flows_mod, "get_topic_names", return_value=[]),
+            patch.object(flows_mod, "_enrich_with_subscriptions"),
+        ):
+            first = flows_mod.get_flows()
+            assert set(first) == {"phw-to-mpi"}
+
+            # Expire TTL and hit a transient outage — must retain last-known-good FLOWS.
+            flows_mod._flows_timestamp = 0.0
+            during_outage = flows_mod.get_flows()
+            assert set(during_outage) == {"phw-to-mpi"}
+            assert during_outage["phw-to-mpi"]["pre_queue"] == "sbq-phw-pre"
+
+            # Once ARM recovers and TTL expires, newly deployed flow appears.
+            flows_mod._flows_timestamp = 0.0
+            recovered = flows_mod.get_flows()
+            assert set(recovered) == {"phw-to-mpi", "pims-to-mpi"}
+
+    def test_stale_entities_report_unknown_health(self) -> None:
+        flows: dict[str, dict[str, Any]] = {
+            "phw-to-mpi": {
+                "label": "PHW → MPI",
+                "source": "PHW",
+                "source_port": 2575,
+                "pre_queue": "sbq-phw-pre",
+                "transformer": "PHW Transformer",
+                "post_queue": None,
+                "topic": "sbt-phw-input",
+                "post_topic": None,
+                "subscriptions": [{"name": "sbs-phw", "topic": "sbt-phw-input"}],
+                "destination": "MPI",
+                "colour": "#12A3C9",
+                "icon": "bi-activity",
+            }
+        }
+        stale_queues = [
+            {
+                "name": "sbq-phw-pre",
+                "status": "Active",
+                "active_message_count": 0,
+                "dead_letter_message_count": 0,
+                "stale": True,
+                "observed_at": "2026-06-24T12:00:00+00:00",
+            }
+        ]
+        stale_topics = [
+            {
+                "name": "sbt-phw-input",
+                "status": "Active",
+                "active_message_count": 0,
+                "dead_letter_message_count": 0,
+                "stale": True,
+                "observed_at": "2026-06-24T12:00:00+00:00",
+                "subscriptions": [
+                    {
+                        "name": "sbs-phw",
+                        "status": "Active",
+                        "active_message_count": 0,
+                        "dead_letter_message_count": 0,
+                    }
+                ],
+            }
+        ]
+
+        result = build_flow_data(stale_queues, flows, stale_topics)
+        assert len(result) == 1
+        assert result[0]["health"] == "unknown"
+        assert result[0]["pre_queue"]["health"] == "unknown"
+        assert result[0]["pre_queue"]["stale"] is True
+        assert result[0]["topic_summary"]["health"] == "unknown"
+        assert result[0]["topic_summary"]["stale"] is True
+        assert result[0]["subscriptions"][0]["health"] == "unknown"
+        assert result[0]["subscriptions"][0]["stale"] is True

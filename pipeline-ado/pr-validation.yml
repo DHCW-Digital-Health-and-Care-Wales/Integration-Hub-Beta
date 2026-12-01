@@ -30,6 +30,7 @@ pr:
       - dev_tools/buswatch/**
       - message_processing/message_store_service/**
       - lookup_service/**
+      - dashboard/**
       - shared_libs/**
       - pipeline-ado/**
 
@@ -115,6 +116,7 @@ stages:
                 "transformers/lims_trrr_mapper|LIMS TRRR Mapper||unittest"
                 "message_processing/message_store_service|Message Store Service||unittest"
                 "lookup_service|Lookup Service||unittest"
+                "dashboard|NOC Dashboard|dashboard|pytest"
                 "dev_tools/buswatch|BusWatch||unittest"
                 "shared_libs/message_bus_lib|Message Bus Library|message_bus_lib|unittest"
                 "shared_libs/event_logger_lib|Event Logger Library|event_logger_lib|unittest"
