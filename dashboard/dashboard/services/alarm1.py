@@ -79,6 +79,9 @@ def _save_alarm_state(state: dict) -> None:
     alarm_base.save_state(COSMOS_PK, state, STATE_DOC_ID)
 
 
+_DEFAULT_SAVE_ALARM_STATE = _save_alarm_state
+
+
 # ---------------------------------------------------------------------------
 # Time-period helpers
 # ---------------------------------------------------------------------------
@@ -240,6 +243,7 @@ def _send_alarm_email(
     email_alerts_enabled: bool = False,
     *,
     async_send: bool = False,
+    lease_id: str | None = None,
 ) -> None:
     """Send an HTML email via Azure Communication Services when Alarm 1 fires."""
     if not email_alerts_enabled:
@@ -297,11 +301,28 @@ def _send_alarm_email(
 </body></html>"""
 
     def _deliver() -> None:
-        if not send_alert_email(subject, body) and config.ALERT_EMAIL_ENABLED:
+        if lease_id is not None:
+            if not alarm_base.verify_and_renew_email_lease(COSMOS_PK, rule_id, lease_id):
+                log.info("Skipping alarm 1 email for %s — lease %s no longer owned", rule_id, lease_id)
+                return
+            try:
+                sent = send_alert_email(
+                    subject,
+                    body,
+                    before_retry=lambda: alarm_base.verify_and_renew_email_lease(COSMOS_PK, rule_id, lease_id),
+                )
+            except TypeError:
+                sent = send_alert_email(subject, body)
+        else:
+            sent = send_alert_email(subject, body)
+        if not sent and config.ALERT_EMAIL_ENABLED:
             # send_alert_email() already logs a warning (missing config) or error (send
             # failure, e.g. ACS throttling) for real failure cases. When ALERT_EMAIL_ENABLED
             # is False, a False return is expected/intentional, so avoid a noisy log here.
             log.warning("Failed to send alarm 1 email for %s", rule_id)
+        if lease_id is not None:
+            delivered = sent or not config.ALERT_EMAIL_ENABLED
+            alarm_base.commit_email_delivery(COSMOS_PK, rule_id, lease_id, delivered, now)
 
     if async_send:
         dispatch_email(_deliver)
@@ -379,6 +400,9 @@ def get_alarm_status() -> list[dict]:
 
     results: list[dict] = []
     pending_emails: list[dict[str, Any]] = []
+    recovered_rids: list[str] = []
+    expired_legacy_rids: list[str] = []
+    non_email_fired_rids: list[str] = []
 
     for rid, rule_cfg in enabled_rules:
         workflow_id = rule_cfg.get("workflow_id", "").strip()
@@ -407,6 +431,7 @@ def get_alarm_status() -> list[dict]:
             continue
         if alarm_base.clear_expired_legacy_pause(state_rules, rid, now):
             state_dirty = True
+            expired_legacy_rids.append(rid)
 
         if last_msg is None:
             results.append(
@@ -426,9 +451,11 @@ def get_alarm_status() -> list[dict]:
         in_alarm = minutes_since > period_threshold
 
         if not in_alarm:
+            alarm_base.clear_local_rule_state(COSMOS_PK, rid)
             if rid in state_rules:
                 del state_rules[rid]
                 state_dirty = True
+                recovered_rids.append(rid)
             results.append(
                 _build_row(
                     rid,
@@ -443,51 +470,19 @@ def get_alarm_status() -> list[dict]:
             continue
 
         alerting_gap = int(rule_cfg.get("alerting_gap_minutes", DEFAULT_ALERTING_GAP))
-        last_alarm_at = _parse_dt(state_rules.get(rid, {}).get("last_alarm_at"))
         display_name = rule_cfg.get("display_name") or workflow_id
+        remaining = alarm_base.cooldown_remaining_minutes(
+            state_rules.get(rid, {}),
+            alerting_gap,
+            now,
+            partition_key=COSMOS_PK,
+            rule_id=rid,
+        )
 
-        if last_alarm_at is None:
-            status = "critical"
-            state_rules.setdefault(rid, {})["last_alarm_at"] = now.isoformat()
-            state_dirty = True
-            cooldown_remaining = None
-            pending_emails.append(
-                {
-                    "rule_id": rid,
-                    "workflow_id": workflow_id,
-                    "display_name": display_name,
-                    "minutes_since": minutes_since,
-                    "period_threshold": period_threshold,
-                    "last_msg": last_msg,
-                    "now": now,
-                    "email_alerts_enabled": alarm_base.should_send_email(rule_cfg, now),
-                }
-            )
-        else:
-            mins_since_alarm = (now - last_alarm_at).total_seconds() / 60
-            if mins_since_alarm >= alerting_gap:
-                status = "critical"
-                state_rules[rid]["last_alarm_at"] = now.isoformat()
-                state_dirty = True
-                cooldown_remaining = None
-                pending_emails.append(
-                    {
-                        "rule_id": rid,
-                        "workflow_id": workflow_id,
-                        "display_name": display_name,
-                        "minutes_since": minutes_since,
-                        "period_threshold": period_threshold,
-                        "last_msg": last_msg,
-                        "now": now,
-                        "email_alerts_enabled": alarm_base.should_send_email(rule_cfg, now),
-                    }
-                )
-            else:
-                status = "suppressed"
-                cooldown_remaining = alerting_gap - mins_since_alarm
-
-        results.append(
-            _build_row(
+        if remaining is not None:
+            status = "suppressed"
+            cooldown_remaining: float | None = remaining
+            row = _build_row(
                 rid,
                 rule_cfg,
                 last_msg=last_msg,
@@ -496,13 +491,67 @@ def get_alarm_status() -> list[dict]:
                 cooldown_remaining=cooldown_remaining,
                 now=now,
             )
+            results.append(row)
+            continue
+
+        status = "critical"
+        cooldown_remaining = None
+        row = _build_row(
+            rid,
+            rule_cfg,
+            last_msg=last_msg,
+            status=status,
+            minutes_since=minutes_since,
+            cooldown_remaining=cooldown_remaining,
+            now=now,
         )
+        results.append(row)
+
+        if alarm_base.should_send_email(rule_cfg, now):
+            pending_emails.append(
+                {
+                    "row": row,
+                    "alerting_gap": alerting_gap,
+                    "kwargs": {
+                        "rule_id": rid,
+                        "workflow_id": workflow_id,
+                        "display_name": display_name,
+                        "minutes_since": minutes_since,
+                        "period_threshold": period_threshold,
+                        "last_msg": last_msg,
+                        "now": now,
+                        "email_alerts_enabled": True,
+                    },
+                }
+            )
+        else:
+            state_rules.setdefault(rid, {})["last_alarm_at"] = now.isoformat()
+            state_dirty = True
+            non_email_fired_rids.append(rid)
 
     if state_dirty:
-        _save_alarm_state({"rules": state_rules})
+        if alarm_base.cosmos_store.is_configured() and _save_alarm_state is _DEFAULT_SAVE_ALARM_STATE:
+            alarm_base.apply_state_deltas(
+                COSMOS_PK,
+                recovered_rids=recovered_rids,
+                expired_legacy_rids=expired_legacy_rids,
+                non_email_fired_rids=non_email_fired_rids,
+                now=now,
+            )
+        else:
+            _save_alarm_state({"rules": state_rules})
 
-    for email_kwargs in pending_emails:
-        _send_alarm_email(**email_kwargs, async_send=True)
+    for item in pending_emails:
+        email_kwargs = item["kwargs"]
+        alerting_gap = item["alerting_gap"]
+        claimed, lease_id = alarm_base.claim_email_lease(
+            COSMOS_PK, email_kwargs["rule_id"], alerting_gap, now
+        )
+        if not claimed:
+            item["row"]["status"] = "suppressed"
+            item["row"]["cooldown_remaining"] = round(float(alerting_gap), 0)
+            continue
+        _send_alarm_email(**email_kwargs, lease_id=lease_id, async_send=True)
 
     alarm_pauses.annotate_scheduled(results, COSMOS_PK, pauses, now)
     _order = {"paused": 0, "critical": 1, "suppressed": 2, "unknown": 3, "healthy": 4}

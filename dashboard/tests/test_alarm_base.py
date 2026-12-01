@@ -255,3 +255,254 @@ class TestShouldSendEmail:
         assert alarm_base.should_send_email(cfg, self.MON_DAY) is True
         assert alarm_base.should_send_email(cfg, self.MON_EVE) is True
         assert alarm_base.should_send_email(cfg, self.SAT_MID) is True
+
+
+class TestAtomicConfigAndEmailLeases:
+    NOW = datetime(2026, 6, 24, 12, 0, tzinfo=timezone.utc)
+
+    def test_update_config_atomic_retries_on_etag_conflict(self) -> None:
+        reads = [
+            ({"rules": {"flow-a": {"alarm_enabled": True}}}, '"e1"'),
+            ({"rules": {"flow-a": {"alarm_enabled": True}, "flow-b": {"alarm_enabled": True}}}, '"e2"'),
+        ]
+        saved: list[dict] = []
+
+        def fake_replace(pk: str, doc_id: str, data: dict, etag: str | None, doc_type: str | None = None) -> bool:
+            if etag == '"e1"':
+                raise alarm_base.cosmos_store.CosmosConflictError("stale")
+            saved.append(data)
+            return True
+
+        with (
+            patch.object(alarm_base.cosmos_store, "get_document_with_etag", side_effect=reads),
+            patch.object(alarm_base.cosmos_store, "replace_document", side_effect=fake_replace),
+        ):
+            result, ok = alarm_base.update_config_atomic(
+                "alarm1",
+                lambda cfg: cfg["rules"].setdefault("flow-c", {"alarm_enabled": False}),
+            )
+
+        assert ok is True
+        assert result == {"alarm_enabled": False}
+        assert set(saved[0]["rules"]) == {"flow-a", "flow-b", "flow-c"}
+
+    def test_email_lease_commit_on_success_and_retry_on_failure(self) -> None:
+        stored: dict = {"doc": {"rules": {}}, "etag": '"e1"'}
+
+        def fake_get(_pk: str, _doc_id: str, *, strict: bool = False) -> tuple[dict | None, str | None]:
+            return stored["doc"], stored["etag"]
+
+        def fake_replace(_pk: str, _doc_id: str, data: dict, etag: str | None, doc_type: str | None = None) -> bool:
+            assert etag == stored["etag"]
+            stored["doc"] = data
+            stored["etag"] = f'"e{int(stored["etag"].strip(chr(34))[1:]) + 1}"'
+            return True
+
+        with (
+            patch.object(alarm_base.cosmos_store, "is_configured", return_value=True),
+            patch.object(alarm_base.cosmos_store, "get_document_with_etag", side_effect=fake_get),
+            patch.object(alarm_base.cosmos_store, "replace_document", side_effect=fake_replace),
+        ):
+            # 1. First replica claims lease; second replica is blocked while lease is active.
+            claimed1, lease1 = alarm_base.claim_email_lease("alarm1", "r1", 60, self.NOW)
+            assert claimed1 is True
+            assert lease1 is not None
+
+            # Simulate a second replica (no local lease) seeing the Cosmos lease.
+            alarm_base.reset_local_state_for_tests()
+            claimed2, lease2 = alarm_base.claim_email_lease("alarm1", "r1", 60, self.NOW)
+            assert claimed2 is False
+            assert lease2 is None
+
+            # 2. If delivery fails, lease is released without recording last_alarm_at so next cycle retries.
+            alarm_base.commit_email_delivery("alarm1", "r1", lease1, delivered=False, fired_at=self.NOW)
+            assert "last_alarm_at" not in stored["doc"]["rules"].get("r1", {})
+
+            claimed3, lease3 = alarm_base.claim_email_lease("alarm1", "r1", 60, self.NOW)
+            assert claimed3 is True
+            assert lease3 is not None
+
+            # 3. Once delivery succeeds, last_alarm_at is committed and subsequent claims are suppressed.
+            alarm_base.commit_email_delivery("alarm1", "r1", lease3, delivered=True, fired_at=self.NOW)
+            assert stored["doc"]["rules"]["r1"]["last_alarm_at"] == self.NOW.isoformat()
+
+            alarm_base.reset_local_state_for_tests()
+            claimed4, _ = alarm_base.claim_email_lease("alarm1", "r1", 60, self.NOW)
+            assert claimed4 is False
+
+    def test_local_fallback_prevents_alert_storms_when_cosmos_unavailable(self) -> None:
+        with (
+            patch.object(alarm_base.cosmos_store, "is_configured", return_value=True),
+            patch.object(
+                alarm_base.cosmos_store,
+                "get_document_with_etag",
+                side_effect=alarm_base.cosmos_store.CosmosUnavailableError("down"),
+            ),
+        ):
+            claimed1, lease1 = alarm_base.claim_email_lease("alarm1", "r1", 60, self.NOW)
+            claimed2, _ = alarm_base.claim_email_lease("alarm1", "r1", 60, self.NOW)
+            assert claimed1 is True
+            assert claimed2 is False
+            alarm_base.commit_email_delivery("alarm1", "r1", lease1, delivered=True, fired_at=self.NOW)
+            claimed3, _ = alarm_base.claim_email_lease("alarm1", "r1", 60, self.NOW)
+            assert claimed3 is False
+
+    def test_verify_and_renew_email_lease_renews_active_and_rejects_superseded(self) -> None:
+        stored: dict = {
+            "doc": {
+                "rules": {
+                    "r1": {
+                        "email_lease_id": "lease-a",
+                        "email_lease_until": (self.NOW + timedelta(seconds=10)).isoformat(),
+                    }
+                }
+            },
+            "etag": '"e1"',
+        }
+
+        def fake_get(_pk: str, _doc_id: str, *, strict: bool = False) -> tuple[dict | None, str | None]:
+            return stored["doc"], stored["etag"]
+
+        def fake_replace(_pk: str, _doc_id: str, data: dict, etag: str | None, doc_type: str | None = None) -> bool:
+            assert etag == stored["etag"]
+            stored["doc"] = data
+            stored["etag"] = f'"e{int(stored["etag"].strip(chr(34))[1:]) + 1}"'
+            return True
+
+        later = self.NOW + timedelta(seconds=90)
+        with (
+            patch.object(alarm_base.cosmos_store, "is_configured", return_value=True),
+            patch.object(alarm_base.cosmos_store, "get_document_with_etag", side_effect=fake_get),
+            patch.object(alarm_base.cosmos_store, "replace_document", side_effect=fake_replace),
+        ):
+            assert alarm_base.verify_and_renew_email_lease("alarm1", "r1", "lease-a", now=later) is True
+            renewed_until = alarm_base.parse_log_analytics_datetime(
+                stored["doc"]["rules"]["r1"]["email_lease_until"]
+            )
+            assert renewed_until == later + timedelta(seconds=alarm_base._EMAIL_LEASE_SECONDS)
+
+            # Once another replica takes over with lease-b, lease-a must abort.
+            stored["doc"]["rules"]["r1"]["email_lease_id"] = "lease-b"
+            assert alarm_base.verify_and_renew_email_lease("alarm1", "r1", "lease-a", now=later) is False
+
+    def test_commit_email_delivery_is_monotonic_and_preserves_newer_lease(self) -> None:
+        newer_ts = self.NOW + timedelta(minutes=5)
+        stored: dict = {
+            "doc": {
+                "rules": {
+                    "r1": {
+                        "last_alarm_at": newer_ts.isoformat(),
+                        "email_lease_id": "lease-b",
+                        "email_lease_until": (newer_ts + timedelta(seconds=120)).isoformat(),
+                    }
+                }
+            },
+            "etag": '"e2"',
+        }
+        writes: list[dict] = []
+
+        def fake_get(_pk: str, _doc_id: str, *, strict: bool = False) -> tuple[dict | None, str | None]:
+            return stored["doc"], stored["etag"]
+
+        def fake_replace(_pk: str, _doc_id: str, data: dict, etag: str | None, doc_type: str | None = None) -> bool:
+            writes.append(data)
+            stored["doc"] = data
+            return True
+
+        with (
+            patch.object(alarm_base.cosmos_store, "is_configured", return_value=True),
+            patch.object(alarm_base.cosmos_store, "get_document_with_etag", side_effect=fake_get),
+            patch.object(alarm_base.cosmos_store, "replace_document", side_effect=fake_replace),
+        ):
+            # Seed local cooldown with newer timestamp as well.
+            alarm_base._local_cooldowns[("alarm1", "r1")] = newer_ts
+
+            # Late completion from expired lease-a with older timestamp must not roll back or clear lease-b.
+            alarm_base.commit_email_delivery("alarm1", "r1", "lease-a", delivered=True, fired_at=self.NOW)
+
+        assert writes == []
+        assert stored["doc"]["rules"]["r1"]["email_lease_id"] == "lease-b"
+        assert stored["doc"]["rules"]["r1"]["last_alarm_at"] == newer_ts.isoformat()
+        assert alarm_base._local_cooldowns[("alarm1", "r1")] == newer_ts
+
+    def test_apply_state_deltas_retries_etag_and_preserves_other_rule_leases(self) -> None:
+        reads = [
+            (
+                {
+                    "rules": {
+                        "r-recovered": {"last_alarm_at": self.NOW.isoformat()},
+                        "r-active": {"email_lease_id": "lease-1"},
+                    }
+                },
+                '"e1"',
+            ),
+            (
+                {
+                    "rules": {
+                        "r-recovered": {"last_alarm_at": self.NOW.isoformat()},
+                        "r-active": {"email_lease_id": "lease-1"},
+                        "r-concurrent": {"email_lease_id": "lease-2"},
+                    }
+                },
+                '"e2"',
+            ),
+        ]
+        saved: list[dict] = []
+
+        def fake_replace(_pk: str, _doc_id: str, data: dict, etag: str | None, doc_type: str | None = None) -> bool:
+            if etag == '"e1"':
+                raise alarm_base.cosmos_store.CosmosConflictError("conflict")
+            saved.append(data)
+            return True
+
+        with (
+            patch.object(alarm_base.cosmos_store, "is_configured", return_value=True),
+            patch.object(alarm_base.cosmos_store, "get_document_with_etag", side_effect=reads),
+            patch.object(alarm_base.cosmos_store, "replace_document", side_effect=fake_replace),
+        ):
+            ok = alarm_base.apply_state_deltas(
+                "alarm1",
+                recovered_rids=["r-recovered"],
+                expired_legacy_rids=[],
+                non_email_fired_rids=["r-non-email"],
+                now=self.NOW,
+            )
+
+        assert ok is True
+        assert len(saved) == 1
+        rules = saved[0]["rules"]
+        assert "r-recovered" not in rules
+        assert rules["r-active"]["email_lease_id"] == "lease-1"
+        assert rules["r-concurrent"]["email_lease_id"] == "lease-2"
+        assert rules["r-non-email"]["last_alarm_at"] == self.NOW.isoformat()
+
+    def test_unpause_rule_uses_atomic_cas_when_cosmos_configured(self) -> None:
+        stored: dict = {
+            "doc": {
+                "rules": {
+                    "r1": {"paused_until": (self.NOW + timedelta(hours=1)).isoformat(), "pause_reason": "maint"},
+                    "r2": {"email_lease_id": "lease-other"},
+                }
+            },
+            "etag": '"e5"',
+        }
+
+        def fake_get(_pk: str, _doc_id: str, *, strict: bool = False) -> tuple[dict | None, str | None]:
+            return stored["doc"], stored["etag"]
+
+        def fake_replace(_pk: str, _doc_id: str, data: dict, etag: str | None, doc_type: str | None = None) -> bool:
+            assert etag == '"e5"'
+            stored["doc"] = data
+            return True
+
+        with (
+            patch.object(alarm_base.cosmos_store, "is_configured", return_value=True),
+            patch.object(alarm_base.cosmos_store, "get_document_with_etag", side_effect=fake_get),
+            patch.object(alarm_base.cosmos_store, "replace_document", side_effect=fake_replace),
+            patch.object(alarm_base.cosmos_store, "upsert_document") as mock_upsert,
+        ):
+            alarm_base.unpause_rule("alarm1", "r1", "Alarm 1")
+
+        mock_upsert.assert_not_called()
+        assert "r1" not in stored["doc"]["rules"]
+        assert stored["doc"]["rules"]["r2"]["email_lease_id"] == "lease-other"

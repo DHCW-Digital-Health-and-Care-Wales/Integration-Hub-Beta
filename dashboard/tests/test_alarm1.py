@@ -155,3 +155,28 @@ class TestAlarm1EmailSanitisation:
         assert "<script>" not in html_body
         assert "&lt;script&gt;" in html_body
         assert "&lt;b&gt;" in html_body
+
+    def test_send_alarm_email_skips_send_when_lease_ownership_lost(self) -> None:
+        with (
+            patch(
+                "dashboard.services.alarm1.alarm_base.verify_and_renew_email_lease",
+                return_value=False,
+            ) as mock_verify,
+            patch("dashboard.services.alarm1.send_alert_email", return_value=True) as mock_send,
+            patch("dashboard.services.alarm1.alarm_base.commit_email_delivery") as mock_commit,
+        ):
+            alarm1._send_alarm_email(
+                "r1",
+                "wf-1",
+                "Flow 1",
+                120.0,
+                60,
+                LAST_MSG_30_AGO,
+                NOW,
+                email_alerts_enabled=True,
+                lease_id="stale-lease",
+            )
+
+        mock_verify.assert_called_once_with(alarm1.COSMOS_PK, "r1", "stale-lease")
+        mock_send.assert_not_called()
+        mock_commit.assert_not_called()

@@ -10,10 +10,12 @@ Container Apps API is unavailable or not configured).
 from __future__ import annotations
 
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
 from dashboard import config
+from dashboard.services import service_bus
 from dashboard.services.arm import (  # noqa: PLC0415 (deferred to avoid circular at load time)
     discover_flows,
     get_subscription_consumers_by_topic,
@@ -370,9 +372,20 @@ def _merge_subscription_records(
     return [merged[name] for name in sorted(merged)]
 
 
-# Module-level default — populated lazily on first access
+# Module-level default — populated lazily on first access and refreshed after TTL
+_FLOWS_TTL_SECONDS = 300.0
+_FLOWS_DEGRADED_RETRY_SECONDS = 30.0
 FLOWS: dict[str, dict] = {}
+_flows_timestamp: float = 0.0
 _flows_lock = Lock()
+
+
+def _reset_flows_for_tests() -> None:
+    """Clear cached flow definitions and TTL timestamp (used by unit tests)."""
+    global FLOWS, _flows_timestamp  # noqa: PLW0603
+    with _flows_lock:
+        FLOWS = {}
+        _flows_timestamp = 0.0
 
 
 def get_flows() -> dict[str, dict]:
@@ -383,21 +396,22 @@ def get_flows() -> dict[str, dict]:
     2. Fall back to static ``_FLOW_DEFS`` with suffix-based queue matching
        if the Container Apps API is not configured or unreachable.
 
-    Results are cached in the module-level ``FLOWS`` dict until
-    ``refresh_flows()`` is called.
+    Results are cached in the module-level ``FLOWS`` dict for
+    ``_FLOWS_TTL_SECONDS`` (or until ``refresh_flows()`` is called).
     """
     global FLOWS  # noqa: PLW0602
-    if FLOWS:
+    now = time.monotonic()
+    if FLOWS and (now - _flows_timestamp) < _FLOWS_TTL_SECONDS:
         return FLOWS
     with _flows_lock:
-        if not FLOWS:
+        if not FLOWS or (time.monotonic() - _flows_timestamp) >= _FLOWS_TTL_SECONDS:
             _refresh_flows_unlocked()
         return FLOWS
 
 
 def _refresh_flows_unlocked() -> dict[str, dict]:
     """Re-discover flows and atomically replace ``FLOWS`` (caller holds ``_flows_lock``)."""
-    global FLOWS  # noqa: PLW0603
+    global FLOWS, _flows_timestamp  # noqa: PLW0603
 
     # --- Demo mode: return synthetic flows without hitting Azure ---
     if config.DEMO_MODE:
@@ -405,6 +419,7 @@ def _refresh_flows_unlocked() -> dict[str, dict]:
 
         log.info("DEMO_MODE active — using %d synthetic flow(s)", len(DEMO_FLOWS))
         FLOWS = DEMO_FLOWS
+        _flows_timestamp = time.monotonic()
         return FLOWS
 
     # --- Primary: Container App env var discovery ---
@@ -413,6 +428,7 @@ def _refresh_flows_unlocked() -> dict[str, dict]:
         log.info("Using %d flow(s) from Container App discovery", len(discovered))
         _enrich_with_subscriptions(discovered)
         FLOWS = discovered
+        _flows_timestamp = time.monotonic()
         return FLOWS
 
     # --- Fallback: static definitions + suffix matching ---
@@ -422,14 +438,22 @@ def _refresh_flows_unlocked() -> dict[str, dict]:
     if queue_names or topic_names:
         log.info("Resolved %d queues and %d topics from Service Bus namespace", len(queue_names), len(topic_names))
         FLOWS = _resolve_flows_from_suffix(queue_names, topic_names)
+        _flows_timestamp = time.monotonic()
+    elif FLOWS:
+        # Both ARM discovery and Service Bus name lookups returned empty; keep the
+        # last-known-good flow map and retry again after a short degraded interval.
+        log.warning("Transient discovery outage — retaining %d last-known-good flow(s)", len(FLOWS))
+        _flows_timestamp = time.monotonic() - (_FLOWS_TTL_SECONDS - _FLOWS_DEGRADED_RETRY_SECONDS)
     else:
         log.warning("No queues or topics found — using flow definitions without queue mapping")
         FLOWS = _resolve_flows_from_suffix([], [])
+        _flows_timestamp = time.monotonic() - (_FLOWS_TTL_SECONDS - _FLOWS_DEGRADED_RETRY_SECONDS)
     return FLOWS
 
 
 def refresh_flows() -> dict[str, dict]:
     """Re-discover flows from Azure and update the cached FLOWS."""
+    service_bus.invalidate_name_caches()
     with _flows_lock:
         return _refresh_flows_unlocked()
 
@@ -498,7 +522,7 @@ def flow_health(
     topic_name = flow.get("topic")
     if topic_name and topics_by_name is not None and flow.get("source_port"):
         topic = topics_by_name.get(topic_name)
-        if topic is None:
+        if topic is None or topic.get("stale"):
             statuses.append("unknown")
         else:
             statuses.append(
@@ -512,7 +536,7 @@ def flow_health(
     post_topic_name = flow.get("post_topic")
     if post_topic_name and topics_by_name is not None:
         post_topic = topics_by_name.get(post_topic_name)
-        if post_topic is None:
+        if post_topic is None or post_topic.get("stale"):
             statuses.append("unknown")
         else:
             statuses.append(
@@ -526,7 +550,7 @@ def flow_health(
     subscriptions = flow.get("subscriptions", [])
     if subscriptions:
         for sub in subscriptions:
-            if sub.get("status", "Unknown") == "Unknown":
+            if sub.get("status", "Unknown") == "Unknown" or sub.get("stale"):
                 statuses.append("unknown")
                 continue
             statuses.append(
@@ -540,7 +564,7 @@ def flow_health(
     relevant = [q for q in [flow.get("pre_queue"), flow.get("post_queue")] if q]
     for qname in relevant:
         q = queues_by_name.get(qname)
-        if q is None:
+        if q is None or q.get("stale"):
             statuses.append("unknown")
             continue
         statuses.append(
@@ -695,29 +719,35 @@ def build_flow_data(
             active = sub.get("active_message_count", 0)
             dlq = sub.get("dead_letter_message_count", 0)
             sub_topic_name = sub.get("topic") or topic_name
-            sub_summaries.append(
-                {
-                    "name": sub["name"],
-                    "topic": sub_topic_name,
-                    "entity_type": "subscription",
-                    "entity_name": (
-                        sub.get("entity_name")
-                        or f"{sub_topic_name}/{sub['name']}"
-                        if sub_topic_name
-                        else sub["name"]
-                    ),
-                    "active": active,
-                    "dlq": dlq,
-                    "status": sub.get("status", "Unknown"),
-                    "message_count": sub.get("message_count", 0),
-                    "consumer_apps": sub.get("consumer_apps", []),
-                    "health": (
-                        "unknown"
-                        if sub.get("status", "Unknown") == "Unknown"
-                        else queue_health(active, dlq)
-                    ),
-                }
-            )
+            parent_topic = (topics_by_name or {}).get(sub_topic_name or "")
+            is_stale = bool(sub.get("stale") or (parent_topic and parent_topic.get("stale")))
+            sub_entry = {
+                "name": sub["name"],
+                "topic": sub_topic_name,
+                "entity_type": "subscription",
+                "entity_name": (
+                    sub.get("entity_name")
+                    or f"{sub_topic_name}/{sub['name']}"
+                    if sub_topic_name
+                    else sub["name"]
+                ),
+                "active": active,
+                "dlq": dlq,
+                "status": sub.get("status", "Unknown"),
+                "message_count": sub.get("message_count", 0),
+                "consumer_apps": sub.get("consumer_apps", []),
+                "health": (
+                    "unknown"
+                    if is_stale or sub.get("status", "Unknown") == "Unknown"
+                    else queue_health(active, dlq)
+                ),
+            }
+            if is_stale:
+                sub_entry["stale"] = True
+                observed_at = sub.get("observed_at") or (parent_topic or {}).get("observed_at")
+                if observed_at:
+                    sub_entry["observed_at"] = observed_at
+            sub_summaries.append(sub_entry)
 
         result.append(
             {
@@ -765,16 +795,22 @@ def _queue_summary(name: str | None, q: dict | None) -> dict:
         }
     active = q.get("active_message_count", 0)
     dlq = q.get("dead_letter_message_count", 0)
-    return {
+    is_stale = bool(q.get("stale"))
+    summary: dict = {
         "name": name,
         "entity_type": "queue",
         "entity_name": name,
         "active": active,
         "dlq": dlq,
         "status": q.get("status", "Unknown"),
-        "health": queue_health(active, dlq),
+        "health": "unknown" if is_stale else queue_health(active, dlq),
         "exists": True,
     }
+    if is_stale:
+        summary["stale"] = True
+        if q.get("observed_at"):
+            summary["observed_at"] = q["observed_at"]
+    return summary
 
 
 def _topic_summary(name: str | None, topic: dict | None) -> dict:
@@ -801,12 +837,18 @@ def _topic_summary(name: str | None, topic: dict | None) -> dict:
         }
     active = topic.get("active_message_count", 0)
     dlq = topic.get("dead_letter_message_count", 0)
-    return {
+    is_stale = bool(topic.get("stale"))
+    summary: dict = {
         "name": name,
         "entity_type": "topic",
         "entity_name": name,
         "active": active,
         "dlq": dlq,
-        "health": queue_health(active, dlq),
+        "health": "unknown" if is_stale else queue_health(active, dlq),
         "exists": True,
     }
+    if is_stale:
+        summary["stale"] = True
+        if topic.get("observed_at"):
+            summary["observed_at"] = topic["observed_at"]
+    return summary

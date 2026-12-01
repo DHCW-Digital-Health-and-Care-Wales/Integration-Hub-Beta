@@ -231,6 +231,27 @@ class TestSendAlertEmailRetry:
         assert result is True
         mock_sleep.assert_called_once_with(2.0)  # 2.0 * 2**0
 
+    def test_before_retry_aborts_429_retry_when_lease_lost(self) -> None:
+        mock_client = MagicMock()
+        mock_client.begin_send.side_effect = [self._throttling_error("1"), MagicMock()]
+        before_retry = MagicMock(return_value=False)
+
+        with (
+            patch.object(email_service.config, "ALERT_EMAIL_ENABLED", True),
+            patch.object(email_service.config, "ALERT_EMAIL_TO", "to@example.com"),
+            patch.object(email_service.config, "ALERT_EMAIL_FROM", "from@example.com"),
+            patch.object(email_service.config, "ALERT_EMAIL_MAX_RETRIES", 3),
+            patch.object(email_service, "get_acs_connection_string", return_value="endpoint=x"),
+            patch("azure.communication.email.EmailClient.from_connection_string", return_value=mock_client),
+            patch("dashboard.services.email_service.time.sleep") as mock_sleep,
+        ):
+            result = email_service.send_alert_email("subject", "<p>body</p>", before_retry=before_retry)
+
+        assert result is False
+        mock_client.begin_send.assert_called_once()
+        mock_sleep.assert_called_once_with(1.0)
+        before_retry.assert_called_once()
+
 
 class TestClientCachingAndAsyncDispatch:
     def test_get_email_client_caches_per_connection_string(self) -> None:

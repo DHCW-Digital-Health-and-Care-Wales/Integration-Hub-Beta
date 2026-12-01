@@ -24,6 +24,7 @@ from dashboard.services import (
     contacts_store,
     cosmos_store,
     email_service,
+    flows,
     service_bus,
 )
 
@@ -31,11 +32,13 @@ from dashboard.services import (
 def _reset_caches() -> None:
     cosmos_store._reset_client_for_tests()
     service_bus._reset_client_for_tests()
+    flows._reset_flows_for_tests()
     azure_monitor._reset_clients_for_tests()
     arm._reset_client_for_tests()
     email_service._reset_clients_for_tests()
     cache.reset_for_tests()
     alarm_base.invalidate_config_cache()
+    alarm_base.reset_local_state_for_tests()
     alarm_pauses.invalidate_pauses_cache()
     contacts_store.invalidate_contacts_cache()
 

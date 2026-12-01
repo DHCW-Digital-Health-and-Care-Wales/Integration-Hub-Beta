@@ -4,11 +4,12 @@ Azure Service Bus queue metrics via azure-mgmt-servicebus.
 
 from __future__ import annotations
 
+import copy
 import logging
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from functools import lru_cache
 from threading import Lock
 from typing import Any
 
@@ -22,9 +23,19 @@ from dashboard.services.credentials import get_azure_credential
 log = logging.getLogger(__name__)
 
 _SUBSCRIPTION_FETCH_MAX_WORKERS = 8
+_NAME_CACHE_TTL_SECONDS = 300.0
+# Bound how long last-known-good queue/topic snapshots are served during an Azure
+# outage before expiring to empty (preventing indefinitely stale readings).
+_LAST_GOOD_MAX_AGE_SECONDS = 300.0
 
 _sb_client_lock = Lock()
 _sb_clients: dict[str, ServiceBusManagementClient] = {}
+
+_sb_cache_lock = Lock()
+_queue_names_cache: tuple[list[str], float] | None = None
+_topic_names_cache: tuple[list[str], float] | None = None
+_last_good_queues: tuple[list[dict], float, str] | None = None
+_last_good_topics: tuple[list[dict], float, str] | None = None
 
 
 def _get_client() -> Any:
@@ -46,10 +57,24 @@ def _get_client() -> Any:
         return cached
 
 
+def invalidate_name_caches() -> None:
+    """Clear TTL caches for queue and topic names (used by manual refresh and tests)."""
+    global _queue_names_cache, _topic_names_cache  # noqa: PLW0603
+    with _sb_cache_lock:
+        _queue_names_cache = None
+        _topic_names_cache = None
+
+
 def _reset_client_for_tests() -> None:
-    """Clear cached Service Bus management clients (used by unit tests)."""
+    """Clear cached Service Bus management clients and fallback snapshots (used by unit tests)."""
+    global _queue_names_cache, _topic_names_cache, _last_good_queues, _last_good_topics  # noqa: PLW0603
     with _sb_client_lock:
         _sb_clients.clear()
+    with _sb_cache_lock:
+        _queue_names_cache = None
+        _topic_names_cache = None
+        _last_good_queues = None
+        _last_good_topics = None
 
 
 def get_queues() -> list[dict]:
@@ -87,16 +112,48 @@ def get_queues() -> list[dict]:
                     "max_size_in_megabytes": q.max_size_in_megabytes or 0,
                 }
             )
+        global _last_good_queues  # noqa: PLW0603
+        observed_at = datetime.now(timezone.utc).isoformat()
+        with _sb_cache_lock:
+            _last_good_queues = (copy.deepcopy(result), time.monotonic(), observed_at)
         return result
     except Exception as exc:
         log.error("Failed to fetch Service Bus queues: %s", exc)
+        with _sb_cache_lock:
+            if _last_good_queues is not None:
+                cached_queues, cached_ts, observed_at = _last_good_queues
+                age = time.monotonic() - cached_ts
+                if age <= _LAST_GOOD_MAX_AGE_SECONDS:
+                    log.warning(
+                        "Serving stale Service Bus queue snapshot (%d queues, age=%.0fs)",
+                        len(cached_queues),
+                        age,
+                    )
+                    return [
+                        {**q, "stale": True, "observed_at": observed_at}
+                        for q in copy.deepcopy(cached_queues)
+                    ]
+                _last_good_queues = None
         return []
 
 
-@lru_cache(maxsize=1)
 def get_queue_names() -> list[str]:
-    """Return the list of queue names from the Service Bus namespace (cached)."""
-    return [q["name"] for q in get_queues()]
+    """Return the list of queue names from the Service Bus namespace (TTL-cached).
+
+    Empty results are never cached so a transient startup failure recovers on the
+    next call instead of poisoning the cache for the lifetime of the container.
+    """
+    global _queue_names_cache  # noqa: PLW0603
+    now = time.monotonic()
+    with _sb_cache_lock:
+        if _queue_names_cache is not None and (now - _queue_names_cache[1]) < _NAME_CACHE_TTL_SECONDS:
+            return list(_queue_names_cache[0])
+
+    names = [q["name"] for q in get_queues() if q.get("name")]
+    if names:
+        with _sb_cache_lock:
+            _queue_names_cache = (list(names), time.monotonic())
+    return names
 
 
 def resolve_by_suffix(names: list[str], suffix: str) -> str | None:
@@ -135,7 +192,7 @@ def get_topics() -> list[dict]:
             config.AZURE_RESOURCE_GROUP,
             config.AZURE_SERVICE_BUS_NAMESPACE,
         )
-        return [
+        result = [
             {
                 "name": t.name,
                 "status": str(t.status) if t.status else "Unknown",
@@ -148,15 +205,44 @@ def get_topics() -> list[dict]:
             }
             for t in topics
         ]
+        global _last_good_topics  # noqa: PLW0603
+        observed_at = datetime.now(timezone.utc).isoformat()
+        with _sb_cache_lock:
+            _last_good_topics = (copy.deepcopy(result), time.monotonic(), observed_at)
+        return result
     except Exception as exc:
         log.error("Failed to fetch Service Bus topics: %s", exc)
+        with _sb_cache_lock:
+            if _last_good_topics is not None:
+                cached_topics, cached_ts, observed_at = _last_good_topics
+                age = time.monotonic() - cached_ts
+                if age <= _LAST_GOOD_MAX_AGE_SECONDS:
+                    log.warning(
+                        "Serving stale Service Bus topic snapshot (%d topics, age=%.0fs)",
+                        len(cached_topics),
+                        age,
+                    )
+                    return [
+                        {**t, "stale": True, "observed_at": observed_at}
+                        for t in copy.deepcopy(cached_topics)
+                    ]
+                _last_good_topics = None
         return []
 
 
-@lru_cache(maxsize=1)
 def get_topic_names() -> list[str]:
-    """Return topic names from the namespace (cached)."""
-    return [t["name"] for t in get_topics()]
+    """Return topic names from the namespace (TTL-cached; empty results are never cached)."""
+    global _topic_names_cache  # noqa: PLW0603
+    now = time.monotonic()
+    with _sb_cache_lock:
+        if _topic_names_cache is not None and (now - _topic_names_cache[1]) < _NAME_CACHE_TTL_SECONDS:
+            return list(_topic_names_cache[0])
+
+    names = [t["name"] for t in get_topics() if t.get("name")]
+    if names:
+        with _sb_cache_lock:
+            _topic_names_cache = (list(names), time.monotonic())
+    return names
 
 
 def get_subscriptions(topic_name: str) -> list[dict]:
@@ -231,7 +317,7 @@ def get_namespace_snapshot() -> dict:
                 **queue,
                 "entity_type": "queue",
                 "entity_name": queue["name"],
-                "health": _entity_health(active, dlq),
+                "health": "unknown" if queue.get("stale") else _entity_health(active, dlq),
             }
         )
 
@@ -316,14 +402,17 @@ def get_namespace_snapshot() -> dict:
                 **topic,
                 "entity_type": "topic",
                 "entity_name": topic["name"],
-                "health": _entity_health(active, dlq),
+                "health": "unknown" if topic.get("stale") else _entity_health(active, dlq),
                 "subscriptions": subscriptions,
             }
         )
 
+    is_stale = any(bool(q.get("stale")) for q in queues) or any(bool(t.get("stale")) for t in topics)
+
     return {
         "queues": queues,
         "topics": topics,
+        "stale": is_stale,
         "kpis": {
             "queue_active_messages": sum(q.get("active_message_count", 0) for q in queues),
             "queue_dead_letter_messages": sum(q.get("dead_letter_message_count", 0) for q in queues),

@@ -22,6 +22,7 @@ from dashboard.routes import alarms as alarms_routes
 from dashboard.routes import api as api_routes
 from dashboard.routes import contacts as contacts_routes
 from dashboard.routes import pages as pages_routes
+from dashboard.services import alarm_scheduler
 from dashboard.services.status_builder import (
     build_status,
     email_alerts_configured,
@@ -222,6 +223,8 @@ _email_alerts_configured = email_alerts_configured
 # template_filters.register(app).
 # ---------------------------------------------------------------------------
 
+
+alarm_scheduler.start_background_scheduler()
 
 if __name__ == "__main__":
     app.run(debug=config.FLASK_DEBUG, host="127.0.0.1", port=8080)
