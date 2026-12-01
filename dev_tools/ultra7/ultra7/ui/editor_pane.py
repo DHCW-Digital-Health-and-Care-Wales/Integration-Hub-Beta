@@ -8,7 +8,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Callable, Literal
 
 from ultra7.anonymise import anonymise_message
-from ultra7.formats.detect import detect_format, validate_payload
+from ultra7.formats.detect import detect_format
 from ultra7.formats.highlighting import configure_tags, highlight
 from ultra7.formats.pretty_print import pretty_print
 from ultra7.formats.structure import (
@@ -17,7 +17,7 @@ from ultra7.formats.structure import (
     find_deepest_node,
     parse_structure,
 )
-from ultra7.models import IterationSpec, Message, MessageFormat
+from ultra7.models import Endpoint, IterationSpec, Message, MessageFormat
 from ultra7.settings import AppPreferences
 from ultra7.templates import BUILTIN_TEMPLATES, MessageTemplate, create_message_from_template
 from ultra7.ui.iteration_dialog import IterationDialog, ManageIterationsDialog
@@ -31,6 +31,7 @@ from ultra7.ui.themes import (
     is_dark_theme,
 )
 from ultra7.ui.widgets import LineNumberGutter, StatusPill, attach_tooltip
+from ultra7.validation import ValidationIssue, validate_message
 
 LeftViewMode = Literal["messages", "structure"]
 
@@ -39,6 +40,8 @@ _ITERATE_TAG_PREFIX = "iterate-field-"
 _STRUCTURE_SYNC_TAG = "structure-sync"
 _FIND_MATCH_TAG = "find-match"
 _FIND_CURRENT_TAG = "find-current"
+_VALIDATION_ERR_TAG = "validation-error"
+_VALIDATION_WARN_TAG = "validation-warning"
 _ITERATE_BG = "#F8CA4D"
 _ITERATE_FG = "#1B294A"
 _DISABLED_FG = "#6B7280"  # muted grey, legible on both light and dark themes
@@ -48,9 +51,17 @@ _LEFT_PANE_WIDTH = 300
 class EditorPane(ttk.Frame):
     """Owns the left panel (message list or structure tree) and the text editor."""
 
-    def __init__(self, parent: tk.Misc, on_change: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        parent: tk.Misc,
+        on_change: Callable[[], None],
+        on_validate: Callable[[], None] | None = None,
+        get_endpoint: Callable[[], Endpoint | None] | None = None,
+    ) -> None:
         super().__init__(parent)
         self._on_change = on_change
+        self._on_validate = on_validate
+        self._get_endpoint = get_endpoint
         self._messages: list[Message] = []
         self._selected_index: int | None = None
         self._suspend_events = False
@@ -253,13 +264,21 @@ class EditorPane(ttk.Frame):
         self._scrub_btn = ttk.Button(toolbar, text="Scrub PII", command=self.scrub_pii)
         self._scrub_btn.pack(side=tk.LEFT, padx=(0, 8))
 
-        self._validation_pill = StatusPill(toolbar, text="", tone="muted", theme=self._theme)
+        self._validation_pill = StatusPill(
+            toolbar,
+            text="",
+            tone="muted",
+            theme=self._theme,
+            clickable=True,
+            command=self._handle_validate_click,
+        )
         self._validation_pill.pack(side=tk.LEFT, padx=(0, 6))
 
         self._find_btn = ttk.Button(toolbar, text="Find", style="Subtle.TButton", command=self.toggle_find_bar)
         self._find_btn.pack(side=tk.RIGHT)
         attach_tooltip(self._pretty_btn, "Re-indent XML or JSON payload (Cmd/Ctrl+Shift+F)")
         attach_tooltip(self._scrub_btn, "Replace clinical PII with synthetic test values (HL7, FHIR, WPAS XML)")
+        attach_tooltip(self._validation_pill, "Click to open Message Validation Inspector (Cmd/Ctrl+Shift+V)")
         attach_tooltip(self._find_btn, "Find & Replace in message (Cmd/Ctrl+F)")
 
         iter_row = ttk.Frame(right_inner)
@@ -388,9 +407,13 @@ class EditorPane(ttk.Frame):
         if is_dark_theme(theme):
             self.text.tag_configure(_FIND_MATCH_TAG, background="#4A3A15", foreground="#FFFFFF")
             self.text.tag_configure(_FIND_CURRENT_TAG, background="#F8CA4D", foreground="#1B294A")
+            self.text.tag_configure(_VALIDATION_ERR_TAG, background="#421D24", underline=True)
+            self.text.tag_configure(_VALIDATION_WARN_TAG, background="#3B2F16", underline=True)
         else:
             self.text.tag_configure(_FIND_MATCH_TAG, background="#FEF3C7", foreground="#1B294A")
             self.text.tag_configure(_FIND_CURRENT_TAG, background="#F59E0B", foreground="#FFFFFF")
+            self.text.tag_configure(_VALIDATION_ERR_TAG, background="#FEE2E2", underline=True)
+            self.text.tag_configure(_VALIDATION_WARN_TAG, background="#FEF3C7", underline=True)
 
     def apply_theme(self, theme: Theme) -> None:
         """Re-colour syntax highlighting tags and surfaces for the given theme."""
@@ -481,18 +504,63 @@ class EditorPane(ttk.Frame):
         self._v_scroll.set(first, last)
         self._gutter.redraw()
 
+    def _handle_validate_click(self) -> None:
+        if self._project_enabled and self._selected_index is not None and self._on_validate is not None:
+            self._on_validate()
+
+    def refresh_validation(self) -> None:
+        """Re-run fast live validation on the currently active message."""
+        self._update_validation_pill()
+
+    def get_current_message_with_index(self) -> tuple[int, Message] | None:
+        """Commit any pending editor changes and return ``(index, Message)`` for the active message."""
+        self._commit_current_edits()
+        if self._selected_index is None or not (0 <= self._selected_index < len(self._messages)):
+            return None
+        return self._selected_index, self._messages[self._selected_index]
+
+    def jump_to_validation_issue(self, msg_index: int, issue: ValidationIssue) -> None:
+        """Select *msg_index* if needed, scroll to *issue*'s location, and highlight it in the editor."""
+        if not (0 <= msg_index < len(self._messages)):
+            return
+        if self._selected_index != msg_index:
+            self._refresh_listbox(select=msg_index)
+        self.text.tag_remove(_STRUCTURE_SYNC_TAG, "1.0", tk.END)
+        if issue.start is not None and issue.end is not None and issue.end > issue.start:
+            start_idx = f"1.0+{issue.start}c"
+            end_idx = f"1.0+{issue.end}c"
+        elif issue.line is not None and issue.line >= 1:
+            start_idx = f"{issue.line}.0"
+            end_idx = f"{issue.line}.end"
+        else:
+            start_idx = "1.0"
+            end_idx = "1.end"
+        self.text.tag_add(_STRUCTURE_SYNC_TAG, start_idx, end_idx)
+        self.text.mark_set(tk.INSERT, start_idx)
+        self.text.see(start_idx)
+        self.text.focus_set()
+        self._gutter.redraw()
+
     def _update_validation_pill(self) -> None:
+        self.text.tag_remove(_VALIDATION_ERR_TAG, "1.0", tk.END)
+        self.text.tag_remove(_VALIDATION_WARN_TAG, "1.0", tk.END)
         if self._selected_index is None:
             self._validation_pill.set_state(text="", tone="muted")
             return
         msg = self._messages[self._selected_index]
-        is_valid, label = validate_payload(msg.content, msg.format)
-        tone = "ok" if is_valid else "error"
-        if label.endswith("Empty"):
-            tone = "muted"
-        elif label.startswith("✓ FHIR"):
-            tone = "info"
-        self._validation_pill.set_state(text=label, tone=tone)
+        endpoint = self._get_endpoint() if self._get_endpoint is not None else None
+        report = validate_message(msg.content, msg.format, endpoint=endpoint, include_schema=False)
+        self._validation_pill.set_state(text=report.badge_label, tone=report.badge_tone)
+        for issue in report.issues:
+            tag = _VALIDATION_ERR_TAG if issue.severity == "error" else (
+                _VALIDATION_WARN_TAG if issue.severity == "warning" else ""
+            )
+            if not tag:
+                continue
+            if issue.start is not None and issue.end is not None and issue.end > issue.start:
+                self.text.tag_add(tag, f"1.0+{issue.start}c", f"1.0+{issue.end}c")
+            elif issue.line is not None and issue.line >= 1:
+                self.text.tag_add(tag, f"{issue.line}.0", f"{issue.line}.end")
 
     def _show_template_menu(self) -> None:
         if not self._project_enabled or self._is_iter_dialog_open():

@@ -5,7 +5,11 @@ description = "GUI tool for testing MLLP, REST and SOAP HL7 endpoints"
 requires-python = ">=3.13"
 dependencies = [
     "defusedxml==0.7.1",
+    "hl7-validation-lib",
 ]
+
+[tool.uv.sources]
+hl7-validation-lib = { path = "../../shared_libs/hl7_validation" }
 
 [dependency-groups]
 dev = [

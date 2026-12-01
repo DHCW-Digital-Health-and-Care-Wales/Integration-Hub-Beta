@@ -202,7 +202,9 @@ _SOAP_HL7_XML = """<?xml version="1.0" encoding="UTF-8"?>
     <SubmitMessage xmlns="http://dhcw.nhs.wales/integration">
       <ControlId>000001</ControlId>
       <NhsNumber>9990000018</NhsNumber>
-      <Payload>MSH|^~\\&amp;|APP|SITE|MPI|DHCW|20260115093000||ADT^A01|000001|P|2.5</Payload>
+      <Payload>MSH|^~\\&amp;|APP|SITE|MPI|DHCW|20260115093000||ADT^A01|000001|P|2.5
+EVN|A01|20260115093000
+PID|1||9990000018^^^NHS^NH||TEST^CARYS||19850614|F</Payload>
     </SubmitMessage>
   </soap:Body>
 </soap:Envelope>"""

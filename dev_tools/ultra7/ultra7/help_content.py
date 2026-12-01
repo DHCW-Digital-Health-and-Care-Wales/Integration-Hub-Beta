@@ -32,6 +32,7 @@ def get_shortcuts(accel: str | None = None) -> tuple[tuple[str, str], ...]:
         (f"{mod}+Return", "Send Selected Once"),
         (f"{mod}+F", "Open Find & Replace bar in editor"),
         (f"{mod}+Shift+F", "Pretty Print XML / JSON message"),
+        (f"{mod}+Shift+V", "Open Message Validation Inspector"),
         (f"{mod}+B", "Toggle left Projects sidebar"),
         (f"{mod}+T", "Toggle Messages / Structure tree view"),
         (f"{mod}+L", "Toggle bottom Activity Log panel"),
@@ -449,6 +450,43 @@ def build_help_topics(accel: str | None = None) -> tuple[HelpTopic, ...]:
                 "- **Scrub PII** anonymises FHIR Bundles (`Patient`, `Practitioner.name[].text`, "
                 "`Reference.display`, `NHS Number`, `PAS/CRN`, addresses, telecoms, `text.div`) as "
                 "well as raw WPAS `<PromsEventRequest>` XML payloads."
+            ),
+        ),
+        HelpTopic(
+            id="validation",
+            title="Message Validation (HL7 XSD, FHIR, WPAS & RISP)",
+            category="Workflows",
+            summary="Live inline validation, Integration Hub XSD flow schemas, Mod-11 NHS checks, and pre-send guards.",
+            body=(
+                "# Message Validation\n"
+                "\n"
+                "Ultra7 validates messages continuously as you edit and offers a deep **Message Validation Inspector** "
+                f"(`{mod}+Shift+V`, **Tools > Validate Message…**, or click the toolbar status pill).\n"
+                "\n"
+                "## Live Editor Feedback\n"
+                "- The toolbar status pill updates live with error/warning counts (`✓`, `⚠`, `✗`), and lines/fields "
+                "with issues are subtly highlighted inside the editor.\n"
+                "- Click the pill (or press " + f"`{mod}+Shift+V`" + ") to inspect every error, warning, and rule.\n"
+                "- Double-click any row in the Validation Inspector to jump straight to that message and field.\n"
+                "\n"
+                "## Validation Profiles\n"
+                "- **Auto (Endpoint / Payload)** — infers the matching Integration Hub flow from your configured "
+                "endpoint (e.g. `:2575` → PHW, `:2577` → Paris, `:2578` → ChemoCare, `:2579` → PIMS, `:2583` → Mosaiq, "
+                "`:8084` → WPAS PROMS XML, `:8085` → RISP, `:8086` → FHIR R4/R4B).\n"
+                "- **Integration Hub Flow XSDs (`phw`, `chemo`, `mosaiq`, `paris`, `pims`, `wds`)** — runs the exact "
+                "official DHCW XSD schemas from `shared_libs/hl7_validation`.\n"
+                "- **HL7 v2 Standard (`hl7apy`)** — validates against the HL7 v2.4 / v2.5 / v2.5.1 / v2.6 "
+                "specification.\n"
+                "- **RISP → WRRS / MPI** — checks HL7 v2.5.1, permitted MSH-3 sender codes (`349` for ADT A28/A31/A40; "
+                "`350–358` for `ORU_R01` / `OMG_O19`), and `2_5_1` structure XSDs (both raw HL7 and JSON-wrapped).\n"
+                "- **FHIR R4 / R4B (JSON & XML)** — checks resource types, Bundle structure (`MessageHeader` first on "
+                "`message` Bundles), `urn:uuid:` reference integrity, required clinical fields, dates, and "
+                "Mod-11 NHS numbers.\n"
+                "- **WPAS / PROMS XML** — checks `<eventCode>`, patient identifiers, Mod-11 NHS numbers, and dates.\n"
+                "\n"
+                "## Pre-Send Validation Guard\n"
+                "- Enable **Warn before sending invalid messages** in **Preferences** to get a confirmation prompt "
+                "(with **Send Anyway** or **Cancel & Inspect**) before sending payloads with validation errors."
             ),
         ),
         HelpTopic(

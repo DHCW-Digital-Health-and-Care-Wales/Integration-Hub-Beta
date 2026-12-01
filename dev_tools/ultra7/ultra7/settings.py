@@ -52,6 +52,7 @@ class AppPreferences:
     log_visible: bool = True
     editor_log_sash: int = 500
     last_project: str = ""
+    validate_before_send: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -72,6 +73,7 @@ class AppPreferences:
             "log_visible": self.log_visible,
             "editor_log_sash": self.editor_log_sash,
             "last_project": self.last_project,
+            "validate_before_send": self.validate_before_send,
         }
 
     @classmethod
@@ -111,6 +113,7 @@ class AppPreferences:
             log_visible=bool(data.get("log_visible", True)),
             editor_log_sash=_clamp_int(data.get("editor_log_sash"), defaults.editor_log_sash, 200, 1400),
             last_project=str(data.get("last_project", "") or ""),
+            validate_before_send=bool(data.get("validate_before_send", defaults.validate_before_send)),
         )
 
 
