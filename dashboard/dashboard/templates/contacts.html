@@ -216,7 +216,7 @@
       </div>
       <div class="modal-body" style="font-size:0.85rem;">
         <p id="delete-contact-message"></p>
-        <p style="color:var(--text-muted); font-size:0.78rem;">{{ _("This cannot be undone from this screen.") }}</p>
+        <p style="color:var(--text-muted); font-size:0.78rem;">{{ _("Soft-deleted contacts can be restored from this screen for %(days)s days before they are permanently purged.", days=page_data.contact_retention_days) }}</p>
       </div>
       <div class="modal-footer" style="border-top:1px solid var(--border-color);">
         <button type="button" class="btn-dash" data-bs-dismiss="modal">{{ _("Cancel") }}</button>
@@ -300,7 +300,7 @@
   }
 
   function networkErrorMessage() {
-    return '{{ _("Could not reach the dashboard API — check your connection and try again.") }}';
+    return {{ _("Could not reach the dashboard API — check your connection and try again.") | tojson }};
   }
 
   var flowLabels = pageData.flow_labels;
@@ -308,7 +308,7 @@
 
   function renderFlowBadges(flowIds) {
     if (!flowIds || !flowIds.length) {
-      return '<span style="color:var(--text-dim); font-size:0.75rem;">{{ _("None") }}</span>';
+      return '<span style="color:var(--text-dim); font-size:0.75rem;">' + escapeHtml({{ _("None") | tojson }}) + '</span>';
     }
     return flowIds.map(function (flowId) {
       var label = flowLabels[flowId] || flowId;
@@ -327,11 +327,11 @@
     var daysElapsed = (Date.now() - deletedTime) / (24 * 60 * 60 * 1000);
     var daysLeft = Math.ceil(contactRetentionDays - daysElapsed);
     if (daysLeft <= 0) {
-      return '{{ _("purges soon") }}';
+      return {{ _("purges soon") | tojson }};
     }
     return daysLeft === 1
-      ? '{{ _("purges in 1 day") }}'
-      : '{{ _("purges in {days} days") }}'.replace('{days}', daysLeft);
+      ? {{ _("purges in 1 day") | tojson }}
+      : {{ _("purges in {days} days") | tojson }}.replace('{days}', daysLeft);
   }
 
   function renderContacts(contacts) {
@@ -349,8 +349,8 @@
       var nameCell = document.createElement('td');
       var purgeHint = contact.deleted ? renderPurgeCountdown(contact) : '';
       nameCell.innerHTML = escapeHtml(contact.first_name) + ' ' + escapeHtml(contact.last_name) +
-        (contact.deleted ? ' <span class="badge bg-secondary">{{ _("Deleted") }}</span>' : '') +
-        (purgeHint ? ' <span style="font-size:0.7rem; color:var(--text-muted);">(' + purgeHint + ')</span>' : '');
+        (contact.deleted ? ' <span class="badge bg-secondary">' + escapeHtml({{ _("Deleted") | tojson }}) + '</span>' : '') +
+        (purgeHint ? ' <span style="font-size:0.7rem; color:var(--text-muted);">(' + escapeHtml(purgeHint) + ')</span>' : '');
       row.appendChild(nameCell);
 
       var orgCell = document.createElement('td');
@@ -377,7 +377,7 @@
       var viewBtn = document.createElement('button');
       viewBtn.type = 'button';
       viewBtn.className = 'btn-dash btn-dash--sm';
-      viewBtn.title = '{{ _("View") }}';
+      viewBtn.title = {{ _("View") | tojson }};
       viewBtn.innerHTML = '<i class="bi bi-eye"></i>';
       viewBtn.addEventListener('click', function () { openViewModal(contact); });
       actions.appendChild(viewBtn);
@@ -385,7 +385,7 @@
       var editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'btn-dash btn-dash--sm';
-      editBtn.title = '{{ _("Edit") }}';
+      editBtn.title = {{ _("Edit") | tojson }};
       editBtn.innerHTML = '<i class="bi bi-pencil"></i>';
       editBtn.addEventListener('click', function () { openContactModal(contact); });
       actions.appendChild(editBtn);
@@ -394,7 +394,7 @@
         var deleteBtn = document.createElement('button');
         deleteBtn.type = 'button';
         deleteBtn.className = 'btn-dash btn-dash--sm';
-        deleteBtn.title = '{{ _("Delete") }}';
+        deleteBtn.title = {{ _("Delete") | tojson }};
         deleteBtn.innerHTML = '<i class="bi bi-trash3"></i>';
         deleteBtn.addEventListener('click', function () { openDeleteModal(contact); });
         actions.appendChild(deleteBtn);
@@ -404,7 +404,7 @@
         var restoreBtn = document.createElement('button');
         restoreBtn.type = 'button';
         restoreBtn.className = 'btn-dash btn-dash--sm';
-        restoreBtn.title = '{{ _("Restore") }}';
+        restoreBtn.title = {{ _("Restore") | tojson }};
         restoreBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise"></i>';
         restoreBtn.addEventListener('click', function () { restoreContact(contact); });
         actions.appendChild(restoreBtn);
@@ -421,7 +421,7 @@
     var summaryEl = document.getElementById('contacts-pagination-summary');
     var start = state.total === 0 ? 0 : (state.page - 1) * state.perPage + 1;
     var end = Math.min(state.page * state.perPage, state.total);
-    summaryEl.textContent = '{{ _("Showing") }} ' + start + '\u2013' + end + ' {{ _("of") }} ' + state.total;
+    summaryEl.textContent = {{ _("Showing") | tojson }} + ' ' + start + '\u2013' + end + ' ' + {{ _("of") | tojson }} + ' ' + state.total;
 
     document.getElementById('contacts-prev-btn').disabled = state.page <= 1;
     document.getElementById('contacts-next-btn').disabled = state.page * state.perPage >= state.total;
@@ -451,7 +451,7 @@
       .then(function (res) {
         if (requestId !== state.requestId) return;
         if (!res.ok) {
-          showError((res.data && res.data.error) || '{{ _("Failed to load contacts.") }}');
+          showError((res.data && res.data.error) || {{ _("Failed to load contacts.") | tojson }});
           return;
         }
         state.total = (res.data && res.data.total) || 0;
@@ -515,7 +515,7 @@
   function openContactModal(contact) {
     resetContactForm();
     if (contact) {
-      document.getElementById('contact-modal-title-text').textContent = '{{ _("Edit Contact") }}';
+      document.getElementById('contact-modal-title-text').textContent = {{ _("Edit Contact") | tojson }};
       document.getElementById('contact-id').value = contact.id;
       document.getElementById('contact-first-name').value = contact.first_name || '';
       document.getElementById('contact-last-name').value = contact.last_name || '';
@@ -529,7 +529,7 @@
         if (cb) cb.checked = true;
       });
     } else {
-      document.getElementById('contact-modal-title-text').textContent = '{{ _("Add Contact") }}';
+      document.getElementById('contact-modal-title-text').textContent = {{ _("Add Contact") | tojson }};
     }
     contactModal.show();
   }
@@ -567,7 +567,7 @@
       .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
-          errorEl.textContent = (res.data && res.data.error) || '{{ _("Failed to save contact.") }}';
+          errorEl.textContent = (res.data && res.data.error) || {{ _("Failed to save contact.") | tojson }};
           errorEl.style.display = 'block';
           return;
         }
@@ -587,16 +587,16 @@
   function openViewModal(contact) {
     var body = document.getElementById('view-contact-body');
     var rows = [
-      ['{{ _("Name") }}', escapeHtml(contact.first_name) + ' ' + escapeHtml(contact.last_name)],
-      ['{{ _("Organisation") }}', escapeHtml(contact.organisation_name) + ' (' + escapeHtml(contact.organisation_type) + ')'],
-      ['{{ _("Email") }}', contact.email ? escapeHtml(contact.email) : '&mdash;'],
-      ['{{ _("Phone") }}', contact.phone_number ? escapeHtml(contact.phone_number) : '&mdash;'],
-      ['{{ _("Linked flows") }}', renderFlowBadges(contact.flow_ids)],
-      ['{{ _("Notes") }}', contact.notes ? escapeHtml(contact.notes) : '&mdash;']
+      [{{ _("Name") | tojson }}, escapeHtml(contact.first_name) + ' ' + escapeHtml(contact.last_name)],
+      [{{ _("Organisation") | tojson }}, escapeHtml(contact.organisation_name) + ' (' + escapeHtml(contact.organisation_type) + ')'],
+      [{{ _("Email") | tojson }}, contact.email ? escapeHtml(contact.email) : '&mdash;'],
+      [{{ _("Phone") | tojson }}, contact.phone_number ? escapeHtml(contact.phone_number) : '&mdash;'],
+      [{{ _("Linked flows") | tojson }}, renderFlowBadges(contact.flow_ids)],
+      [{{ _("Notes") | tojson }}, contact.notes ? escapeHtml(contact.notes) : '&mdash;']
     ];
     body.innerHTML = rows.map(function (r) {
       return '<div class="mb-2"><div style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.03em;">' +
-        r[0] + '</div><div>' + r[1] + '</div></div>';
+        escapeHtml(r[0]) + '</div><div>' + r[1] + '</div></div>';
     }).join('');
     viewContactModal.show();
   }
@@ -613,7 +613,7 @@
       .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
-          showError((res.data && res.data.error) || '{{ _("Failed to restore contact.") }}');
+          showError((res.data && res.data.error) || {{ _("Failed to restore contact.") | tojson }});
           return;
         }
         return refreshContacts();
@@ -624,7 +624,7 @@
   function openDeleteModal(contact) {
     pendingDeleteId = contact.id;
     document.getElementById('delete-contact-message').textContent =
-      '{{ _("Delete") }} ' + contact.first_name + ' ' + contact.last_name + '?';
+      {{ _("Delete") | tojson }} + ' ' + contact.first_name + ' ' + contact.last_name + '?';
     deleteContactModal.show();
   }
 
@@ -637,7 +637,7 @@
       .then(function (res) {
         deleteContactModal.hide();
         if (!res.ok) {
-          showError((res.data && res.data.error) || '{{ _("Failed to delete contact.") }}');
+          showError((res.data && res.data.error) || {{ _("Failed to delete contact.") | tojson }});
           return;
         }
         return refreshContacts();
@@ -665,7 +665,7 @@
     var fileInput = document.getElementById('import-contacts-file');
     var file = fileInput.files && fileInput.files[0];
     if (!file) {
-      errorEl.textContent = '{{ _("Choose a CSV file to upload first.") }}';
+      errorEl.textContent = {{ _("Choose a CSV file to upload first.") | tojson }};
       errorEl.style.display = 'block';
       return;
     }
@@ -677,12 +677,12 @@
       .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
-          errorEl.textContent = (res.data && res.data.error) || '{{ _("Failed to import CSV.") }}';
+          errorEl.textContent = (res.data && res.data.error) || {{ _("Failed to import CSV.") | tojson }};
           errorEl.style.display = 'block';
           return;
         }
         importContactsModal.hide();
-        var summary = '{{ _("Created") }} ' + res.data.created + ', {{ _("updated") }} ' + res.data.updated + '.';
+        var summary = {{ _("Created") | tojson }} + ' ' + res.data.created + ', ' + {{ _("updated") | tojson }} + ' ' + res.data.updated + '.';
         if (res.data.errors && res.data.errors.length) {
           summary += ' ' + res.data.errors.join(' ');
         }

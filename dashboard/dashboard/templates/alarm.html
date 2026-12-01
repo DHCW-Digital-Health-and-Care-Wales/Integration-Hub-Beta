@@ -143,7 +143,7 @@
   <!-- Alarm table -->
   <div class="queue-table-wrapper">
     <div class="queue-table-header">
-      <h6><i class="bi bi-table me-1"></i> {{ _("Alarm 1's") }}</h6>
+      <h6><i class="bi bi-table me-1"></i> {{ _("Alarm 1 Rules") }}</h6>
       <span class="text-muted" style="font-size:0.72rem;">{{ _("Refreshed at") }} {{ refreshed_at }}</span>
     </div>
 
@@ -175,7 +175,7 @@
         </thead>
         <tbody>
           {% for row in alarm_rows %}
-          <tr class="{% if row.status == 'critical' %}alarm-row--critical{% elif row.status == 'suppressed' %}alarm-row--suppressed{% elif row.status == 'unknown' %}alarm-row--unknown{% endif %}">
+          <tr class="{% if row.status == 'critical' %}alarm-row--critical{% elif row.status == 'suppressed' %}alarm-row--suppressed{% elif row.status == 'paused' %}alarm-row--paused{% elif row.status == 'unknown' %}alarm-row--unknown{% endif %}">
 
             <td>
               {% if row.status == 'critical' %}
@@ -305,6 +305,10 @@
   .alarm-row--suppressed {
     background: rgba(245,158,11,0.04);
     border-left: 3px solid var(--accent-amber);
+  }
+  .alarm-row--paused {
+    background: rgba(18,163,201,0.04);
+    border-left: 3px solid var(--accent-cyan);
   }
   .alarm-row--unknown {
     background: rgba(148,163,184,0.04);

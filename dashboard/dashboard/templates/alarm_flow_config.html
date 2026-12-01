@@ -42,7 +42,7 @@
                  data-ooh-group="{{ p }}ooh_group_{{ rid }}"
                  data-ooh-input="{{ p }}email_ooh_{{ rid }}"
                  {% if r.email_alerts_enabled %}checked{% endif %}
-                 {% if not smtp_configured %}disabled title="{{ _('Configure SMTP in .env to enable') }}"{% endif %}>
+                 {% if not smtp_configured %}disabled title="{{ _('Configure Azure Communication Services email settings to enable') }}"{% endif %}>
         </div>
         {{ state_label(p ~ 'email_label_' ~ rid, r.email_alerts_enabled and smtp_configured) }}
       </div>
@@ -356,10 +356,10 @@
     </section>
 
     <!-- ================================================================ -->
-    <!-- Alarm 2 — Outgoing Message Volume                                 -->
+    <!-- Alarm 2 — Outgoing Inactivity                                     -->
     <!-- ================================================================ -->
     <section class="cfg-section" id="a2-section">
-      {{ section_header('a2-', _("Alarm 2 \u2014 Outgoing Message Volume"),
+      {{ section_header('a2-', _("Alarm 2 \u2014 Outgoing Inactivity"),
                         _("Fires when the flow has sent no messages (messages_sent metric) for longer than the current period threshold."),
                         'alarm2_page', _("Add Alarm 2 rule")) }}
       {% for r in alarm2_rules %}
@@ -460,7 +460,7 @@
     </ul>
   {% endcall %}
 
-  {% call help_panel('a2-', _("Alarm 2 \u2014 Outgoing Message Volume")) %}
+  {% call help_panel('a2-', _("Alarm 2 \u2014 Outgoing Inactivity")) %}
     <h6>{{ _("What it does") }}</h6>
     <p>{{ _("Alerts when this flow stops sending messages to its destination. Each time alarm status refreshes, the dashboard looks up the most recent messages_sent metric recorded for the flow's workflow ID in Log Analytics (AppMetrics). If the time since the last sent message is longer than the threshold for the current period, the alarm fires.") }}</p>
     <p>{{ _("Pair it with Alarm 1: Alarm 1 watches messages coming in, Alarm 2 watches messages going out, so a flow that receives but no longer delivers is still caught.") }}</p>

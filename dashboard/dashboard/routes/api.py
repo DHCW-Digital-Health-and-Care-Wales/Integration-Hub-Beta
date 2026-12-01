@@ -360,6 +360,8 @@ def api_network_test_source(source_id: str) -> tuple[Response, int] | Response:
         source = flow_sources.update_source(
             source_id, payload.get("description", ""), payload.get("url", ""), payload.get("port", "")
         )
+    except flow_sources.SourceNotFoundError as exc:
+        return jsonify({"error": exc.safe_message}), 404
     except flow_sources.InvalidSourceError as exc:
         return jsonify({"error": exc.safe_message}), 400
     except flow_sources.SourcePersistenceError as exc:

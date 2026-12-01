@@ -77,6 +77,10 @@ class InvalidContactError(ValueError):
         self.safe_message = message
 
 
+class ContactNotFoundError(InvalidContactError):
+    """Raised when an operation references a contact ID that does not exist."""
+
+
 class ContactPersistenceError(RuntimeError):
     """Raised when a contact change could not be saved durably."""
 
@@ -392,7 +396,7 @@ def update_contact(contact_id: str, data: dict[str, Any]) -> dict[str, Any]:
     _ensure_persistence_configured()
     existing = _find(contact_id, strict=True)
     if existing is None:
-        raise InvalidContactError("Contact not found.")
+        raise ContactNotFoundError("Contact not found.")
 
     contact = _validate_contact(data)
     contact.update(

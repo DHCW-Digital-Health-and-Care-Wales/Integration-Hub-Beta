@@ -134,7 +134,7 @@
       </div>
       <div class="d-flex align-items-center gap-3" style="font-size:0.72rem; color:var(--text-muted);">
         <span>{{ source_flows | list | length }} {{ _("flows") if source_flows | list | length != 1 else _("flow") }}</span>
-        <span>{{ _("Active:") }} <strong style="{{ 'color:var(--accent-amber)' if ns.group_active >= 10 else '' }}">{{ ns.group_active }}</strong></span>
+        <span>{{ _("Active:") }} <strong style="{{ 'color:var(--accent-amber)' if ns.group_active >= queue_warning_threshold else '' }}">{{ ns.group_active }}</strong></span>
         {% if ns.group_dlq > 0 %}
         <span class="dlq-badge-pill" style="font-size:0.65rem;"><i class="bi bi-exclamation-octagon-fill"></i> {{ _("DLQ:") }} {{ ns.group_dlq }}</span>
         {% endif %}
@@ -252,11 +252,11 @@
           </div>
           <div class="queue-metric-values">
             <div>
-              <div class="qmv-value {{ 'critical' if sub.active >= 50 else ('warning' if sub.active >= 10 else 'ok') }}" data-sub-active>{{ sub.active }}</div>
+              <div class="qmv-value {{ 'critical' if sub.active >= queue_critical_threshold else ('warning' if sub.active >= queue_warning_threshold else 'ok') }}" data-sub-active>{{ sub.active }}</div>
               <div class="qmv-label">{{ _("Active") }}</div>
             </div>
             <div>
-              <div class="qmv-value {{ 'critical' if sub.dlq > 0 else 'ok' }}" data-sub-dlq>{{ sub.dlq }}</div>
+              <div class="qmv-value {{ 'critical' if sub.dlq >= dlq_warning_threshold else 'ok' }}" data-sub-dlq>{{ sub.dlq }}</div>
               <div class="qmv-label">{{ _("DLQ") }}</div>
             </div>
           </div>
@@ -389,11 +389,11 @@
           </div>
           <div class="queue-metric-values">
             <div>
-              <div class="qmv-value {{ 'critical' if sub.active >= 50 else ('warning' if sub.active >= 10 else 'ok') }}" data-sub-active>{{ sub.active }}</div>
+              <div class="qmv-value {{ 'critical' if sub.active >= queue_critical_threshold else ('warning' if sub.active >= queue_warning_threshold else 'ok') }}" data-sub-active>{{ sub.active }}</div>
               <div class="qmv-label">{{ _("Active") }}</div>
             </div>
             <div>
-              <div class="qmv-value {{ 'critical' if sub.dlq > 0 else 'ok' }}" data-sub-dlq>{{ sub.dlq }}</div>
+              <div class="qmv-value {{ 'critical' if sub.dlq >= dlq_warning_threshold else 'ok' }}" data-sub-dlq>{{ sub.dlq }}</div>
               <div class="qmv-label">{{ _("DLQ") }}</div>
             </div>
             <div>
@@ -412,11 +412,11 @@
           </div>
           <div class="queue-metric-values">
             <div>
-              <div class="qmv-value {{ 'critical' if post.active >= 50 else ('warning' if post.active >= 10 else 'ok') }}">{{ post.active }}</div>
+              <div class="qmv-value {{ 'critical' if post.active >= queue_critical_threshold else ('warning' if post.active >= queue_warning_threshold else 'ok') }}">{{ post.active }}</div>
               <div class="qmv-label">{{ _("Active") }}</div>
             </div>
             <div>
-              <div class="qmv-value {{ 'critical' if post.dlq > 0 else 'ok' }}">{{ post.dlq }}</div>
+              <div class="qmv-value {{ 'critical' if post.dlq >= dlq_warning_threshold else 'ok' }}">{{ post.dlq }}</div>
               <div class="qmv-label">{{ _("DLQ") }}</div>
             </div>
             <div>
@@ -440,11 +440,11 @@
           </div>
           <div class="queue-metric-values">
             <div>
-              <div class="qmv-value {{ 'critical' if sub.active >= 50 else ('warning' if sub.active >= 10 else 'ok') }}" data-sub-active>{{ sub.active }}</div>
+              <div class="qmv-value {{ 'critical' if sub.active >= queue_critical_threshold else ('warning' if sub.active >= queue_warning_threshold else 'ok') }}" data-sub-active>{{ sub.active }}</div>
               <div class="qmv-label">{{ _("Active") }}</div>
             </div>
             <div>
-              <div class="qmv-value {{ 'critical' if sub.dlq > 0 else 'ok' }}" data-sub-dlq>{{ sub.dlq }}</div>
+              <div class="qmv-value {{ 'critical' if sub.dlq >= dlq_warning_threshold else 'ok' }}" data-sub-dlq>{{ sub.dlq }}</div>
               <div class="qmv-label">{{ _("DLQ") }}</div>
             </div>
             <div>
@@ -463,11 +463,11 @@
           </div>
           <div class="queue-metric-values">
             <div>
-              <div class="qmv-value {{ 'critical' if sub.active >= 50 else ('warning' if sub.active >= 10 else 'ok') }}" data-sub-active>{{ sub.active }}</div>
+              <div class="qmv-value {{ 'critical' if sub.active >= queue_critical_threshold else ('warning' if sub.active >= queue_warning_threshold else 'ok') }}" data-sub-active>{{ sub.active }}</div>
               <div class="qmv-label">{{ _("Active") }}</div>
             </div>
             <div>
-              <div class="qmv-value {{ 'critical' if sub.dlq > 0 else 'ok' }}" data-sub-dlq>{{ sub.dlq }}</div>
+              <div class="qmv-value {{ 'critical' if sub.dlq >= dlq_warning_threshold else 'ok' }}" data-sub-dlq>{{ sub.dlq }}</div>
               <div class="qmv-label">{{ _("DLQ") }}</div>
             </div>
             <div>
@@ -567,11 +567,11 @@
           </div>
           <div class="queue-metric-values">
             <div>
-              <div class="qmv-value {{ 'critical' if pre.active >= 50 else ('warning' if pre.active >= 10 else 'ok') }}">{{ pre.active }}</div>
+              <div class="qmv-value {{ 'critical' if pre.active >= queue_critical_threshold else ('warning' if pre.active >= queue_warning_threshold else 'ok') }}">{{ pre.active }}</div>
               <div class="qmv-label">{{ _("Active") }}</div>
             </div>
             <div>
-              <div class="qmv-value {{ 'critical' if pre.dlq > 0 else 'ok' }}">{{ pre.dlq }}</div>
+              <div class="qmv-value {{ 'critical' if pre.dlq >= dlq_warning_threshold else 'ok' }}">{{ pre.dlq }}</div>
               <div class="qmv-label">{{ _("DLQ") }}</div>
             </div>
             <div>
@@ -595,11 +595,11 @@
           </div>
           <div class="queue-metric-values">
             <div>
-              <div class="qmv-value {{ 'critical' if post.active >= 50 else ('warning' if post.active >= 10 else 'ok') }}">{{ post.active }}</div>
+              <div class="qmv-value {{ 'critical' if post.active >= queue_critical_threshold else ('warning' if post.active >= queue_warning_threshold else 'ok') }}">{{ post.active }}</div>
               <div class="qmv-label">{{ _("Active") }}</div>
             </div>
             <div>
-              <div class="qmv-value {{ 'critical' if post.dlq > 0 else 'ok' }}">{{ post.dlq }}</div>
+              <div class="qmv-value {{ 'critical' if post.dlq >= dlq_warning_threshold else 'ok' }}">{{ post.dlq }}</div>
               <div class="qmv-label">{{ _("DLQ") }}</div>
             </div>
             <div>
@@ -757,7 +757,7 @@
             </div>
           {% endif %}
 
-          {# ── Alarm 2 — Outgoing Volume ── #}
+          {# ── Alarm 2 — Outgoing Inactivity ── #}
           {% set a = flow_alarms.alarm2 %}
           {% if a %}
             {% set st = a.status %}
@@ -766,7 +766,7 @@
                 <span class="fac-name">
                   <i class="bi {% if a.alarm_enabled %}bi-bell-fill{% else %}bi-bell-slash{% endif %}"
                      style="color:{% if a.alarm_enabled %}var(--accent-cyan){% else %}var(--text-muted){% endif %}"></i>
-                  {{ _("Volume") }}
+                  {{ _("Outgoing Inactivity") }}
                 </span>
                 <div style="display:flex;align-items:center;gap:0.35rem;">
                   {% if a.alarm_enabled %}
@@ -793,7 +793,7 @@
           {% else %}
             <div class="flow-alarm-chip fac--unconfigured">
               <div class="fac-header">
-                <span class="fac-name"><i class="bi bi-bell-slash"></i> {{ _("Volume") }}</span>
+                <span class="fac-name"><i class="bi bi-bell-slash"></i> {{ _("Outgoing Inactivity") }}</span>
                 <span style="font-size:0.65rem; color:var(--text-muted);">{{ _("Not configured") }}</span>
               </div>
             </div>

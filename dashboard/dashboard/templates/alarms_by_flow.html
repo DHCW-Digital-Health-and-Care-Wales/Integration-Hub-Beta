@@ -221,10 +221,10 @@
       </div>
     </div>
 
-    <!-- Alarm 2 — Outgoing Message Volume -->
+    <!-- Alarm 2 — Outgoing Inactivity -->
     <div class="queue-table-wrapper" id="alarm2-section">
-      {{ section_header(_("Alarm 2 \u2014 Outgoing Message Volume"),
-                        _("Fires when outgoing messages sent drops at or below threshold"),
+      {{ section_header(_("Alarm 2 \u2014 Outgoing Inactivity"),
+                        _("Fires when no outgoing messages are sent within the configured threshold"),
                         'alarm2_page', selected_flow.id, 2) }}
       <div class="scroll-panel" style="max-height:none; overflow-x:auto;">
         <table class="dash-table w-100">

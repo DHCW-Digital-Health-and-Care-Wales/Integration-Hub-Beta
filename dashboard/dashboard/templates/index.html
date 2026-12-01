@@ -184,9 +184,9 @@
             {{ flow.source }}{% if flow.source_port %} <span class="port-label">:{{ flow.source_port }}</span>{% endif %}
             <span style="opacity:0.4"> → </span>{{ flow.destination }}
           </td>
-          <td class="text-end count-cell {{ 'critical' if flow_active >= 50 else ('warning' if flow_active >= 10 else 'zero') }}"
+          <td class="text-end count-cell {{ 'critical' if flow_active >= queue_critical_threshold else ('warning' if flow_active >= queue_warning_threshold else 'zero') }}"
               data-flow-active="{{ flow.id }}">{{ flow_active }}</td>
-          <td class="text-end count-cell {{ 'dlq-warn' if flow_dlq > 0 else 'zero' }}"
+          <td class="text-end count-cell {{ 'dlq-warn' if flow_dlq >= dlq_warning_threshold else 'zero' }}"
               data-flow-dlq="{{ flow.id }}">{{ flow_dlq }}</td>
           <td><span class="status-badge {{ flow.health }} flow-health-badge">{{ flow.health | upper }}</span></td>
           <td class="text-end"><i class="bi bi-chevron-right flow-row-chevron" aria-hidden="true"></i></td>
@@ -306,7 +306,7 @@
                style="color:{% if a2_critical > 0 %}var(--accent-red){% elif a2_suppressed > 0 %}var(--accent-amber){% elif alarm2_rows %}var(--accent-green){% else %}var(--text-muted){% endif %}">
             </i>
             {{ _("Alarm 2") }}
-            <span style="font-size:0.7rem; font-weight:400; color:var(--text-muted);">{{ _("Outgoing Volume") }}</span>
+            <span style="font-size:0.7rem; font-weight:400; color:var(--text-muted);">{{ _("Outgoing Inactivity") }}</span>
           </h6>
           <span id="alarm2-summary-badge" class="status-badge
             {% if a2_critical > 0 %}critical
@@ -459,7 +459,7 @@
             </thead>
             <tbody>
               {% for exc in status.recent_exceptions %}
-              {% set sev_colour = 'var(--accent-red)' if exc.severity == 1 else ('var(--accent-amber)' if exc.severity == 2 else 'var(--accent-blue)') %}
+              {% set sev_colour = 'var(--accent-red)' if exc.severity == 4 else ('var(--accent-amber)' if exc.severity == 3 else ('var(--accent-blue)' if exc.severity == 2 else 'var(--text-muted)')) %}
               <tr>
                 <td class="font-mono" style="font-size:0.68rem; color:var(--text-muted); white-space:nowrap;">
                   {{ exc.timestamp | replace('T',' ') | truncate(19, True, '') }}

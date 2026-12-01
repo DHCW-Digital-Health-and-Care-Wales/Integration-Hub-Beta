@@ -124,14 +124,14 @@
           {% for q in queues | sort(attribute='active_message_count', reverse=True) %}
           {% set active = q.active_message_count %}
           {% set dlq    = q.dead_letter_message_count %}
-          {% set q_health = 'critical' if active >= 50 else ('warning' if (active >= 10 or dlq > 0) else 'healthy') %}
+          {% set q_health = 'critical' if active >= queue_critical_threshold else ('warning' if (active >= queue_warning_threshold or dlq >= dlq_warning_threshold) else 'healthy') %}
           <tr data-queue-name="{{ q.name }}" class="{{ 'table-danger-row' if q_health == 'critical' else '' }}">
             <td class="queue-name-cell" data-col="name">
               <a href="{{ url_for('messages_page', entity_type='queue', entity_name=q.name) }}" class="queue-link">{{ q.name }}</a>
             </td>
-            <td class="count-cell text-end {{ 'critical' if active >= 50 else ('warning' if active >= 10 else 'zero') }}"
+            <td class="count-cell text-end {{ 'critical' if active >= queue_critical_threshold else ('warning' if active >= queue_warning_threshold else 'zero') }}"
                 data-col="active">{{ active }}</td>
-            <td class="count-cell text-end {{ 'dlq-warn' if dlq > 0 else 'zero' }}"
+            <td class="count-cell text-end {{ 'dlq-warn' if dlq >= dlq_warning_threshold else 'zero' }}"
                 data-col="dlq">{{ dlq }}</td>
             <td class="count-cell text-end zero" data-col="sched">{{ q.scheduled_message_count }}</td>
             <td class="count-cell text-end zero" data-col="total">{{ q.message_count }}</td>
@@ -175,8 +175,8 @@
             <td class="queue-name-cell">
               <a href="{{ url_for('messages_page', entity_type='topic', entity_name=topic.name) }}" class="queue-link">{{ topic.name }}</a>
             </td>
-            <td class="count-cell text-end {{ 'critical' if topic.active_message_count >= 50 else ('warning' if topic.active_message_count >= 10 else 'zero') }}">{{ topic.active_message_count }}</td>
-            <td class="count-cell text-end {{ 'dlq-warn' if topic.dead_letter_message_count > 0 else 'zero' }}">{{ topic.dead_letter_message_count }}</td>
+            <td class="count-cell text-end {{ 'critical' if topic.active_message_count >= queue_critical_threshold else ('warning' if topic.active_message_count >= queue_warning_threshold else 'zero') }}">{{ topic.active_message_count }}</td>
+            <td class="count-cell text-end {{ 'dlq-warn' if topic.dead_letter_message_count >= dlq_warning_threshold else 'zero' }}">{{ topic.dead_letter_message_count }}</td>
             <td class="count-cell text-end zero">{{ topic.scheduled_message_count }}</td>
             <td class="text-end">{{ topic.subscriptions | length }}</td>
             <td><span class="status-badge {{ 'healthy' if topic.status == 'Active' else 'warning' }}">{{ topic.status }}</span></td>
@@ -221,8 +221,8 @@
             <td class="queue-name-cell">
               <a href="{{ url_for('messages_page', entity_type='subscription', entity_name=sub.entity_name) }}" class="queue-link">{{ sub.name }}</a>
             </td>
-            <td class="count-cell text-end {{ 'critical' if sub.active_message_count >= 50 else ('warning' if sub.active_message_count >= 10 else 'zero') }}">{{ sub.active_message_count }}</td>
-            <td class="count-cell text-end {{ 'dlq-warn' if sub.dead_letter_message_count > 0 else 'zero' }}">{{ sub.dead_letter_message_count }}</td>
+            <td class="count-cell text-end {{ 'critical' if sub.active_message_count >= queue_critical_threshold else ('warning' if sub.active_message_count >= queue_warning_threshold else 'zero') }}">{{ sub.active_message_count }}</td>
+            <td class="count-cell text-end {{ 'dlq-warn' if sub.dead_letter_message_count >= dlq_warning_threshold else 'zero' }}">{{ sub.dead_letter_message_count }}</td>
             <td class="count-cell text-end zero">{{ sub.message_count }}</td>
             <td><span class="status-badge {{ sub.health }}">{{ sub.status }}</span></td>
             <td style="font-size:0.75rem; color:var(--text-muted);">

@@ -423,6 +423,8 @@ def _resolve_end(payload: Mapping[str, Any], start: datetime) -> datetime | None
         end = parse_london_datetime(payload.get("end", ""), "End time")
         if end <= start:
             raise PauseError("End time must be after the start time.")
+        if end - start > timedelta(minutes=MAX_DURATION_MINUTES):
+            raise PauseError("End time must be within 365 days of the start time.")
         return end
     if end_mode == END_DURATION:
         raw_minutes = payload.get("duration_minutes", 0)

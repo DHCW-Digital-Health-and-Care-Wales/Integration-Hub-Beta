@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -189,6 +190,21 @@ def _is_throttling_error(exc: Exception) -> bool:
     return getattr(response, "status_code", None) == 429
 
 
+def _parse_recipients(raw: str) -> list[str]:
+    """Split a comma- or semicolon-delimited recipient string into deduplicated addresses."""
+    seen: set[str] = set()
+    recipients: list[str] = []
+    for part in re.split(r"[,;]+", raw):
+        addr = part.strip()
+        if not addr:
+            continue
+        key = addr.lower()
+        if key not in seen:
+            seen.add(key)
+            recipients.append(addr)
+    return recipients
+
+
 def send_alert_email(
     subject: str,
     html_body: str,
@@ -210,8 +226,9 @@ def send_alert_email(
     if not config.ALERT_EMAIL_ENABLED:
         return False
 
+    recipients = _parse_recipients(config.ALERT_EMAIL_TO)
     connection_string = get_acs_connection_string()
-    if not connection_string or not config.ALERT_EMAIL_TO or not config.ALERT_EMAIL_FROM:
+    if not connection_string or not recipients or not config.ALERT_EMAIL_FROM:
         log.warning("Alert email enabled but ACS connection string / ALERT_EMAIL_TO / ALERT_EMAIL_FROM not set")
         return False
 
@@ -219,7 +236,7 @@ def send_alert_email(
         client = _get_email_client(connection_string)
         message = {
             "senderAddress": config.ALERT_EMAIL_FROM,
-            "recipients": {"to": [{"address": config.ALERT_EMAIL_TO}]},
+            "recipients": {"to": [{"address": addr} for addr in recipients]},
             "content": {"subject": subject, "html": html_body},
         }
 
@@ -235,7 +252,7 @@ def send_alert_email(
                         subject,
                     )
                     return False
-                log.info("Alert email sent to %s: %s", config.ALERT_EMAIL_TO, subject)
+                log.info("Alert email sent to %s: %s", ", ".join(recipients), subject)
                 return True
             except Exception as exc:
                 if _is_throttling_error(exc) and attempt < max_retries:

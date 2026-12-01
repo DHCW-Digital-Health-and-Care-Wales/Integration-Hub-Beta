@@ -252,6 +252,41 @@ class TestSendAlertEmailRetry:
         mock_sleep.assert_called_once_with(1.0)
         before_retry.assert_called_once()
 
+    def test_splits_and_deduplicates_multiple_recipients(self) -> None:
+        mock_poller = MagicMock()
+        mock_poller.done.return_value = True
+        mock_client = MagicMock()
+        mock_client.begin_send.return_value = mock_poller
+
+        with (
+            patch.object(email_service.config, "ALERT_EMAIL_ENABLED", True),
+            patch.object(
+                email_service.config,
+                "ALERT_EMAIL_TO",
+                " oncall@nhs.wales , hub@nhs.wales ; ONCALL@nhs.wales , ",
+            ),
+            patch.object(email_service.config, "ALERT_EMAIL_FROM", "from@example.com"),
+            patch.object(email_service, "get_acs_connection_string", return_value="endpoint=x"),
+            patch("azure.communication.email.EmailClient.from_connection_string", return_value=mock_client),
+        ):
+            result = email_service.send_alert_email("subject", "<p>body</p>")
+
+        assert result is True
+        sent_message = mock_client.begin_send.call_args.args[0]
+        assert sent_message["recipients"]["to"] == [
+            {"address": "oncall@nhs.wales"},
+            {"address": "hub@nhs.wales"},
+        ]
+
+    def test_returns_false_when_recipients_contain_only_delimiters(self) -> None:
+        with (
+            patch.object(email_service.config, "ALERT_EMAIL_ENABLED", True),
+            patch.object(email_service.config, "ALERT_EMAIL_TO", " , ; "),
+            patch.object(email_service.config, "ALERT_EMAIL_FROM", "from@example.com"),
+            patch.object(email_service, "get_acs_connection_string", return_value="endpoint=x"),
+        ):
+            assert email_service.send_alert_email("subject", "<p>body</p>") is False
+
 
 class TestClientCachingAndAsyncDispatch:
     def test_get_email_client_caches_per_connection_string(self) -> None:

@@ -19,6 +19,7 @@ import re
 import socket
 import threading
 import time
+import zlib
 from typing import Any
 
 from dashboard.services import cosmos_store
@@ -31,13 +32,18 @@ DEFAULT_DNS_TIMEOUT_SECONDS = 3.0
 
 # DNS lookups run on this executor so a slow/unresponsive resolver can be bounded by
 # ``future.result(timeout=...)`` instead of hanging the request for the OS resolver's
-# own (much longer, and not configurable from here) retry/timeout cycle. The lookup
-# thread itself isn't cancellable and is simply abandoned on timeout.
-_DNS_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="network-test-dns")
+# own (much longer, and not configurable from here) retry/timeout cycle. Sized at 2x
+# ``_TEST_CONCURRENCY_SEMAPHORE`` so a burst of timed-out OS lookups cannot starve
+# subsequent probes immediately.
+_DNS_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="network-test-dns")
 
 # Limit concurrent connectivity tests so slow/unresponsive endpoints cannot tie up
 # all Gunicorn worker threads and starve /healthz or other dashboard routes.
 _TEST_CONCURRENCY_SEMAPHORE = threading.BoundedSemaphore(4)
+
+# Fixed stripe table of locks guarding read-modify-write history appends per endpoint
+# so concurrent probes against the same host:port cannot drop each other's samples.
+_HISTORY_LOCKS: tuple[threading.Lock, ...] = tuple(threading.Lock() for _ in range(32))
 
 # Azure WireServer metadata/host endpoint — must never be probed from user input.
 _BLOCKED_IPS = frozenset({ipaddress.ip_address("168.63.129.16")})
@@ -238,6 +244,10 @@ def _history_doc_id(host: str, port: int) -> str:
     return f"history:{host}:{port}"
 
 
+def _history_lock_for(doc_id: str) -> threading.Lock:
+    return _HISTORY_LOCKS[zlib.crc32(doc_id.encode("utf-8")) % len(_HISTORY_LOCKS)]
+
+
 def save_history_sample(host: str, port: int, result: dict[str, Any]) -> bool:
     """Append a test result to the endpoint's rolling history (for the latency graph).
 
@@ -249,22 +259,22 @@ def save_history_sample(host: str, port: int, result: dict[str, Any]) -> bool:
     history wasn't saved.
     """
     doc_id = _history_doc_id(host, port)
-    existing = cosmos_store.get_document(_HISTORY_PK, doc_id) or {"samples": []}
-    samples = existing.get("samples", [])
-    samples.append(
-        {
-            "timestamp": result["timestamp"],
-            "success": result["success"],
-            "avg_latency_ms": result["avg_latency_ms"],
-            "min_latency_ms": result["min_latency_ms"],
-            "max_latency_ms": result["max_latency_ms"],
-            "loss_percent": result["loss_percent"],
-        }
-    )
-    samples = samples[-_MAX_HISTORY_SAMPLES:]
-    return cosmos_store.upsert_document(
-        _HISTORY_PK, doc_id, {"host": host, "port": port, "samples": samples}, doc_type="network_test_history"
-    )
+    sample = {
+        "timestamp": result["timestamp"],
+        "success": result["success"],
+        "avg_latency_ms": result["avg_latency_ms"],
+        "min_latency_ms": result["min_latency_ms"],
+        "max_latency_ms": result["max_latency_ms"],
+        "loss_percent": result["loss_percent"],
+    }
+    with _history_lock_for(doc_id):
+        existing = cosmos_store.get_document(_HISTORY_PK, doc_id) or {"samples": []}
+        samples = list(existing.get("samples", []))
+        samples.append(sample)
+        samples = samples[-_MAX_HISTORY_SAMPLES:]
+        return cosmos_store.upsert_document(
+            _HISTORY_PK, doc_id, {"host": host, "port": port, "samples": samples}, doc_type="network_test_history"
+        )
 
 
 def get_history(host: str, port: int) -> list[dict[str, Any]]:

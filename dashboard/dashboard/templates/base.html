@@ -20,6 +20,12 @@
   <!-- Dashboard CSS -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
 
+  <script>
+    window.QUEUE_WARN_THRESHOLD = {{ queue_warning_threshold | tojson }};
+    window.QUEUE_CRIT_THRESHOLD = {{ queue_critical_threshold | tojson }};
+    window.DLQ_WARN_THRESHOLD = {{ dlq_warning_threshold | tojson }};
+  </script>
+
   {% block head %}{% endblock %}
 </head>
 <body>

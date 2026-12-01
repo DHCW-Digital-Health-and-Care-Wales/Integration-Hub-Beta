@@ -6,8 +6,9 @@
   "use strict";
 
   const REFRESH_INTERVAL   = window.REFRESH_INTERVAL   || 30; // seconds
-  const WARN_THRESHOLD     = window.QUEUE_WARN_THRESHOLD || 10;
-  const CRIT_THRESHOLD     = window.QUEUE_CRIT_THRESHOLD || 50;
+  const WARN_THRESHOLD     = window.QUEUE_WARN_THRESHOLD ?? 10;
+  const CRIT_THRESHOLD     = window.QUEUE_CRIT_THRESHOLD ?? 50;
+  const DLQ_THRESHOLD      = window.DLQ_WARN_THRESHOLD   ?? 1;
   const I18N               = window.DASHBOARD_I18N || {};
 
   function t(key, fallback) {
@@ -158,7 +159,7 @@
         const subDlq = (flow.subscriptions || []).reduce((s, q) => s + (q.dlq || 0), 0);
         const total = (pre.dlq || 0) + (post.dlq || 0) + (topic.dlq || 0) + (postTopic.dlq || 0) + subDlq;
         animateCounter(rowDlq, total);
-        rowDlq.className = "text-end count-cell " + (total > 0 ? "dlq-warn" : "zero");
+        rowDlq.className = "text-end count-cell " + (total >= DLQ_THRESHOLD ? "dlq-warn" : "zero");
       }
 
       // Detail card header DLQ badge (only present on flows page)
@@ -259,7 +260,7 @@
       const dlqEl = metricCard.querySelector("[data-sub-dlq]");
       if (dlqEl) {
         animateCounter(dlqEl, dlq);
-        dlqEl.className = "qmv-value " + (dlq > 0 ? "critical" : "ok");
+        dlqEl.className = "qmv-value " + (dlq >= DLQ_THRESHOLD ? "critical" : "ok");
       }
     }
   }
@@ -315,7 +316,7 @@
   /* ------------------------------------------------------------------ */
   function queueStatus(q) {
     if (q.active_message_count >= CRIT_THRESHOLD) return "critical";
-    if (q.active_message_count >= WARN_THRESHOLD || q.dead_letter_message_count > 0) return "warning";
+    if (q.active_message_count >= WARN_THRESHOLD || q.dead_letter_message_count >= DLQ_THRESHOLD) return "warning";
     return "healthy";
   }
 
@@ -345,7 +346,7 @@
 
       const activeClass = status === "critical" ? "critical"
                         : active >= WARN_THRESHOLD ? "warning" : "zero";
-      const dlqClass = dlq > 0 ? "dlq-warn" : "zero";
+      const dlqClass = dlq >= DLQ_THRESHOLD ? "dlq-warn" : "zero";
 
       const tr = document.createElement("tr");
       tr.dataset.queueName = q.name;

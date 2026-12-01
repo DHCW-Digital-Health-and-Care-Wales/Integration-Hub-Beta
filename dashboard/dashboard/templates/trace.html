@@ -51,12 +51,13 @@
       </div>
     </div>
 
+    {% set involved_apps = ((trace_data.spans + trace_data.exceptions + trace_data.logs) | map(attribute='app_name') | select | unique | list) %}
     <div class="kpi-card">
       <div class="kpi-icon blue"><i class="bi bi-app"></i></div>
       <div class="kpi-body">
         <div class="kpi-number" style="font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
-             title="{{ trace_data.spans | map(attribute='app_name') | select | unique | join(', ') }}">
-          {{ trace_data.spans | map(attribute='app_name') | select | unique | join(', ') or '—' }}
+             title="{{ involved_apps | join(', ') }}">
+          {{ involved_apps | join(', ') or '—' }}
         </div>
         <div class="kpi-label">{{ _("Apps Involved") }}</div>
       </div>
@@ -77,6 +78,7 @@
   </div><!-- /kpi-strip -->
 
   <!-- Waterfall Chart -->
+  {% if trace_data.spans %}
   <div class="dash-card mb-3">
     <div style="padding:0.85rem 1.25rem 0.6rem; border-bottom:1px solid var(--border-color);">
       <h6 style="margin:0; font-size:0.85rem; font-weight:600; color:var(--text-primary);">
@@ -99,6 +101,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
 
   <!-- Exceptions table -->
   {% if trace_data.exceptions %}

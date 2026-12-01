@@ -294,6 +294,12 @@ class TestBuildPause:
                 _payload(start="2026-10-02T09:00", end_mode="until", end="2026-10-02T08:00"), KNOWN_RULES, NOW
             )
 
+    def test_end_until_more_than_365_days_after_start_is_rejected(self) -> None:
+        with pytest.raises(PauseError, match="365 days"):
+            alarm_pauses.build_pause(
+                _payload(start="2026-10-02T09:00", end_mode="until", end="2027-10-03T09:00"), KNOWN_RULES, NOW
+            )
+
     @pytest.mark.parametrize("minutes", [0, -5, "abc", None, alarm_pauses.MAX_DURATION_MINUTES + 1])
     def test_invalid_durations_are_rejected(self, minutes: Any) -> None:
         with pytest.raises(PauseError, match="Duration"):

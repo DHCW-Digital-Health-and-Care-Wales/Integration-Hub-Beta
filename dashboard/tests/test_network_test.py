@@ -285,6 +285,35 @@ class TestHistoryPersistence:
         ):
             assert network_test.save_history_sample("example.com", 443, _fake_result()) is False
 
+    def test_concurrent_saves_to_same_endpoint_do_not_drop_samples(self) -> None:
+        import concurrent.futures  # noqa: PLC0415
+        import time  # noqa: PLC0415
+
+        store: dict[str, Any] = {}
+
+        def fake_get(pk: str, doc_id: str) -> dict | None:
+            doc = store.get(doc_id)
+            time.sleep(0.005)
+            return {"samples": list(doc["samples"])} if doc else None
+
+        def fake_upsert(pk: str, doc_id: str, data: dict, doc_type: str | None = None) -> bool:
+            store[doc_id] = {"samples": list(data["samples"])}
+            return True
+
+        with (
+            patch.object(network_test.cosmos_store, "get_document", side_effect=fake_get),
+            patch.object(network_test.cosmos_store, "upsert_document", side_effect=fake_upsert),
+            concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool,
+        ):
+            futs = [
+                pool.submit(network_test.save_history_sample, "example.com", 443, _fake_result(timestamp=float(i)))
+                for i in range(6)
+            ]
+            assert all(f.result() for f in futs)
+
+        timestamps = sorted(s["timestamp"] for s in store["history:example.com:443"]["samples"])
+        assert timestamps == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+
 
 class TestListTestedEndpoints:
     def test_returns_latest_sample_per_endpoint(self) -> None:

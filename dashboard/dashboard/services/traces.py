@@ -167,5 +167,5 @@ def get_trace(operation_id: str) -> dict:
         "logs": logs,
         "duration_ms": round(duration_ms, 1),
         "start_time": start_time,
-        "ok": len(spans) > 0,
+        "ok": bool(spans or exceptions or logs),
     }

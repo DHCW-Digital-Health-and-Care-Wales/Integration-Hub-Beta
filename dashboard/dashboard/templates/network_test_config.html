@@ -191,7 +191,7 @@
       var editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'btn-dash btn-dash--sm';
-      editBtn.title = '{{ _("Edit") }}';
+      editBtn.title = {{ _("Edit") | tojson }};
       editBtn.innerHTML = '<i class="bi bi-pencil"></i>';
       editBtn.addEventListener('click', function () { openEditModal(source); });
       actions.appendChild(editBtn);
@@ -199,7 +199,7 @@
       var deleteBtn = document.createElement('button');
       deleteBtn.type = 'button';
       deleteBtn.className = 'btn-dash btn-dash--sm';
-      deleteBtn.title = '{{ _("Delete") }}';
+      deleteBtn.title = {{ _("Delete") | tojson }};
       deleteBtn.innerHTML = '<i class="bi bi-trash3"></i>';
       deleteBtn.addEventListener('click', function () { deleteSource(source); });
       actions.appendChild(deleteBtn);
@@ -214,13 +214,13 @@
       .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
-          showError((res.data && res.data.error) || '{{ _("Failed to load configured sources.") }}');
+          showError((res.data && res.data.error) || {{ _("Failed to load configured sources.") | tojson }});
           return;
         }
         renderSources((res.data && res.data.sources) || []);
       })
       .catch(function () {
-        showError('{{ _("Could not reach the dashboard API — check your connection and try again.") }}');
+        showError({{ _("Could not reach the dashboard API — check your connection and try again.") | tojson }});
       });
   }
 
@@ -257,7 +257,7 @@
       .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
-          showError(res.data.error || '{{ _("Failed to add source.") }}');
+          showError(res.data.error || {{ _("Failed to add source.") | tojson }});
           return;
         }
         document.getElementById('add-description').value = '';
@@ -266,7 +266,7 @@
         return refreshSources();
       })
       .catch(function () {
-        showError('{{ _("Could not reach the dashboard API — check your connection and try again.") }}');
+        showError({{ _("Could not reach the dashboard API — check your connection and try again.") | tojson }});
       });
   });
 
@@ -278,7 +278,7 @@
     var fileInput = document.getElementById('import-csv-file');
     var file = fileInput.files && fileInput.files[0];
     if (!file) {
-      showError('{{ _("Choose a CSV file to upload first.") }}');
+      showError({{ _("Choose a CSV file to upload first.") | tojson }});
       return;
     }
 
@@ -289,12 +289,13 @@
       .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
-          showError(res.data.error || '{{ _("Failed to import CSV.") }}');
+          showError(res.data.error || {{ _("Failed to import CSV.") | tojson }});
           return;
         }
-        var summaryMessage = '';
+        var importedCount = (res.data && res.data.imported) || 0;
+        var summaryMessage = {{ _("Imported") | tojson }} + ' ' + importedCount + '.';
         if (res.data.errors && res.data.errors.length) {
-          summaryMessage = '{{ _("Imported") }} ' + res.data.imported + '. ' + res.data.errors.join(' ');
+          summaryMessage += ' ' + res.data.errors.join(' ');
         }
         fileInput.value = '';
         return refreshSources().then(function () {
@@ -302,7 +303,7 @@
         });
       })
       .catch(function () {
-        showError('{{ _("Could not reach the dashboard API — check your connection and try again.") }}');
+        showError({{ _("Could not reach the dashboard API — check your connection and try again.") | tojson }});
       });
   });
 
@@ -338,7 +339,7 @@
       .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
-          errorEl.textContent = res.data.error || '{{ _("Failed to save source.") }}';
+          errorEl.textContent = res.data.error || {{ _("Failed to save source.") | tojson }};
           errorEl.style.display = 'block';
           return;
         }
@@ -346,7 +347,7 @@
         return refreshSources();
       })
       .catch(function () {
-        errorEl.textContent = '{{ _("Could not reach the dashboard API — check your connection and try again.") }}';
+        errorEl.textContent = {{ _("Could not reach the dashboard API — check your connection and try again.") | tojson }};
         errorEl.style.display = 'block';
       });
   });
@@ -354,7 +355,7 @@
   // --- Delete source ---------------------------------------------------
 
   function deleteSource(source) {
-    if (!window.confirm('{{ _("Delete") }} "' + source.description + '"? {{ _("This cannot be undone.") }}')) {
+    if (!window.confirm({{ _("Delete") | tojson }} + ' "' + source.description + '"? ' + {{ _("This cannot be undone.") | tojson }})) {
       return;
     }
     showError('');
@@ -363,13 +364,13 @@
       .then(parseJsonResponse)
       .then(function (res) {
         if (!res.ok) {
-          showError(res.data.error || '{{ _("Failed to delete source.") }}');
+          showError(res.data.error || {{ _("Failed to delete source.") | tojson }});
           return;
         }
         return refreshSources();
       })
       .catch(function () {
-        showError('{{ _("Could not reach the dashboard API — check your connection and try again.") }}');
+        showError({{ _("Could not reach the dashboard API — check your connection and try again.") | tojson }});
       });
   }
 })();

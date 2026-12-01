@@ -1480,4 +1480,130 @@ class TestUIQuickWins:
         assert "setAttribute('role', 'button')" not in index_html
         assert "window.QUEUE_WARN_THRESHOLD" in flows_html
         assert "window.QUEUE_CRIT_THRESHOLD" in flows_html
+        assert "window.DLQ_WARN_THRESHOLD" in flows_html
         assert 'initSortableTable("queue-inventory-table")' in sb_html
+
+
+class TestPhase3HardeningAndHygiene:
+    def test_put_unknown_contact_returns_404(self, client: FlaskClient) -> None:
+        with patch(
+            "dashboard.routes.contacts.contacts_store.update_contact",
+            side_effect=contacts_store.ContactNotFoundError("Contact not found."),
+        ):
+            resp = client.put("/api/contacts/does-not-exist", json={"first_name": "Jane"})
+        assert resp.status_code == 404
+        assert resp.get_json() == {"error": "Contact not found."}
+
+    def test_put_unknown_flow_source_returns_404(self, client: FlaskClient) -> None:
+        with patch(
+            "dashboard.routes.api.flow_sources.update_source",
+            side_effect=flow_sources.SourceNotFoundError("Source not found."),
+        ):
+            resp = client.put(
+                "/api/network-test/sources/does-not-exist",
+                json={"description": "PHW", "url": "phw.example.nhs.uk", "port": 2575},
+            )
+        assert resp.status_code == 404
+        assert resp.get_json() == {"error": "Source not found."}
+
+    def test_exceptions_page_uses_app_insights_severity_levels_4_3_2(self, client: FlaskClient) -> None:
+        sample_exceptions = [
+            {
+                "timestamp": "2026-12-01T10:00:00Z",
+                "type": "CriticalFault",
+                "message": "fatal",
+                "app": "app-crit",
+                "severity": 4,
+                "operation_id": "",
+            },
+            {
+                "timestamp": "2026-12-01T10:01:00Z",
+                "type": "RuntimeError",
+                "message": "err",
+                "app": "app-err",
+                "severity": 3,
+                "operation_id": "",
+            },
+            {
+                "timestamp": "2026-12-01T10:02:00Z",
+                "type": "WarnNotice",
+                "message": "warn",
+                "app": "app-warn",
+                "severity": 2,
+                "operation_id": "",
+            },
+        ]
+        with patch("dashboard.routes.pages.cache.cached_nowait", return_value=sample_exceptions):
+            resp = client.get("/exceptions")
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert "Critical (Sev 4)" in html
+        assert "Error (Sev 3)" in html
+        assert "Warning (Sev 2)" in html
+        assert "Critical (Sev 1)" not in html
+        assert 'data-sev-kpi="4"' in html
+        assert "setSeverityFilter(4)" in html
+
+    def test_messages_page_refresh_preserves_entity_filter(self, client: FlaskClient) -> None:
+        with patch("dashboard.routes.pages.cache.cached_nowait", return_value=[]):
+            resp = client.get("/messages?entity_type=queue&entity_name=sbq-phw-in")
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert "entity_type=queue" in html
+        assert "entity_name=sbq-phw-in" in html
+
+    def test_trace_page_renders_exception_only_trace_without_waterfall(self, client: FlaskClient) -> None:
+        exc_only_trace = {
+            "spans": [],
+            "exceptions": [
+                {
+                    "name": "ValueError",
+                    "message": "bad payload",
+                    "app_name": "phw-worker",
+                    "timestamp": "2026-12-01T10:00:00Z",
+                }
+            ],
+            "logs": [],
+            "duration_ms": 0.0,
+            "start_time": "2026-12-01T10:00:00Z",
+            "ok": True,
+        }
+        with patch("dashboard.routes.pages.get_trace", return_value=exc_only_trace):
+            resp = client.get("/trace/op-exc-only")
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert "phw-worker" in html
+        assert "ValueError" in html
+        assert 'id="waterfall-container"' not in html
+        assert "Span Waterfall" not in html
+
+    def test_custom_queue_thresholds_injected_into_templates(self, client: FlaskClient) -> None:
+        snapshot = {
+            **EMPTY_NAMESPACE_SNAPSHOT,
+            "queues": [
+                {
+                    "name": "sbq-custom",
+                    "active_message_count": 3,
+                    "dead_letter_message_count": 0,
+                    "scheduled_message_count": 0,
+                    "message_count": 3,
+                    "size_in_bytes": 128,
+                    "max_size_in_megabytes": 1024,
+                    "status": "Active",
+                }
+            ],
+        }
+        with (
+            patch.object(app_module.config, "QUEUE_WARNING_THRESHOLD", 2),
+            patch.object(app_module.config, "QUEUE_CRITICAL_THRESHOLD", 5),
+            patch.object(app_module.config, "DLQ_WARNING_THRESHOLD", 3),
+            patch("dashboard.routes.pages.cache.cached_nowait", return_value=snapshot),
+        ):
+            resp = client.get("/service-bus")
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert "window.QUEUE_WARN_THRESHOLD = 2;" in html
+        assert "window.QUEUE_CRIT_THRESHOLD = 5;" in html
+        assert "window.DLQ_WARN_THRESHOLD = 3;" in html
+        # active=3 is >= custom warning threshold (2) and < critical (5) -> warning badge
+        assert '<span class="status-badge warning">warning</span>' in html

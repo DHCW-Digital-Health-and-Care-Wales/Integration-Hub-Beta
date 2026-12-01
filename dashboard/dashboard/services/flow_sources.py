@@ -38,6 +38,10 @@ class InvalidSourceError(ValueError):
         self.safe_message = message
 
 
+class SourceNotFoundError(InvalidSourceError):
+    """Raised when an operation references a source ID that does not exist."""
+
+
 class SourcePersistenceError(RuntimeError):
     """Raised when a source change could not be saved durably."""
 
@@ -217,7 +221,7 @@ def update_source(source_id: str, description: str, url: str, port: Any) -> dict
     _ensure_persistence_configured()
     existing = _find_source_document(source_id, strict=True)
     if existing is None:
-        raise InvalidSourceError("Source not found.")
+        raise SourceNotFoundError("Source not found.")
     existing_key = _duplicate_key(existing["url"], existing["port"])
     new_key = _duplicate_key(source["url"], source["port"])
     source["id"] = source_id
