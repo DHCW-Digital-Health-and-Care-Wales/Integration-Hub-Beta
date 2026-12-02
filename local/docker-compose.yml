@@ -353,6 +353,30 @@ services:
         aliases:
           - "core-reference-hl7-transformer"
 
+  # Consumes WDS A28/A31 messages from local-inthub-mpi-sender-ingress, applies WRDS-based PID
+  # core reference translation (FromSystem=129, ToSystem=100), rewrites MSH.5.1/MSH.6.1 to 370,
+  # and stages output onto local-inthub-wds-cdr-output (pending future CDR sender).
+  wds-cdr-coreref-transformer:
+    container_name: wds-cdr-coreref-transformer
+    build:
+      context: ../transformers/hl7_core_reference_transformer
+      additional_contexts:
+        - ca-certs=../ca-certs
+        - shared_libs=../shared_libs
+    env_file:
+      - ./env/transformers/wds-cdr-coreref-transformer.env
+    <<: *default-healthcheck
+    depends_on:
+      - sb-emulator
+    profiles:
+      - wds-to-cdr
+      - everything
+    restart: on-failure
+    networks:
+      integration-hub:
+        aliases:
+          - "wds-cdr-coreref-transformer"
+
   mpi-hl7-sender:
     container_name: mpi-hl7-sender
     build:
@@ -1045,6 +1069,7 @@ services:
       - sb-emulator
     profiles:
       - wds-to-mpi
+      - wds-to-cdr
       - everything
     networks:
       integration-hub:
@@ -1275,6 +1300,7 @@ services:
       - pims-to-mpi
       - mosaiq-to-mpi
       - wds-to-mpi
+      - wds-to-cdr
       - risp-to-mpi
       - rest-to-mpi
       - wpas-to-proms

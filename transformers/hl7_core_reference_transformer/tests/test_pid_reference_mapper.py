@@ -116,6 +116,50 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
         wrds_service.get_result_set.assert_not_called()
         self.assertIs(result, message)
 
+    def test_rewrites_msh_receiving_app_and_facility_after_wrds_lookup(self) -> None:
+        message = parse_message(A28_ALL_FIELDS_POPULATED)
+        wrds_service = MagicMock()
+        wrds_service.get_result_set.return_value = _rows_for_all_fields()
+        wrds_service.get_to_code.side_effect = lambda rows, from_code, reference_type: next(
+            (row["ToCode"] for row in rows if row["FromCode"] == from_code and row["Type"] == reference_type),
+            "",
+        )
+
+        result = apply_core_reference_mapping(
+            message,
+            wrds_service,
+            _LOOKUP_TABLE_NAME,
+            target_receiving_app="370",
+            target_receiving_facility="370",
+            override_from_system="129",
+            override_to_system="100",
+        )
+
+        wrds_service.get_result_set.assert_called_once_with(
+            lookup_table_name=_LOOKUP_TABLE_NAME,
+            attributes=[("FromSystem", "129"), ("ToSystem", "100")],
+            attributes_to_retrieve=["FromCode", "type", "ToCode"],
+            exact_match=True,
+        )
+        self.assertEqual(get_hl7_field_value(result.msh, "msh_5.hd_1"), "370")
+        self.assertEqual(get_hl7_field_value(result.msh, "msh_6.hd_1"), "370")
+
+    def test_rewrites_msh_headers_even_when_all_pid_fields_empty(self) -> None:
+        message = parse_message(A31_ALL_FIELDS_EMPTY)
+        wrds_service = MagicMock()
+
+        result = apply_core_reference_mapping(
+            message,
+            wrds_service,
+            _LOOKUP_TABLE_NAME,
+            target_receiving_app="370",
+            target_receiving_facility="370",
+        )
+
+        wrds_service.get_result_set.assert_not_called()
+        self.assertEqual(get_hl7_field_value(result.msh, "msh_5.hd_1"), "370")
+        self.assertEqual(get_hl7_field_value(result.msh, "msh_6.hd_1"), "370")
+
 
 class TestIsEmptyOrHl7Null(unittest.TestCase):
     def test_empty_string_is_empty(self) -> None:

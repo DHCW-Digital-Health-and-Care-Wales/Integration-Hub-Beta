@@ -5,7 +5,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from hl7_core_reference_transformer.app_config import WRDSConfig
+from hl7_core_reference_transformer.app_config import FlowConfig, WRDSConfig
 
 
 class TestWRDSConfig(unittest.TestCase):
@@ -53,6 +53,44 @@ class TestWRDSConfig(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 WRDSConfig.read_env_config()
+
+
+class TestFlowConfig(unittest.TestCase):
+    def test_reads_flow_overrides_from_env(self) -> None:
+        env = {
+            "TARGET_RECEIVING_APP": "370",
+            "TARGET_RECEIVING_FACILITY": "370",
+            "SUPPORTED_TRIGGER_EVENTS": "A28, A31",
+            "WRDS_FROM_SYSTEM": "129",
+            "WRDS_TO_SYSTEM": "100",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            config = FlowConfig.read_env_config()
+
+        self.assertEqual(config.target_receiving_app, "370")
+        self.assertEqual(config.target_receiving_facility, "370")
+        self.assertEqual(config.supported_trigger_events, frozenset({"A28", "A31"}))
+        self.assertEqual(config.wrds_from_system, "129")
+        self.assertEqual(config.wrds_to_system, "100")
+
+    def test_applies_defaults_when_flow_env_vars_missing(self) -> None:
+        with patch.dict(os.environ, {}, clear=False):
+            for key in (
+                "TARGET_RECEIVING_APP",
+                "TARGET_RECEIVING_FACILITY",
+                "SUPPORTED_TRIGGER_EVENTS",
+                "WRDS_FROM_SYSTEM",
+                "WRDS_TO_SYSTEM",
+            ):
+                os.environ.pop(key, None)
+
+            config = FlowConfig.read_env_config()
+
+        self.assertIsNone(config.target_receiving_app)
+        self.assertIsNone(config.target_receiving_facility)
+        self.assertEqual(config.supported_trigger_events, frozenset({"A28", "A31", "A40"}))
+        self.assertIsNone(config.wrds_from_system)
+        self.assertIsNone(config.wrds_to_system)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@
 # - pims-to-mpi    : PIMS to MPI integration
 # - mosaiq-to-mpi  : Mosaiq to MPI integration
 # - wds-to-mpi     : WDS to MPI integration
+# - wds-to-cdr     : WDS to CDR integration (core reference transformer)
 # - wpas-to-proms  : PROMS REST ingress to MPI integration
 # - mpi-to-topic   : MPI to Outbound Integration
 #
@@ -47,7 +48,7 @@ set windows-shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-Command"]
 # wildcard (it's treated as a literal, nonexistent profile name). To operate on
 # containers across every profile (e.g. `logs`, `stop`), every real profile must
 # be passed explicitly.
-all_profiles_flags := "--profile phw-to-mpi --profile lims-to-mpi --profile lims-to-wrrs --profile lims-to-trrr --profile lims-to-trrr-update --profile lims-to-trrr-merge --profile lims-to-trrr-mllp --profile pms-to-mpi --profile cav-pms-to-wcrs --profile cav-pms-to-wrrs --profile paris-to-mpi --profile chemo-to-mpi --profile pims-to-mpi --profile mosaiq-to-mpi --profile wds-to-mpi --profile wpas-to-proms --profile rest-to-mpi --profile risp-to-mpi --profile risp-to-wrrs --profile hl7-rest --profile mpi-to-topic --profile topic-mock-receiver --profile lookup --profile dashboard --profile everything"
+all_profiles_flags := "--profile phw-to-mpi --profile lims-to-mpi --profile lims-to-wrrs --profile lims-to-trrr --profile lims-to-trrr-update --profile lims-to-trrr-merge --profile lims-to-trrr-mllp --profile pms-to-mpi --profile cav-pms-to-wcrs --profile cav-pms-to-wrrs --profile paris-to-mpi --profile chemo-to-mpi --profile pims-to-mpi --profile mosaiq-to-mpi --profile wds-to-mpi --profile wds-to-cdr --profile wpas-to-proms --profile rest-to-mpi --profile risp-to-mpi --profile risp-to-wrrs --profile hl7-rest --profile mpi-to-topic --profile topic-mock-receiver --profile lookup --profile dashboard --profile everything"
 
 # Default MLLP port for sending HL7 messages
 default_port := "2575"

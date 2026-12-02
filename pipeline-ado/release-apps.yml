@@ -37,6 +37,7 @@ parameters:
       - HL7 Pims Transformer
       - HL7 Core Reference Transformer
       - RISP Core Reference Transformer
+      - WDS CDR Core Reference Transformer
       - WRRS IDUPD DB Sender
       - WCRS IDUPD DB Sender
       - PMS WRRS IDUPD DB Sender
@@ -287,6 +288,12 @@ stages:
         - name: 'RISP Core Reference Transformer'
           appImageName: 'core-reference-hl7transformer'
           appFunctionMidfix: 'risp'
+          buildPipeline: 'HL7 Core Reference Transformer - Build'
+
+        - name: 'WDS CDR Core Reference Transformer'
+          appImageName: 'core-reference-hl7transformer'
+          appFunctionMidfix: 'wds-cdr'
+          containerAppNameSuffix: 'wds-cdr-tfmr'
           buildPipeline: 'HL7 Core Reference Transformer - Build'
 
         # WRRS QueueIdUpdate Flow (LIMS to WRRS)
