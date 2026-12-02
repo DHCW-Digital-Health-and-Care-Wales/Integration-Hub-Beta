@@ -823,13 +823,14 @@ class TestFlowsTtlAndFallbackResilience:
             assert set(first) == {"phw-to-mpi"}
 
             # Expire TTL and hit a transient outage — must retain last-known-good FLOWS.
-            flows_mod._flows_timestamp = 0.0
+            # Use -inf (not 0.0) so expiration holds even on fresh CI VMs with uptime < TTL.
+            flows_mod._flows_timestamp = float("-inf")
             during_outage = flows_mod.get_flows()
             assert set(during_outage) == {"phw-to-mpi"}
             assert during_outage["phw-to-mpi"]["pre_queue"] == "sbq-phw-pre"
 
             # Once ARM recovers and TTL expires, newly deployed flow appears.
-            flows_mod._flows_timestamp = 0.0
+            flows_mod._flows_timestamp = float("-inf")
             recovered = flows_mod.get_flows()
             assert set(recovered) == {"phw-to-mpi", "pims-to-mpi"}
 
