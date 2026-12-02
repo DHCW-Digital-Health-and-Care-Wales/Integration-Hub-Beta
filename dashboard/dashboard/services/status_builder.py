@@ -419,6 +419,7 @@ def build_triage_summary(
     """
     flows: list[dict] = list(status.get("flows") or [])
     queues: list[dict] = list(status.get("queues") or [])
+    topics: list[dict] = list(status.get("topics") or [])
     recent_exceptions: list[dict] = list(status.get("recent_exceptions") or [])
     retry_delays: list[dict] = list(status.get("retry_delays") or [])
     kpis: dict = dict(status.get("kpis") or {})
@@ -484,7 +485,9 @@ def build_triage_summary(
     # 4. Walk discovered flows -> Needs Attention vs Healthy strip
     issues: list[dict] = []
     healthy_flows: list[dict] = []
-    owned_queue_names: set[str] = set()
+    owned_queues: set[str] = set()
+    owned_topics: set[str] = set()
+    owned_subscriptions: set[str] = set()
 
     for flow in flows:
         fid = str(flow.get("id") or "")
@@ -498,8 +501,17 @@ def build_triage_summary(
 
         total_active, total_dlq, all_entities, offending_entities = _flow_entities(flow)
         for ent in all_entities:
+            ent_name_l = ent["entity_name"].lower()
+            raw_name_l = ent["name"].lower()
             if ent["entity_type"] == "queue":
-                owned_queue_names.add(ent["name"].lower())
+                owned_queues.add(ent_name_l)
+                owned_queues.add(raw_name_l)
+            elif ent["entity_type"] == "topic" and ent["exists"]:
+                owned_topics.add(ent_name_l)
+                owned_topics.add(raw_name_l)
+            elif ent["entity_type"] == "subscription":
+                owned_subscriptions.add(ent_name_l)
+                owned_subscriptions.add(raw_name_l)
 
         flow_health_val = str(flow.get("health") or "unknown")
         flow_alarms = attention_alarms_by_flow.pop(fid, [])
@@ -629,53 +641,113 @@ def build_triage_summary(
             }
         )
 
-    # 7. Any non-healthy Service Bus queues not already owned by a discovered flow
-    unmatched_queues: list[dict] = []
+    # 7. Any non-healthy Service Bus queues, topics, or subscriptions not owned by a discovered flow
+    unmatched_entities: list[dict] = []
+    seen_unmatched: set[tuple[str, str]] = set()
     for q in queues:
         qname = str(q.get("name") or "")
-        if not qname or qname.lower() in owned_queue_names:
+        if not qname or qname.lower() in owned_queues:
             continue
         active = int(q.get("active_message_count") or 0)
         dlq = int(q.get("dead_letter_message_count") or 0)
         qh = queue_health(active, dlq)
         if qh in ("critical", "warning"):
-            unmatched_queues.append(
-                {
-                    "name": qname,
-                    "entity_type": "queue",
-                    "entity_name": qname,
-                    "active": active,
-                    "dlq": dlq,
-                    "health": qh,
-                    "exists": True,
-                }
-            )
-    if unmatched_queues:
-        unmatched_queues.sort(key=lambda e: (0 if e["health"] == "critical" else 1, -e["dlq"], -e["active"], e["name"]))
-        is_crit = any(e["health"] == "critical" for e in unmatched_queues)
+            key = ("queue", qname.lower())
+            if key not in seen_unmatched:
+                seen_unmatched.add(key)
+                unmatched_entities.append(
+                    {
+                        "name": qname,
+                        "entity_type": "queue",
+                        "entity_name": qname,
+                        "active": active,
+                        "dlq": dlq,
+                        "health": qh,
+                        "exists": True,
+                    }
+                )
+    for topic in topics:
+        tname = str(topic.get("name") or "")
+        if tname and tname.lower() not in owned_topics:
+            t_active = int(topic.get("active_message_count") or 0)
+            t_dlq = int(topic.get("dead_letter_message_count") or 0)
+            th = queue_health(t_active, t_dlq)
+            if th in ("critical", "warning"):
+                key = ("topic", tname.lower())
+                if key not in seen_unmatched:
+                    seen_unmatched.add(key)
+                    unmatched_entities.append(
+                        {
+                            "name": tname,
+                            "entity_type": "topic",
+                            "entity_name": tname,
+                            "active": t_active,
+                            "dlq": t_dlq,
+                            "health": th,
+                            "exists": True,
+                        }
+                    )
+        for sub in topic.get("subscriptions") or []:
+            if not isinstance(sub, dict):
+                continue
+            sname = str(sub.get("name") or "")
+            if not sname:
+                continue
+            sub_entity = str(sub.get("entity_name") or (f"{tname}/{sname}" if tname else sname))
+            if sub_entity.lower() in owned_subscriptions or sname.lower() in owned_subscriptions:
+                continue
+            s_active = int(sub.get("active_message_count") or 0)
+            s_dlq = int(sub.get("dead_letter_message_count") or 0)
+            sh = queue_health(s_active, s_dlq)
+            if sh in ("critical", "warning"):
+                key = ("subscription", sub_entity.lower())
+                if key not in seen_unmatched:
+                    seen_unmatched.add(key)
+                    unmatched_entities.append(
+                        {
+                            "name": sub_entity,
+                            "entity_type": "subscription",
+                            "entity_name": sub_entity,
+                            "active": s_active,
+                            "dlq": s_dlq,
+                            "health": sh,
+                            "exists": True,
+                        }
+                    )
+    if unmatched_entities:
+        unmatched_entities.sort(
+            key=lambda e: (0 if e["health"] == "critical" else 1, -e["dlq"], -e["active"], e["name"])
+        )
+        is_crit = any(e["health"] == "critical" for e in unmatched_entities)
         sev = "critical" if is_crit else "warning"
-        uq_active = sum(e["active"] for e in unmatched_queues)
-        uq_dlq = sum(e["dlq"] for e in unmatched_queues)
+        uq_active = sum(e["active"] for e in unmatched_entities)
+        uq_dlq = sum(e["dlq"] for e in unmatched_entities)
         cats = [sev, "queues"] + (["dlq"] if uq_dlq >= config.DLQ_WARNING_THRESHOLD else [])
+        has_non_queue = any(e["entity_type"] != "queue" for e in unmatched_entities)
+        title = "Other Service Bus Entities" if has_non_queue else "Other Service Bus Queues"
+        noun = "entity" if has_non_queue else "queue"
+        plural = "entities" if has_non_queue else "queues"
+        count_label = f"{len(unmatched_entities)} {plural if len(unmatched_entities) != 1 else noun} over threshold"
+        ent_names = " ".join(e["name"] for e in unmatched_entities)
         issues.append(
             {
                 "id": "queues:unmatched",
                 "kind": "queues",
                 "flow_id": None,
-                "title": "Other Service Bus Queues",
-                "subtitle": f"{len(unmatched_queues)} queue{'s' if len(unmatched_queues) != 1 else ''} over threshold",
+                "title": title,
+                "subtitle": count_label,
                 "icon": "bi-stack",
                 "colour": "#ef4444" if is_crit else "#f59e0b",
                 "severity": sev,
                 "categories": cats,
                 "active_messages": uq_active,
                 "dlq_messages": uq_dlq,
-                "entities": unmatched_queues[:4],
+                "entities": unmatched_entities[:4],
                 "alarms": [],
                 "retry": None,
                 "exceptions": [],
                 "has_paused_alarm": False,
-                "search_text": f"service bus queues {' '.join(e['name'] for e in unmatched_queues)}".lower(),
+                "search_text": f"service bus queues topics subscriptions {ent_names}".lower(),
             }
         )
 

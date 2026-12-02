@@ -823,6 +823,77 @@
   const triageRoot = document.getElementById("overview-triage-root");
   const triageExpandedIds = new Set();
   let triageActiveFilter = "all";
+  let lastTriageChipsHtml = null;
+  let lastTriageFeedHtml = null;
+  let lastTriageHealthyHtml = null;
+
+  function captureTriageFocus() {
+    if (!triageRoot) return null;
+    const active = document.activeElement;
+    if (!active || !triageRoot.contains(active)) return null;
+
+    if (active.matches && active.matches("[data-triage-toggle]")) {
+      return { kind: "toggle", issueId: active.dataset.triageToggle || "" };
+    }
+    const card = active.closest ? active.closest(".triage-card") : null;
+    if (card && active.matches && active.matches("a[href]")) {
+      return {
+        kind: "drawer-link",
+        issueId: card.dataset.issueId || "",
+        href: active.getAttribute("href") || "",
+      };
+    }
+    if (active.matches && active.matches("[data-triage-filter]")) {
+      return { kind: "filter", filter: active.dataset.triageFilter || "all" };
+    }
+    if (active.matches && active.matches(".triage-healthy-chip")) {
+      return { kind: "healthy-chip", flowId: active.dataset.flowId || "" };
+    }
+    return null;
+  }
+
+  function restoreTriageFocus(saved) {
+    if (!triageRoot || !saved) return;
+    // If focus is still inside triageRoot on an attached element, no restoration needed.
+    if (document.activeElement && triageRoot.contains(document.activeElement)) return;
+
+    let target = null;
+    if (saved.kind === "toggle" && saved.issueId) {
+      target = triageRoot.querySelector(`[data-triage-toggle="${CSS.escape(saved.issueId)}"]`);
+      if (!target) {
+        target = triageRoot.querySelector("[data-triage-toggle]") || document.getElementById("triage-flow-search");
+      }
+    } else if (saved.kind === "drawer-link" && saved.issueId) {
+      const card = triageRoot.querySelector(`.triage-card[data-issue-id="${CSS.escape(saved.issueId)}"]`);
+      if (card) {
+        const links = card.querySelectorAll(".triage-card-drawer a[href]");
+        for (const a of links) {
+          if (a.getAttribute("href") === saved.href) {
+            target = a;
+            break;
+          }
+        }
+        if (!target) target = card.querySelector("[data-triage-toggle]");
+      }
+      if (!target) {
+        target = triageRoot.querySelector("[data-triage-toggle]") || document.getElementById("triage-flow-search");
+      }
+    } else if (saved.kind === "filter") {
+      target =
+        triageRoot.querySelector(`[data-triage-filter="${CSS.escape(saved.filter)}"]`) ||
+        triageRoot.querySelector("[data-triage-filter]") ||
+        document.getElementById("triage-flow-search");
+    } else if (saved.kind === "healthy-chip" && saved.flowId) {
+      target =
+        triageRoot.querySelector(`.triage-healthy-chip[data-flow-id="${CSS.escape(saved.flowId)}"]`) ||
+        triageRoot.querySelector(".triage-healthy-chip") ||
+        document.getElementById("triage-flow-search");
+    }
+
+    if (target && typeof target.focus === "function") {
+      target.focus({ preventScroll: true });
+    }
+  }
 
   function ti(key, fallback) {
     const dict = window.TRIAGE_I18N || {};
@@ -997,6 +1068,7 @@
 
   function updateOverviewTriage(triage) {
     if (!triageRoot || !triage) return;
+    const savedFocus = captureTriageFocus();
     const tc = triage.counts || {};
     const overall = ["critical", "warning", "healthy", "unknown"].includes(triage.overall_health)
       ? triage.overall_health
@@ -1068,7 +1140,10 @@
     if (chipsWrap) {
       if ((tc.issues || 0) === 0) {
         chipsWrap.style.display = "none";
-        chipsWrap.innerHTML = "";
+        if (lastTriageChipsHtml !== "") {
+          chipsWrap.innerHTML = "";
+          lastTriageChipsHtml = "";
+        }
         triageActiveFilter = "all";
       } else {
         const defs = [{ key: "all", label: `${ti("allIssues", "All issues")} (${tc.issues})`, dot: "" }];
@@ -1082,11 +1157,15 @@
           triageActiveFilter = "all";
         }
         chipsWrap.style.display = "";
-        chipsWrap.innerHTML = defs.map((d) => {
+        const nextChipsHtml = defs.map((d) => {
           const active = d.key === triageActiveFilter;
           const dotHtml = d.dot ? `<span class="triage-chip-dot triage-chip-dot--${d.dot}" aria-hidden="true"></span>` : "";
           return `<button type="button" class="triage-chip${active ? " active" : ""}" data-triage-filter="${d.key}" aria-pressed="${active ? "true" : "false"}">${dotHtml}${escapeHtml(d.label)}</button>`;
         }).join("");
+        if (nextChipsHtml !== lastTriageChipsHtml) {
+          chipsWrap.innerHTML = nextChipsHtml;
+          lastTriageChipsHtml = nextChipsHtml;
+        }
       }
     }
 
@@ -1097,10 +1176,17 @@
     if (feedSection && feed) {
       if (issues.length === 0) {
         feedSection.style.display = "none";
-        feed.innerHTML = "";
+        if (lastTriageFeedHtml !== "") {
+          feed.innerHTML = "";
+          lastTriageFeedHtml = "";
+        }
       } else {
         feedSection.style.display = "";
-        feed.innerHTML = issues.map((issue, idx) => renderTriageIssueCard(issue, idx + 1)).join("");
+        const nextFeedHtml = issues.map((issue, idx) => renderTriageIssueCard(issue, idx + 1)).join("");
+        if (nextFeedHtml !== lastTriageFeedHtml) {
+          feed.innerHTML = nextFeedHtml;
+          lastTriageFeedHtml = nextFeedHtml;
+        }
       }
     }
 
@@ -1116,14 +1202,15 @@
       healthyTitle.innerHTML = `<span class="flow-status-dot ${dotClass}"></span> ${escapeHtml(label)}`;
     }
     if (healthyChips) {
+      let nextHealthyHtml;
       if (healthyFlows.length === 0) {
         const msg = (tc.flows_total || 0) === 0
           ? ti("noFlowData", "No flow data available — check Azure credentials.")
           : "All flows currently appear in Needs Attention above.";
-        healthyChips.innerHTML = `<span style="font-size:0.8rem;color:var(--text-muted);">${escapeHtml(msg)}</span>`;
+        nextHealthyHtml = `<span style="font-size:0.8rem;color:var(--text-muted);">${escapeHtml(msg)}</span>`;
       } else {
         const flowsUrl = urls.flows || "/flows";
-        healthyChips.innerHTML = healthyFlows.map((f) => {
+        nextHealthyHtml = healthyFlows.map((f) => {
           const hCls = ["healthy", "warning", "critical", "unknown"].includes(f.health) ? f.health : "unknown";
           const pauseBadge = f.has_paused_alarm
             ? `<span class="triage-pill triage-pill--info" style="padding:0.05rem 0.4rem;font-size:0.65rem;" title="Alarm paused"><i class="bi bi-pause-fill"></i></span>`
@@ -1133,9 +1220,14 @@
                  `<span class="triage-healthy-count">${escapeHtml(f.active || 0)}q</span>${pauseBadge}</a>`;
         }).join("");
       }
+      if (nextHealthyHtml !== lastTriageHealthyHtml) {
+        healthyChips.innerHTML = nextHealthyHtml;
+        lastTriageHealthyHtml = nextHealthyHtml;
+      }
     }
 
     applyTriageFilters();
+    restoreTriageFocus(savedFocus);
   }
 
   if (triageRoot) {

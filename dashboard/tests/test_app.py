@@ -1397,6 +1397,14 @@ class TestUIQuickWins:
         assert "triage" in data
         assert set(data["triage"].keys()) == {"overall_health", "counts", "issues", "healthy_flows"}
 
+    def test_dashboard_js_preserves_keyboard_focus_during_triage_poll(self) -> None:
+        js_path = Path(app_module.__file__).resolve().parent / "static" / "js" / "dashboard.js"
+        js = js_path.read_text(encoding="utf-8")
+        assert "function captureTriageFocus()" in js
+        assert "function restoreTriageFocus(saved)" in js
+        assert "nextFeedHtml !== lastTriageFeedHtml" in js
+        assert "restoreTriageFocus(savedFocus);" in js
+
     def test_shared_css_defines_used_classes_and_variables(self) -> None:
         css_path = Path(app_module.__file__).resolve().parent / "static" / "css" / "style.css"
         css = css_path.read_text(encoding="utf-8")

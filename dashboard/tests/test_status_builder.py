@@ -395,3 +395,84 @@ def test_build_triage_summary_correlates_flow_signals_and_orphans() -> None:
 
     # Only WDS remains in the healthy strip
     assert [f["id"] for f in triage["healthy_flows"]] == ["wds-to-mpi"]
+
+
+def test_build_triage_summary_surfaces_unmatched_topics_and_subscriptions() -> None:
+    from dashboard.services.status_builder import build_triage_summary  # noqa: PLC0415
+
+    owned_topic_flow = {
+        **_sample_flow("mpi-outbound", "MPI Outbound", "MPI", health="healthy"),
+        "topic": "sbt-mpi-input",
+        "topic_summary": {
+            "name": "sbt-mpi-input",
+            "entity_type": "topic",
+            "entity_name": "sbt-mpi-input",
+            "active": 0,
+            "dlq": 0,
+            "health": "healthy",
+            "exists": True,
+        },
+        "subscriptions": [
+            {
+                "name": "sbs-owned-ok",
+                "topic": "sbt-mpi-input",
+                "entity_type": "subscription",
+                "entity_name": "sbt-mpi-input/sbs-owned-ok",
+                "active": 0,
+                "dlq": 0,
+                "health": "healthy",
+            }
+        ],
+    }
+
+    status = {
+        "system_health": "healthy",
+        "kpis": {"total_active_messages": 12, "total_dlq_messages": 4, "exception_count_1h": 0},
+        "flows": [owned_topic_flow],
+        "queues": [],
+        "topics": [
+            {
+                "name": "sbt-mpi-input",
+                "active_message_count": 0,
+                "dead_letter_message_count": 0,
+                "subscriptions": [
+                    # Already owned by mpi-outbound — must not be duplicated
+                    {
+                        "name": "sbs-owned-ok",
+                        "entity_name": "sbt-mpi-input/sbs-owned-ok",
+                        "active_message_count": 0,
+                        "dead_letter_message_count": 0,
+                    },
+                    # Undiscovered subscription on the same topic with DLQ messages
+                    {
+                        "name": "sbs-orphan-consumer",
+                        "entity_name": "sbt-mpi-input/sbs-orphan-consumer",
+                        "active_message_count": 0,
+                        "dead_letter_message_count": 3,
+                    },
+                ],
+            },
+            # Undiscovered topic itself with backlog + DLQ
+            {
+                "name": "sbt-orphan-topic",
+                "active_message_count": 12,
+                "dead_letter_message_count": 1,
+                "subscriptions": [],
+            },
+        ],
+        "recent_exceptions": [],
+        "retry_delays": [],
+        "retry_delay_kpis": {"flows_over_1m": 0, "flows_reporting": 0},
+    }
+
+    triage = build_triage_summary(status)
+
+    assert triage["overall_health"] == "warning"
+    assert len(triage["issues"]) == 1
+    orphan_issue = triage["issues"][0]
+    assert orphan_issue["id"] == "queues:unmatched"
+    assert orphan_issue["title"] == "Other Service Bus Entities"
+    assert orphan_issue["dlq_messages"] == 4
+    assert "dlq" in orphan_issue["categories"]
+    entity_names = {e["name"] for e in orphan_issue["entities"]}
+    assert entity_names == {"sbt-mpi-input/sbs-orphan-consumer", "sbt-orphan-topic"}
