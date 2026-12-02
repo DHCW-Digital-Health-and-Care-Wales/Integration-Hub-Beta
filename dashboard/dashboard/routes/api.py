@@ -30,7 +30,7 @@ from dashboard.services.azure_monitor import (
 from dashboard.services.container_apps import get_container_apps_metrics
 from dashboard.services.flows import get_active_flows, get_flows
 from dashboard.services.service_bus import get_message_metrics
-from dashboard.services.status_builder import LONDON_TZ, alarm_summary, get_cached_status
+from dashboard.services.status_builder import LONDON_TZ, alarm_summary, build_triage_summary, get_cached_status
 
 
 def healthz() -> dict:
@@ -59,6 +59,12 @@ def api_status() -> Response:
     data["alarm2_summary"] = alarm_summary(alarm2_rows)
     data["alarm3_summary"] = alarm_summary(alarm3_rows)
     data["pause_summary"] = alarm_pauses.current_summary()
+    data["triage"] = build_triage_summary(
+        data,
+        alarm1_rows=alarm1_rows or [],
+        alarm2_rows=alarm2_rows or [],
+        alarm3_rows=alarm3_rows or [],
+    )
     return jsonify(data)
 
 

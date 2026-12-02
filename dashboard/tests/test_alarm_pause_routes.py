@@ -242,8 +242,8 @@ class TestPausePagesAndListing:
             client.get("/")
         assert mock_render.call_args.kwargs["pause_summary"] == {"active": 1, "scheduled": 0}
         template = app.jinja_env.loader.get_source(app.jinja_env, "index.html")[0]  # type: ignore[union-attr]
-        # The indicator must sit in the page header, above the KPI strip and the Alarms section.
-        assert template.index("pause_indicator(pause_summary)") < template.index('id="kpi-strip"')
+        # The indicator must sit in the page header, above the triage hero banner.
+        assert template.index("pause_indicator(pause_summary)") < template.index('id="triage-hero"')
 
     def test_status_api_includes_pause_summary_for_live_header(self, client: FlaskClient) -> None:
         with (

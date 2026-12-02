@@ -5,10 +5,63 @@
 
 {% block head %}
 <script>
-  window.REFRESH_INTERVAL      = {{ refresh_interval }};
-  window.QUEUE_WARN_THRESHOLD  = {{ queue_warn_threshold }};
-  window.QUEUE_CRIT_THRESHOLD  = {{ queue_crit_threshold }};
+  window.REFRESH_INTERVAL        = {{ refresh_interval }};
+  window.QUEUE_WARN_THRESHOLD    = {{ queue_warn_threshold }};
+  window.QUEUE_CRIT_THRESHOLD    = {{ queue_crit_threshold }};
   window.I18N_ALL_QUEUES_HEALTHY = {{ _("All queues healthy") | tojson }};
+  window.TRIAGE_URLS = {
+    flows:      {{ url_for('flows_page') | tojson }},
+    serviceBus: {{ url_for('service_bus_page') | tojson }},
+    exceptions: {{ url_for('exceptions_page') | tojson }},
+    alarms:     {{ url_for('alarms_overview_page') | tojson }},
+    alarmsFlow: {{ url_for('alarms_by_flow_page') | tojson }},
+    traceBase:  {{ url_for('trace_page', operation_id='__OP__') | tojson }},
+  };
+  window.TRIAGE_I18N = {
+    allHealthyTitle:   {{ _("All {n} integration flows healthy") | tojson }},
+    allHealthySingle:  {{ _("All integration flows healthy") | tojson }},
+    issuesTitleOne:    {{ _("1 issue needs attention") | tojson }},
+    issuesTitleMany:   {{ _("{n} issues need attention") | tojson }},
+    unavailableTitle:  {{ _("Hub status unavailable") | tojson }},
+    unavailableSub:    {{ _("Check Azure Service Bus and Log Analytics credentials.") | tojson }},
+    allClearSub:       {{ _("0 active alarms · 0 dead-letter messages · 0 exceptions (1h) · 0 retry delays >60s") | tojson }},
+    critical:          {{ _("critical") | tojson }},
+    warning:           {{ _("warning") | tojson }},
+    alarmsFiring:      {{ _("alarms firing") | tojson }},
+    dlq:               {{ _("DLQ") | tojson }},
+    exceptions1h:      {{ _("exceptions (1h)") | tojson }},
+    retriesOver1m:     {{ _("retries >60s") | tojson }},
+    allIssues:         {{ _("All issues") | tojson }},
+    criticalLabel:     {{ _("Critical") | tojson }},
+    alarmsLabel:       {{ _("Alarms") | tojson }},
+    dlqLabel:          {{ _("DLQ") | tojson }},
+    retriesLabel:      {{ _("Retries") | tojson }},
+    exceptionsLabel:   {{ _("Exceptions") | tojson }},
+    openAlarms:        {{ _("Open Alarms") | tojson }},
+    openServiceBus:    {{ _("Open Service Bus") | tojson }},
+    openExceptions:    {{ _("View Exceptions") | tojson }},
+    viewAllFlows:      {{ _("View All Flows") | tojson }},
+    inspect:           {{ _("Inspect") | tojson }},
+    hide:              {{ _("Hide") | tojson }},
+    queued:            {{ _("queued") | tojson }},
+    retryWait:         {{ _("Retry wait") | tojson }},
+    serviceBusBox:     {{ _("Service Bus") | tojson }},
+    alarmsRetryBox:    {{ _("Alarms & Retries") | tojson }},
+    exceptionsBox:     {{ _("Recent Exceptions (1h)") | tojson }},
+    flowPipeline:      {{ _("Flow Pipeline") | tojson }},
+    alarmRules:        {{ _("Alarm Rules") | tojson }},
+    openTrace:         {{ _("Open Trace") | tojson }},
+    noActiveAlarms:    {{ _("No active alarm triggers") | tojson }},
+    withinCadence:     {{ _("Within normal cadence") | tojson }},
+    noEntities:        {{ _("No Service Bus entities associated") | tojson }},
+    healthyFlowsTitle: {{ _("Healthy Flows") | tojson }},
+    otherFlowsTitle:   {{ _("Other Flows") | tojson }},
+    noMatchingIssues:  {{ _("No issues match the selected filter.") | tojson }},
+    noMatchingFlows:   {{ _("No flows match your search.") | tojson }},
+    noFlowData:        {{ _("No flow data available — check Azure credentials.") | tojson }},
+    showChart:         {{ _("Show chart") | tojson }},
+    hideChart:         {{ _("Collapse") | tojson }},
+  };
 </script>
 {% endblock %}
 
@@ -31,7 +84,10 @@
 <script>try{if(!sessionStorage.getItem('ih-splash-shown')){document.getElementById('splash-screen').style.display='flex';}}catch(e){}</script>
 {% endif %}
 
-<div class="page-wrapper">
+{% set tc = triage.counts %}
+{% set overall = triage.overall_health %}
+
+<div class="page-wrapper" id="overview-triage-root">
 
   <!-- Page header -->
   <div class="page-header">
@@ -40,7 +96,7 @@
         <i class="bi bi-grid-1x2-fill" style="color:var(--accent-blue)"></i>
         {{ _("Mission Control") }}
       </h1>
-      <p class="page-subtitle">{{ _("Real-time view of all HL7 integration flows") }}</p>
+      <p class="page-subtitle">{{ _("Exception-first status across all HL7 integration flows") }}</p>
     </div>
     <div class="refresh-bar">
       {{ pause_indicator(pause_summary) }}
@@ -65,677 +121,397 @@
     </div>
   </div>
 
-  <!-- KPI Strip -->
-  <div class="kpi-strip stagger-children" id="kpi-strip">
-
-    <a href="{{ url_for('service_bus_page') }}" class="kpi-card kpi-card--link">
-      <div class="kpi-icon blue"><i class="bi bi-envelope-fill"></i></div>
-      <div class="kpi-body">
-        <div class="kpi-number" id="kpi-total-active">{{ status.kpis.total_active_messages }}</div>
-        <div class="kpi-label">{{ _("Active Messages") }}</div>
-      </div>
-    </a>
-
-    <a href="{{ url_for('service_bus_page') }}" class="kpi-card kpi-card--link">
-      <div class="kpi-icon {% if status.kpis.total_dlq_messages > 0 %}red{% else %}green{% endif %}">
-        <i class="bi bi-exclamation-octagon-fill"></i>
-      </div>
-      <div class="kpi-body">
-        <div class="kpi-number {% if status.kpis.total_dlq_messages > 0 %}text-danger{% endif %}"
-             id="kpi-total-dlq">{{ status.kpis.total_dlq_messages }}</div>
-        <div class="kpi-label">{{ _("Dead-Letter Messages") }}</div>
-      </div>
-    </a>
-
-    <a href="{{ url_for('exceptions_page') }}" class="kpi-card kpi-card--link">
-      <div class="kpi-icon {% if status.kpis.exception_count_1h > 0 %}amber{% else %}green{% endif %}">
-        <i class="bi bi-bug-fill"></i>
-      </div>
-      <div class="kpi-body">
-        <div class="kpi-number" id="kpi-exceptions-1h">{{ status.kpis.exception_count_1h }}</div>
-        <div class="kpi-label">{{ _("Exceptions (1h)") }}</div>
-      </div>
-    </a>
-
-    <a href="{{ url_for('flows_page') }}?filter=healthy" class="kpi-card kpi-card--link">
-      <div class="kpi-icon green"><i class="bi bi-check-circle-fill"></i></div>
-      <div class="kpi-body">
-        <div class="kpi-number" id="kpi-flows-healthy">{{ status.kpis.flows_healthy }}</div>
-        <div class="kpi-label">{{ _("Flows Healthy") }}</div>
-      </div>
-    </a>
-
-    <a href="{{ url_for('flows_page') }}?filter=warning" class="kpi-card kpi-card--link">
-      <div class="kpi-icon amber"><i class="bi bi-exclamation-circle-fill"></i></div>
-      <div class="kpi-body">
-        <div class="kpi-number {% if status.kpis.flows_warning > 0 %}text-warning{% endif %}"
-             id="kpi-flows-warning">{{ status.kpis.flows_warning }}</div>
-        <div class="kpi-label">{{ _("Flows Warning") }}</div>
-      </div>
-    </a>
-
-    <a href="{{ url_for('flows_page') }}?filter=critical" class="kpi-card kpi-card--link">
-      <div class="kpi-icon red"><i class="bi bi-x-octagon-fill"></i></div>
-      <div class="kpi-body">
-        <div class="kpi-number {% if status.kpis.flows_critical > 0 %}text-danger{% endif %}"
-             id="kpi-flows-critical">{{ status.kpis.flows_critical }}</div>
-        <div class="kpi-label">{{ _("Flows Critical") }}</div>
-      </div>
-    </a>
-
-  </div><!-- /kpi-strip -->
-
-  <!-- ======================== Flow Cards ======================== -->
-  <div class="section-header">
-    <span class="section-title"><i class="bi bi-diagram-3"></i> {{ _("Integration Flows") }}</span>
-    <a href="{{ url_for('flows_page') }}" class="btn-dash" style="font-size:0.72rem;">
-      <i class="bi bi-arrow-right-circle"></i> {{ _("Detailed View") }}
-    </a>
-  </div>
-
-  <div class="flow-filter-bar">
-    <div class="flow-search-wrap">
-      <i class="bi bi-search flow-search-icon"></i>
-      <input id="flow-search" type="search" placeholder="{{ _('Search flows, systems, or ports\u2026') }}" autocomplete="off" oninput="filterFlows()">
-    </div>
-    <div class="flow-filter-btns">
-      <button class="flow-filter-btn active"           data-filter="all"      onclick="setFlowFilter(this,'all')">{{ _("All") }}</button>
-      <button class="flow-filter-btn healthy"           data-filter="healthy"  onclick="setFlowFilter(this,'healthy')">{{ _("Healthy") }}</button>
-      <button class="flow-filter-btn warning"           data-filter="warning"  onclick="setFlowFilter(this,'warning')">{{ _("Warning") }}</button>
-      <button class="flow-filter-btn critical"          data-filter="critical" onclick="setFlowFilter(this,'critical')">{{ _("Critical") }}</button>
-    </div>
-  </div>
-
-  <div class="queue-table-wrapper p-0" id="flows-compact-wrap">
-    <table class="dash-table" id="flows-compact-table">
-      <thead>
-        <tr>
-          <th style="width:16px;"></th>
-          <th>{{ _("Flow") }}</th>
-          <th>{{ _("Route") }}</th>
-          <th class="text-end">{{ _("Active") }}</th>
-          <th class="text-end">{{ _("DLQ") }}</th>
-          <th>{{ _("Status") }}</th>
-          <th style="width:20px;"></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for flow in status.flows %}
-        {% set pre  = flow.pre_queue %}
-        {% set post = flow.post_queue %}
-        {% set topic = flow.topic_summary %}
-        {% set post_topic = flow.post_topic_summary or {} %}
-        {% set flow_active = (pre.active or 0) + (post.active or 0) + (topic.active or 0) + (post_topic.active or 0) + (flow.subscriptions | sum(attribute='active') if flow.subscriptions else 0) %}
-        {% set flow_dlq    = (pre.dlq   or 0) + (post.dlq   or 0) + (topic.dlq   or 0) + (post_topic.dlq   or 0) + (flow.subscriptions | sum(attribute='dlq')    if flow.subscriptions else 0) %}
-        <tr class="flow-row"
-            data-flow-id="{{ flow.id }}"
-            data-href="{{ url_for('flows_page') }}#flow-{{ flow.id }}"
-            data-label="{{ flow.label | lower }}"
-            data-search="{{ (flow.label ~ ' ' ~ (flow.source or '') ~ ' ' ~ (flow.destination or '') ~ (' :' ~ flow.source_port ~ ' ' ~ flow.source_port if flow.source_port else '')) | lower }}"
-            data-health="{{ flow.health }}">
-          <td><span class="flow-status-dot {{ flow.health }}"></span></td>
-          <td>
-            <span style="color:{{ flow.colour }}; margin-right:0.4rem;"><i class="{{ flow.icon }}"></i></span>
-            <a href="{{ url_for('flows_page') }}#flow-{{ flow.id }}"
-               class="flow-row-link"
-               style="color:var(--text-primary); text-decoration:none; font-weight:600;">{{ flow.label }}</a>
-          </td>
-          <td style="font-size:0.75rem; color:var(--text-muted);">
-            {{ flow.source }}{% if flow.source_port %} <span class="port-label">:{{ flow.source_port }}</span>{% endif %}
-            <span style="opacity:0.4"> → </span>{{ flow.destination }}
-          </td>
-          <td class="text-end count-cell {{ 'critical' if flow_active >= queue_critical_threshold else ('warning' if flow_active >= queue_warning_threshold else 'zero') }}"
-              data-flow-active="{{ flow.id }}">{{ flow_active }}</td>
-          <td class="text-end count-cell {{ 'dlq-warn' if flow_dlq >= dlq_warning_threshold else 'zero' }}"
-              data-flow-dlq="{{ flow.id }}">{{ flow_dlq }}</td>
-          <td><span class="status-badge {{ flow.health }} flow-health-badge">{{ flow.health | upper }}</span></td>
-          <td class="text-end"><i class="bi bi-chevron-right flow-row-chevron" aria-hidden="true"></i></td>
-        </tr>
-        {% else %}
-        <tr><td colspan="7" class="text-center" style="color:var(--text-dim); padding:2rem;">
-          {{ _("No flow data available \u2014 check Azure credentials") }}
-        </td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    <p class="flow-no-results" id="flow-no-results" style="display:none; padding:1rem 1.25rem; margin:0;">{{ _("No flows match your search.") }}</p>
-  </div><!-- /flows-compact-wrap -->
-
-  <!-- ======================== Alarms Summary ======================== -->
-  <div class="section-header mt-3">
-    <span class="section-title"><i class="bi bi-bell-fill"></i> {{ _("Alarms") }}</span>
-    <a href="{{ url_for('alarms_overview_page') }}" class="btn-dash" style="font-size:0.72rem;">
-      <i class="bi bi-arrow-right-circle"></i> {{ _("All Alarms") }}
-    </a>
-  </div>
-
-  <div class="row g-3 mb-3" id="alarms-summary-row">
-
-    {# ------------------------------------------------------------------ #}
-    {# Alarm 1 — Message Inactivity                                       #}
-    {# ------------------------------------------------------------------ #}
-    {% set a1_critical   = alarm1_rows | selectattr('status', 'equalto', 'critical')   | list | length %}
-    {% set a1_suppressed = alarm1_rows | selectattr('status', 'equalto', 'suppressed') | list | length %}
-    {% set a1_healthy    = alarm1_rows | selectattr('status', 'equalto', 'healthy')    | list | length %}
-    {% set a1_paused     = alarm1_rows | selectattr('status', 'equalto', 'paused')     | list | length %}
-
-    <div class="col-12 col-md-4">
-      <div id="alarm1-summary-card" class="queue-table-wrapper h-100
-        {% if a1_critical > 0 %}alarm-summary--critical
-        {% elif a1_suppressed > 0 %}alarm-summary--suppressed{% endif %}">
-
-        <div class="queue-table-header">
-          <h6>
-            <i class="bi bi-alarm me-1"
-               style="color:{% if a1_critical > 0 %}var(--accent-red){% elif a1_suppressed > 0 %}var(--accent-amber){% elif alarm1_rows %}var(--accent-green){% else %}var(--text-muted){% endif %}">
-            </i>
-            {{ _("Alarm 1") }}
-            <span style="font-size:0.7rem; font-weight:400; color:var(--text-muted);">{{ _("Message Inactivity") }}</span>
-          </h6>
-          <span id="alarm1-summary-badge" class="status-badge
-            {% if a1_critical > 0 %}critical
-            {% elif a1_suppressed > 0 %}suppressed
-            {% elif alarm1_rows %}healthy
-            {% else %}unknown{% endif %}">
-            {% if a1_critical > 0 %}
-              <i class="bi bi-exclamation-octagon-fill me-1"></i>{{ _("In Alarm") }}
-            {% elif a1_suppressed > 0 %}
-              <i class="bi bi-bell-slash-fill me-1"></i>{{ _("Suppressed") }}
-            {% elif alarm1_rows %}
-              <i class="bi bi-check-circle-fill me-1"></i>{{ _("All OK") }}
-            {% else %}
-              <i class="bi bi-question-circle me-1"></i>{{ _("Not Configured") }}
-            {% endif %}
-          </span>
-        </div>
-
-        {% if alarm1_rows %}
-        <div class="d-flex gap-4 px-3 pt-1 pb-2">
-          <div>
-            <div id="alarm1-sum-critical" class="alarm-sum-num{% if a1_critical > 0 %} alarm-sum-red{% endif %}">{{ a1_critical }}</div>
-            <div class="alarm-sum-lbl">{{ _("In Alarm") }}</div>
-          </div>
-          <div>
-            <div id="alarm1-sum-suppressed" class="alarm-sum-num{% if a1_suppressed > 0 %} alarm-sum-amber{% endif %}">{{ a1_suppressed }}</div>
-            <div class="alarm-sum-lbl">{{ _("Suppressed") }}</div>
-          </div>
-          <div>
-            <div id="alarm1-sum-healthy" class="alarm-sum-num alarm-sum-green">{{ a1_healthy }}</div>
-            <div class="alarm-sum-lbl">{{ _("Healthy") }}</div>
-          </div>
-          <div>
-            <div id="alarm1-sum-paused" class="alarm-sum-num"{% if a1_paused > 0 %} style="color:var(--accent-cyan)"{% endif %}>{{ a1_paused }}</div>
-            <div class="alarm-sum-lbl">{{ _("Paused") }}</div>
-          </div>
-        </div>
-        {% else %}
-        <p class="alarm-sum-empty">
-          {{ _("No rules configured.") if no_alarm1_configured else _("No data available.") }}
-        </p>
-        {% endif %}
-
-        <div class="alarm-sum-footer">
-          <a href="{{ url_for('alarm_page') }}" class="btn-dash btn-dash-sm">
-            <i class="bi bi-eye me-1"></i>{{ _("View Details") }}
-          </a>
-        </div>
-
-      </div>
-    </div>
-
-    {# ------------------------------------------------------------------ #}
-    {# Alarm 2 — Outgoing Volume     (add col-12 col-md-4 card here)      #}
-    {# ------------------------------------------------------------------ #}
-
-    {# ------------------------------------------------------------------ #}
-    {# Alarm 2 — Outgoing Message Volume                                  #}
-    {# ------------------------------------------------------------------ #}
-    {% set a2_critical   = alarm2_rows | selectattr('status', 'equalto', 'critical')   | list | length %}
-    {% set a2_suppressed = alarm2_rows | selectattr('status', 'equalto', 'suppressed') | list | length %}
-    {% set a2_healthy    = alarm2_rows | selectattr('status', 'equalto', 'healthy')    | list | length %}
-    {% set a2_paused     = alarm2_rows | selectattr('status', 'equalto', 'paused')     | list | length %}
-
-    <div class="col-12 col-md-4">
-      <div id="alarm2-summary-card" class="queue-table-wrapper h-100
-        {% if a2_critical > 0 %}alarm-summary--critical
-        {% elif a2_suppressed > 0 %}alarm-summary--suppressed{% endif %}">
-
-        <div class="queue-table-header">
-          <h6>
-            <i class="bi bi-alarm me-1"
-               style="color:{% if a2_critical > 0 %}var(--accent-red){% elif a2_suppressed > 0 %}var(--accent-amber){% elif alarm2_rows %}var(--accent-green){% else %}var(--text-muted){% endif %}">
-            </i>
-            {{ _("Alarm 2") }}
-            <span style="font-size:0.7rem; font-weight:400; color:var(--text-muted);">{{ _("Outgoing Inactivity") }}</span>
-          </h6>
-          <span id="alarm2-summary-badge" class="status-badge
-            {% if a2_critical > 0 %}critical
-            {% elif a2_suppressed > 0 %}suppressed
-            {% elif alarm2_rows %}healthy
-            {% else %}unknown{% endif %}">
-            {% if a2_critical > 0 %}
-              <i class="bi bi-exclamation-octagon-fill me-1"></i>{{ _("In Alarm") }}
-            {% elif a2_suppressed > 0 %}
-              <i class="bi bi-bell-slash-fill me-1"></i>{{ _("Suppressed") }}
-            {% elif alarm2_rows %}
-              <i class="bi bi-check-circle-fill me-1"></i>{{ _("All OK") }}
-            {% else %}
-              <i class="bi bi-question-circle me-1"></i>{{ _("Not Configured") }}
-            {% endif %}
-          </span>
-        </div>
-
-        {% if alarm2_rows %}
-        <div class="d-flex gap-4 px-3 pt-1 pb-2">
-          <div>
-            <div id="alarm2-sum-critical" class="alarm-sum-num{% if a2_critical > 0 %} alarm-sum-red{% endif %}">{{ a2_critical }}</div>
-            <div class="alarm-sum-lbl">{{ _("In Alarm") }}</div>
-          </div>
-          <div>
-            <div id="alarm2-sum-suppressed" class="alarm-sum-num{% if a2_suppressed > 0 %} alarm-sum-amber{% endif %}">{{ a2_suppressed }}</div>
-            <div class="alarm-sum-lbl">{{ _("Suppressed") }}</div>
-          </div>
-          <div>
-            <div id="alarm2-sum-healthy" class="alarm-sum-num alarm-sum-green">{{ a2_healthy }}</div>
-            <div class="alarm-sum-lbl">{{ _("Healthy") }}</div>
-          </div>
-          <div>
-            <div id="alarm2-sum-paused" class="alarm-sum-num"{% if a2_paused > 0 %} style="color:var(--accent-cyan)"{% endif %}>{{ a2_paused }}</div>
-            <div class="alarm-sum-lbl">{{ _("Paused") }}</div>
-          </div>
-        </div>
-        {% else %}
-        <p class="alarm-sum-empty">
-          {{ _("No rules configured.") if no_alarm2_configured else _("No data available.") }}
-        </p>
-        {% endif %}
-
-        <div class="alarm-sum-footer">
-          <a href="{{ url_for('alarm2_page') }}" class="btn-dash btn-dash-sm">
-            <i class="bi bi-eye me-1"></i>{{ _("View Details") }}
-          </a>
-        </div>
-
-      </div>
-    </div>
-
-    {# ------------------------------------------------------------------ #}
-    {# Alarm 3 — Message Processing Failures                              #}
-    {# ------------------------------------------------------------------ #}
-    {% set a3_critical   = alarm3_rows | selectattr('status', 'equalto', 'critical')   | list | length %}
-    {% set a3_suppressed = alarm3_rows | selectattr('status', 'equalto', 'suppressed') | list | length %}
-    {% set a3_healthy    = alarm3_rows | selectattr('status', 'equalto', 'healthy')    | list | length %}
-    {% set a3_paused     = alarm3_rows | selectattr('status', 'equalto', 'paused')     | list | length %}
-
-    <div class="col-12 col-md-4">
-      <div id="alarm3-summary-card" class="queue-table-wrapper h-100
-        {% if a3_critical > 0 %}alarm-summary--critical
-        {% elif a3_suppressed > 0 %}alarm-summary--suppressed{% endif %}">
-
-        <div class="queue-table-header">
-          <h6>
-            <i class="bi bi-alarm me-1"
-               style="color:{% if a3_critical > 0 %}var(--accent-red){% elif a3_suppressed > 0 %}var(--accent-amber){% elif alarm3_rows %}var(--accent-green){% else %}var(--text-muted){% endif %}">
-            </i>
-            {{ _("Alarm 3") }}
-            <span style="font-size:0.7rem; font-weight:400; color:var(--text-muted);">{{ _("Processing Failures") }}</span>
-          </h6>
-          <span id="alarm3-summary-badge" class="status-badge
-            {% if a3_critical > 0 %}critical
-            {% elif a3_suppressed > 0 %}suppressed
-            {% elif alarm3_rows %}healthy
-            {% else %}unknown{% endif %}">
-            {% if a3_critical > 0 %}
-              <i class="bi bi-exclamation-octagon-fill me-1"></i>{{ _("In Alarm") }}
-            {% elif a3_suppressed > 0 %}
-              <i class="bi bi-bell-slash-fill me-1"></i>{{ _("Suppressed") }}
-            {% elif alarm3_rows %}
-              <i class="bi bi-check-circle-fill me-1"></i>{{ _("All OK") }}
-            {% else %}
-              <i class="bi bi-question-circle me-1"></i>{{ _("Not Configured") }}
-            {% endif %}
-          </span>
-        </div>
-
-        {% if alarm3_rows %}
-        <div class="d-flex gap-4 px-3 pt-1 pb-2">
-          <div>
-            <div id="alarm3-sum-critical" class="alarm-sum-num{% if a3_critical > 0 %} alarm-sum-red{% endif %}">{{ a3_critical }}</div>
-            <div class="alarm-sum-lbl">{{ _("In Alarm") }}</div>
-          </div>
-          <div>
-            <div id="alarm3-sum-suppressed" class="alarm-sum-num{% if a3_suppressed > 0 %} alarm-sum-amber{% endif %}">{{ a3_suppressed }}</div>
-            <div class="alarm-sum-lbl">{{ _("Suppressed") }}</div>
-          </div>
-          <div>
-            <div id="alarm3-sum-healthy" class="alarm-sum-num alarm-sum-green">{{ a3_healthy }}</div>
-            <div class="alarm-sum-lbl">{{ _("Healthy") }}</div>
-          </div>
-          <div>
-            <div id="alarm3-sum-paused" class="alarm-sum-num"{% if a3_paused > 0 %} style="color:var(--accent-cyan)"{% endif %}>{{ a3_paused }}</div>
-            <div class="alarm-sum-lbl">{{ _("Paused") }}</div>
-          </div>
-        </div>
-        {% else %}
-        <p class="alarm-sum-empty">
-          {{ _("No rules configured.") if no_alarm3_configured else _("No data available.") }}
-        </p>
-        {% endif %}
-
-        <div class="alarm-sum-footer">
-          <a href="{{ url_for('alarm3_page') }}" class="btn-dash btn-dash-sm">
-            <i class="bi bi-eye me-1"></i>{{ _("View Details") }}
-          </a>
-        </div>
-
-      </div>
-    </div>
-
-  </div><!-- /alarms-summary-row -->
-
-  <!-- Two-column lower section -->
-  <div class="row g-3 mt-0">
-
-    <!-- Recent Exceptions -->
-    <div class="col-12 col-xl-5">
-      <div class="queue-table-wrapper h-100">
-        <div class="queue-table-header">
-          <h6><i class="bi bi-exclamation-triangle text-danger me-1"></i> {{ _("Recent Exceptions") }} <span style="font-size:0.7rem; color:var(--text-muted); font-weight:400;">({{ _("last hour") }})</span></h6>
-          <a href="{{ url_for('exceptions_page') }}" class="btn-dash" style="font-size:0.7rem;">
-            {{ _("View All") }} <i class="bi bi-arrow-right"></i>
-          </a>
-        </div>
-        <div class="scroll-panel" style="max-height:280px;">
-          {% if status.recent_exceptions %}
-          <table class="dash-table">
-            <thead>
-              <tr>
-                <th>{{ _("Time") }}</th>
-                <th>{{ _("App") }}</th>
-                <th>{{ _("Type") }}</th>
-                <th>{{ _("Message") }}</th>
-                <th>{{ _("Trace") }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for exc in status.recent_exceptions %}
-              {% set sev_colour = 'var(--accent-red)' if exc.severity == 4 else ('var(--accent-amber)' if exc.severity == 3 else ('var(--accent-blue)' if exc.severity == 2 else 'var(--text-muted)')) %}
-              <tr>
-                <td class="font-mono" style="font-size:0.68rem; color:var(--text-muted); white-space:nowrap;">
-                  {{ exc.timestamp | replace('T',' ') | truncate(19, True, '') }}
-                </td>
-                <td style="font-size:0.73rem; color:var(--accent-cyan); white-space:nowrap;">{{ exc.app or '—' }}</td>
-                <td style="font-size:0.68rem; color:{{ sev_colour }}; white-space:nowrap; max-width:120px; overflow:hidden; text-overflow:ellipsis;">
-                  {{ exc.type.split('.')[-1] if exc.type else '—' }}
-                </td>
-                <td style="font-size:0.68rem; color:var(--text-muted); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
-                    title="{{ exc.message }}">
-                  {{ exc.message or '—' }}
-                </td>
-                <td style="font-size:0.68rem; white-space:nowrap;">
-                  {% if exc.operation_id and exc.operation_id | replace('0', '') %}
-                  <a href="{{ url_for('trace_page', operation_id=exc.operation_id) }}"
-                     title="{{ _('View trace') }}"
-                     style="color:var(--accent-cyan);">
-                    <i class="bi bi-diagram-2"></i> {{ _("trace") }}
-                  </a>
-                  {% else %}—{% endif %}
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+  <!-- ======================== Hero Status Banner ======================== -->
+  <section id="triage-hero"
+           class="triage-hero triage-hero--{{ overall }}"
+           aria-live="polite"
+           aria-label="{{ _('System health summary') }}">
+    <div class="triage-hero-top">
+      <div class="triage-hero-left">
+        <div class="triage-hero-icon" id="triage-hero-icon" aria-hidden="true">
+          {% if overall == 'critical' %}
+            <i class="bi bi-exclamation-octagon-fill"></i>
+          {% elif overall == 'warning' %}
+            <i class="bi bi-exclamation-triangle-fill"></i>
+          {% elif overall == 'healthy' %}
+            <i class="bi bi-check-circle-fill"></i>
           {% else %}
-          <div class="no-data py-4">
-            <i class="bi bi-check-circle" style="font-size:1.5rem; color:var(--accent-green); opacity:0.8;"></i>
-            <span style="font-size:0.8rem;">{{ _("No exceptions in the last hour") }}</span>
-          </div>
+            <i class="bi bi-cloud-slash-fill"></i>
           {% endif %}
         </div>
+        <div>
+          <h2 class="triage-hero-headline" id="triage-hero-headline">
+            {% if tc.issues == 1 %}
+              {{ _("1 issue needs attention") }}
+            {% elif tc.issues > 1 %}
+              {{ _("%(n)d issues need attention", n=tc.issues) }}
+            {% elif overall == 'healthy' and tc.flows_total > 0 %}
+              {{ _("All %(n)d integration flows healthy", n=tc.flows_total) }}
+            {% elif overall == 'healthy' %}
+              {{ _("All integration flows healthy") }}
+            {% else %}
+              {{ _("Hub status unavailable") }}
+            {% endif %}
+          </h2>
+          <div class="triage-hero-summary" id="triage-hero-summary">
+            {% if tc.issues > 0 %}
+              {{ tc.critical }} {{ _("critical") }} · {{ tc.warning }} {{ _("warning") }} ·
+              {{ tc.alarms_firing }} {{ _("alarms firing") }} · {{ tc.dlq_total }} {{ _("DLQ") }} ·
+              {{ tc.exceptions_1h }} {{ _("exceptions (1h)") }}
+              {% if tc.retries_over_1m > 0 %} · {{ tc.retries_over_1m }} {{ _("retries >60s") }}{% endif %}
+            {% elif overall == 'healthy' %}
+              {{ _("0 active alarms · 0 dead-letter messages · 0 exceptions (1h) · 0 retry delays >60s") }}
+            {% else %}
+              {{ _("Check Azure Service Bus and Log Analytics credentials.") }}
+            {% endif %}
+          </div>
+        </div>
       </div>
-    </div>
 
-    <!-- Queue Quick-Glance Table -->
-    <div class="col-12 col-xl-7">
-      <div class="queue-table-wrapper">
-        <div class="queue-table-header">
-          <h6><i class="bi bi-stack text-info me-1"></i> {{ _("Queue Health") }}</h6>
-          <a href="{{ url_for('service_bus_page') }}" class="btn-dash" style="font-size:0.7rem;">
-            {{ _("Full View") }} <i class="bi bi-arrow-right"></i>
+      <div class="triage-hero-actions" id="triage-hero-actions">
+        {% if tc.alarms_firing > 0 %}
+          <a href="{{ url_for('alarms_overview_page') }}" class="btn-dash btn-dash--primary">
+            <i class="bi bi-bell-fill"></i> {{ _("Open Alarms") }} ({{ tc.alarms_firing }})
           </a>
-        </div>
-        {% if status.queues %}
-        <div class="scroll-panel">
-          <table class="dash-table" id="queue-table">
-            <thead>
-              <tr>
-                <th data-sort="name">{{ _("Queue Name") }} <span class="sort-icon"></span></th>
-                <th data-sort="active" class="text-end">{{ _("Active") }} <span class="sort-icon"></span></th>
-                <th data-sort="dlq"    class="text-end">{{ _("DLQ") }} <span class="sort-icon"></span></th>
-                <th data-sort="sched"  class="text-end">{{ _("Sched.") }} <span class="sort-icon"></span></th>
-                <th>{{ _("Status") }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% set critical_qs = status.queues
-                 | selectattr('active_message_count', 'ge', queue_crit_threshold)
-                 | sort(attribute='active_message_count', reverse=True)
-                 | list %}
-              {% set noncritical_qs = status.queues
-                 | rejectattr('active_message_count', 'ge', queue_crit_threshold)
-                 | sort(attribute='active_message_count', reverse=True)
-                 | list %}
-              {# Critical queues first, sorted by active message count descending #}
-              {% for q in critical_qs %}
-              {% set active = q.active_message_count %}
-              {% set dlq = q.dead_letter_message_count %}
-              <tr data-queue-name="{{ q.name }}">
-                <td class="queue-name-cell" data-col="name">{{ q.name }}</td>
-                <td class="count-cell text-end critical" data-col="active">{{ active }}</td>
-                <td class="count-cell text-end {{ 'dlq-warn' if dlq > 0 else 'zero' }}"
-                    data-col="dlq">{{ dlq }}</td>
-                <td class="count-cell text-end zero" data-col="sched">{{ q.scheduled_message_count }}</td>
-                <td><span class="status-badge critical">critical</span></td>
-              </tr>
-              {% endfor %}
-              {# Warning queues next: non-critical but active >= warn threshold or has DLQ messages, sorted by active desc #}
-              {% for q in noncritical_qs %}
-              {% set active = q.active_message_count %}
-              {% set dlq = q.dead_letter_message_count %}
-              {% if active >= queue_warn_threshold or dlq > 0 %}
-              <tr data-queue-name="{{ q.name }}">
-                <td class="queue-name-cell" data-col="name">{{ q.name }}</td>
-                <td class="count-cell text-end {{ 'warning' if active >= queue_warn_threshold else 'zero' }}"
-                    data-col="active">{{ active }}</td>
-                <td class="count-cell text-end {{ 'dlq-warn' if dlq > 0 else 'zero' }}"
-                    data-col="dlq">{{ dlq }}</td>
-                <td class="count-cell text-end zero" data-col="sched">{{ q.scheduled_message_count }}</td>
-                <td><span class="status-badge warning">warning</span></td>
-              </tr>
-              {% endif %}
-              {% endfor %}
-              {# All-clear row shown when every queue is healthy #}
-              {% if critical_qs | length == 0
-                 and noncritical_qs | selectattr('active_message_count', 'ge', queue_warn_threshold) | list | length == 0
-                 and noncritical_qs | selectattr('dead_letter_message_count', 'gt', 0) | list | length == 0 %}
-              <tr>
-                <td colspan="5" class="text-center" style="padding: 1rem; color: var(--accent-green);">
-                  <i class="bi bi-check-circle me-1"></i> {{ _("All queues healthy") }}
-                </td>
-              </tr>
-              {% endif %}
-            </tbody>
-          </table>
-        </div>
+        {% elif tc.dlq_total > 0 %}
+          <a href="{{ url_for('service_bus_page') }}" class="btn-dash btn-dash--primary">
+            <i class="bi bi-stack"></i> {{ _("Open Service Bus") }} ({{ tc.dlq_total }} {{ _("DLQ") }})
+          </a>
+        {% elif tc.exceptions_1h > 0 %}
+          <a href="{{ url_for('exceptions_page') }}" class="btn-dash btn-dash--primary">
+            <i class="bi bi-bug-fill"></i> {{ _("View Exceptions") }} ({{ tc.exceptions_1h }})
+          </a>
         {% else %}
-        <div class="no-data">
-          <i class="bi bi-cloud-slash"></i>
-          <span>{{ _("Queue data unavailable \u2014 check Azure Service Bus credentials") }}</span>
-        </div>
+          <a href="{{ url_for('flows_page') }}" class="btn-dash">
+            <i class="bi bi-diagram-3-fill"></i> {{ _("View All Flows") }}
+          </a>
         {% endif %}
       </div>
     </div>
 
-  </div><!-- /row -->
-
-  <!-- Retry Delay Visibility (AOE) -->
-  <div class="section-header mt-3">
-    <span class="section-title"><i class="bi bi-hourglass-split"></i> {{ _("Retry Delays") }}</span>
-    <span style="font-size:0.72rem; color:var(--text-muted);">
-      {{ _("Shows flows with retry wait over 60 seconds observed in the last hour") }}
-    </span>
-  </div>
-
-  <div class="queue-table-wrapper mb-3">
-    <div class="queue-table-header">
-      <h6>
-        <i class="bi bi-stopwatch text-warning me-1"></i>
-        {{ _("Retry Wait by Flow (Last 1 Hour, Over 60s)") }}
-      </h6>
-      <div style="display:flex; gap:0.8rem; font-size:0.72rem; color:var(--text-muted);">
-        <span>{{ _("Flows Reporting:") }} <strong id="retry-flows-reporting">{{ status.retry_delay_kpis.flows_reporting }}</strong></span>
-        <span>{{ _("Over 60s:") }} <strong id="retry-flows-over-1m">{{ status.retry_delay_kpis.flows_over_1m }}</strong></span>
-      </div>
+    <!-- Filter chips (shown only when there are active issues) -->
+    <div id="triage-filter-chips"
+         class="triage-filter-chips"
+         role="group"
+         aria-label="{{ _('Filter active issues') }}"
+         {% if tc.issues == 0 %}style="display:none;"{% endif %}>
+      {% if tc.issues > 0 %}
+      <button type="button" class="triage-chip active" data-triage-filter="all" aria-pressed="true">
+        {{ _("All issues") }} ({{ tc.issues }})
+      </button>
+      {% if tc.critical > 0 %}
+      <button type="button" class="triage-chip" data-triage-filter="critical" aria-pressed="false">
+        <span class="triage-chip-dot triage-chip-dot--red" aria-hidden="true"></span>
+        {{ _("Critical") }} ({{ tc.critical }})
+      </button>
+      {% endif %}
+      {% if tc.alarms_attention > 0 %}
+      <button type="button" class="triage-chip" data-triage-filter="alarms" aria-pressed="false">
+        <span class="triage-chip-dot triage-chip-dot--amber" aria-hidden="true"></span>
+        {{ _("Alarms") }} ({{ tc.alarms_attention }})
+      </button>
+      {% endif %}
+      {% if tc.dlq_total > 0 %}
+      <button type="button" class="triage-chip" data-triage-filter="dlq" aria-pressed="false">
+        <span class="triage-chip-dot triage-chip-dot--red" aria-hidden="true"></span>
+        {{ _("DLQ") }} ({{ tc.dlq_total }})
+      </button>
+      {% endif %}
+      {% if tc.retries_over_1m > 0 %}
+      <button type="button" class="triage-chip" data-triage-filter="retries" aria-pressed="false">
+        <span class="triage-chip-dot triage-chip-dot--amber" aria-hidden="true"></span>
+        {{ _("Retries") }} ({{ tc.retries_over_1m }})
+      </button>
+      {% endif %}
+      {% if tc.exceptions_1h > 0 %}
+      <button type="button" class="triage-chip" data-triage-filter="exceptions" aria-pressed="false">
+        <span class="triage-chip-dot triage-chip-dot--cyan" aria-hidden="true"></span>
+        {{ _("Exceptions") }} ({{ tc.exceptions_1h }})
+      </button>
+      {% endif %}
+      {% endif %}
     </div>
-    <div class="scroll-panel">
-      <table class="dash-table" id="retry-delay-table">
-        <thead>
-          <tr>
-            <th>{{ _("Flow") }}</th>
-            <th class="text-end">{{ _("Current Wait") }}</th>
-            <th class="text-end">{{ _("Attempt") }}</th>
-            <th>{{ _("Queue") }}</th>
-            <th>{{ _("Last Seen") }}</th>
-            <th>{{ _("Status") }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in status.retry_delays %}
-          <tr data-retry-workflow-id="{{ row.workflow_id }}">
-            <td style="font-weight:600;">{{ row.flow_label }}</td>
-            <td class="text-end count-cell {{ 'critical' if row.over_1m else ('warning' if row.delay_seconds is not none else 'zero') }}"
-                id="retry-delay-{{ row.workflow_id }}">
-              {{ row.delay_display }}
-            </td>
-            <td class="text-end" id="retry-attempt-{{ row.workflow_id }}">{{ row.attempt if row.attempt is not none else '—' }}</td>
-            <td class="font-mono" style="font-size:0.68rem;" id="retry-queue-{{ row.workflow_id }}">
-              {{ row.queue or '—' }}
-            </td>
-            <td class="font-mono" style="font-size:0.68rem;" id="retry-seen-{{ row.workflow_id }}">
-              {{ row.timestamp | replace('T', ' ') | truncate(19, True, '') if row.timestamp else '—' }}
-            </td>
-            <td>
-              <span class="status-badge {{ row.status }}" id="retry-status-{{ row.workflow_id }}">
-                {% if row.over_1m %}
-                  {{ _("1 min +") }}
-                {% elif row.delay_seconds is not none %}
-                  {{ _("Observed") }}
-                {% else %}
-                  {{ _("Unavailable") }}
-                {% endif %}
+  </section>
+
+  <!-- ======================== Needs Attention Feed ======================== -->
+  <section id="triage-feed-section" {% if not triage.issues %}style="display:none;"{% endif %}>
+    <div class="section-header">
+      <span class="section-title">
+        <i class="bi bi-exclamation-diamond-fill" style="color:var(--accent-red);"></i>
+        {{ _("Needs Attention") }}
+      </span>
+      <span style="font-size:0.74rem; color:var(--text-muted);">
+        {{ _("Select any item to inspect details and drill down") }}
+      </span>
+    </div>
+
+    <div class="triage-feed" id="triage-feed">
+      {% for issue in triage.issues %}
+      {% set is_open = loop.first and issue.severity == 'critical' %}
+      <article class="triage-card triage-card--{{ issue.severity }}"
+               data-issue-id="{{ issue.id }}"
+               data-categories="{{ issue.categories | join(' ') }}"
+               data-search="{{ issue.search_text }}">
+        <button type="button"
+                class="triage-card-toggle"
+                data-triage-toggle="{{ issue.id }}"
+                aria-expanded="{{ 'true' if is_open else 'false' }}"
+                aria-controls="drawer-{{ loop.index }}">
+          <div class="triage-card-main">
+            <div class="triage-card-title-row">
+              <span class="status-badge {{ issue.severity }}">{{ issue.severity | upper }}</span>
+              <span style="color:{{ issue.colour }};"><i class="{{ issue.icon }}"></i></span>
+              <span class="triage-card-title">{{ issue.title }}</span>
+              {% if issue.subtitle %}
+              <span class="triage-card-route">{{ issue.subtitle }}</span>
+              {% endif %}
+            </div>
+            <div class="triage-signal-pills">
+              {% if issue.active_messages >= queue_warn_threshold %}
+              <span class="triage-pill triage-pill--{{ 'critical' if issue.active_messages >= queue_crit_threshold else 'warning' }}">
+                {{ issue.active_messages }} {{ _("queued") }}
               </span>
-            </td>
-          </tr>
-          {% else %}
-          <tr>
-            <td colspan="6" class="text-center" style="padding:1rem; color:var(--text-muted);">
-              {{ _("No retry delays over 60 seconds were observed in the last hour.") }}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
+              {% endif %}
+              {% if issue.dlq_messages >= dlq_warning_threshold %}
+              <span class="triage-pill triage-pill--critical">
+                {{ issue.dlq_messages }} {{ _("DLQ") }}
+              </span>
+              {% endif %}
+              {% for alm in issue.alarms %}
+              <span class="triage-pill triage-pill--{{ 'critical' if alm.status == 'critical' else 'warning' }}">
+                <i class="bi bi-bell-fill"></i> {{ alm.alarm_label }} · {{ alm.status }}
+              </span>
+              {% endfor %}
+              {% if issue.retry %}
+              <span class="triage-pill triage-pill--warning">
+                <i class="bi bi-hourglass-split"></i> {{ _("Retry wait") }} {{ issue.retry.delay_display }}
+              </span>
+              {% endif %}
+              {% if issue.exceptions %}
+              {% set first_exc = issue.exceptions[0] %}
+              <span class="triage-pill triage-pill--{{ 'critical' if first_exc.severity >= 4 else 'muted' }}">
+                <i class="bi bi-bug-fill"></i> {{ first_exc.type }}
+                {% if issue.exceptions | length > 1 %}(+{{ issue.exceptions | length - 1 }}){% endif %}
+              </span>
+              {% endif %}
+            </div>
+          </div>
+          <span class="triage-card-chevron">
+            <span data-chevron-label>{{ _("Hide") if is_open else _("Inspect") }}</span>
+            <i class="bi bi-chevron-{{ 'up' if is_open else 'down' }}" aria-hidden="true"></i>
+          </span>
+        </button>
 
-  <!-- ======================== HL7 Message Throughput ======================== -->
-  <div class="section-header mt-3">
-    <span class="section-title"><i class="bi bi-graph-up"></i> {{ _("HL7 Message Throughput") }}</span>
-  </div>
+        <div class="triage-card-drawer" id="drawer-{{ loop.index }}" {% if not is_open %}hidden{% endif %}>
+          <div class="triage-drawer-grid">
+            {% if issue.entities %}
+            <div class="triage-drawer-box">
+              <div class="triage-drawer-box-title">{{ _("Service Bus") }}</div>
+              {% for ent in issue.entities %}
+              <div class="triage-drawer-item font-mono" style="font-size:0.74rem;">{{ ent.name }}</div>
+              <div class="triage-drawer-item-sub">
+                {{ ent.active }} {{ _("active") }} ·
+                <span {% if ent.dlq > 0 %}style="color:var(--accent-red); font-weight:600;"{% endif %}>{{ ent.dlq }} {{ _("DLQ") }}</span>
+              </div>
+              {% endfor %}
+            </div>
+            {% endif %}
 
-  <div class="dash-card mb-3">
-    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; flex-wrap:wrap; gap:0.75rem;">
-      <div style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
-        <div style="display:flex; align-items:center; gap:0.5rem;">
-          <label for="hl7-hb-filter" style="font-size:0.78rem; color:var(--text-muted); font-weight:600;">{{ _("Health Board:") }}</label>
-          <select id="hl7-hb-filter" autocomplete="off"
-                  style="padding:0.4rem 0.6rem; border:1px solid var(--border-color); border-radius:4px; font-size:0.75rem; min-width:120px; background:var(--bg-secondary); color:var(--text-primary); outline:none;"
-                  onchange="applyHL7Filters()">
-            <option value="">{{ _("All") }}</option>
-            {% for hb in throughput_filters.health_boards %}
-            <option value="{{ hb }}">{{ hb }}</option>
-            {% endfor %}
-          </select>
+            {% if issue.alarms or issue.retry %}
+            <div class="triage-drawer-box">
+              <div class="triage-drawer-box-title">{{ _("Alarms & Retries") }}</div>
+              {% for alm in issue.alarms %}
+              <div class="triage-drawer-item">
+                <strong>{{ alm.alarm_label }}</strong> ({{ alm.alarm_type }})
+              </div>
+              <div class="triage-drawer-item-sub">{{ alm.detail }}</div>
+              {% endfor %}
+              {% if issue.retry %}
+              <div class="triage-drawer-item" style="color:var(--accent-amber);">
+                <strong>{{ _("Retry wait") }}: {{ issue.retry.delay_display }}</strong>
+                {% if issue.retry.attempt is not none %}({{ _("attempt") }} {{ issue.retry.attempt }}){% endif %}
+              </div>
+              {% if issue.retry.queue %}
+              <div class="triage-drawer-item-sub font-mono">{{ issue.retry.queue }}</div>
+              {% endif %}
+              {% endif %}
+            </div>
+            {% endif %}
+
+            {% if issue.exceptions %}
+            <div class="triage-drawer-box">
+              <div class="triage-drawer-box-title">{{ _("Recent Exceptions (1h)") }}</div>
+              {% for exc in issue.exceptions %}
+              <div class="triage-drawer-item">
+                <strong style="color:{{ 'var(--accent-red)' if exc.severity >= 4 else 'var(--accent-amber)' }};">{{ exc.type }}</strong>
+                <span class="font-mono" style="font-size:0.7rem; color:var(--accent-cyan); margin-left:0.3rem;">{{ exc.app }}</span>
+              </div>
+              <div class="triage-drawer-item-sub">{{ exc.message }}</div>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+
+          <div class="triage-drawer-actions">
+            <div class="triage-drawer-links">
+              {% if issue.flow_id %}
+              <a href="{{ url_for('flows_page') }}#flow-{{ issue.flow_id }}" class="btn-dash btn-dash--primary btn-dash-sm">
+                <i class="bi bi-diagram-3"></i> {{ _("Flow Pipeline") }}
+              </a>
+              <a href="{{ url_for('alarms_by_flow_page') }}?flow={{ issue.flow_id }}" class="btn-dash btn-dash-sm">
+                <i class="bi bi-bell"></i> {{ _("Alarm Rules") }}
+              </a>
+              {% endif %}
+              {% if issue.entities or issue.kind == 'queues' %}
+              <a href="{{ url_for('service_bus_page') }}" class="btn-dash btn-dash-sm">
+                <i class="bi bi-stack"></i> {{ _("Service Bus") }}
+              </a>
+              {% endif %}
+              {% if issue.exceptions %}
+              <a href="{{ url_for('exceptions_page') }}" class="btn-dash btn-dash-sm">
+                <i class="bi bi-bug"></i> {{ _("View Exceptions") }}
+              </a>
+              {% if issue.exceptions[0].operation_id %}
+              <a href="{{ url_for('trace_page', operation_id=issue.exceptions[0].operation_id) }}" class="btn-dash btn-dash-sm">
+                <i class="bi bi-diagram-2"></i> {{ _("Open Trace") }}
+              </a>
+              {% endif %}
+              {% endif %}
+            </div>
+          </div>
         </div>
-        <div style="display:flex; align-items:center; gap:0.5rem;">
-          <label for="hl7-service-filter" style="font-size:0.78rem; color:var(--text-muted); font-weight:600;">{{ _("Service:") }}</label>
-          <select id="hl7-service-filter" autocomplete="off"
-                  style="padding:0.4rem 0.6rem; border:1px solid var(--border-color); border-radius:4px; font-size:0.75rem; min-width:140px; background:var(--bg-secondary); color:var(--text-primary); outline:none;"
-                  onchange="applyHL7Filters()">
-            <option value="">{{ _("All") }}</option>
-            {% for svc in throughput_filters.services %}
-            <option value="{{ svc }}">{{ svc }}</option>
-            {% endfor %}
-          </select>
-        </div>
+      </article>
+      {% endfor %}
+    </div>
+
+    <p id="triage-no-filter-matches" class="flow-no-results" style="display:none; padding:0.75rem 1rem; margin:0 0 1rem;">
+      {{ _("No issues match the selected filter.") }}
+    </p>
+  </section>
+
+  <!-- ======================== Healthy Flows Compact Strip ======================== -->
+  <section class="triage-healthy-card" id="triage-healthy-card">
+    <div class="triage-healthy-header">
+      <div class="triage-healthy-title" id="triage-healthy-title">
+        <span class="flow-status-dot {{ 'healthy' if tc.flows_healthy > 0 else 'unknown' }}"></span>
+        {% if tc.flows_healthy > 0 %}
+          {{ _("Healthy Flows") }} ({{ tc.flows_healthy }}/{{ tc.flows_total }})
+        {% else %}
+          {{ _("Other Flows") }} ({{ triage.healthy_flows | length }}/{{ tc.flows_total }})
+        {% endif %}
       </div>
-      <div style="display:flex; align-items:center; gap:6px;">
-        <span style="font-size:0.78rem; color:var(--text-muted); font-weight:600;">{{ _("Time Range:") }}</span>
-        <div id="hl7-timespan-btns" style="display:flex; gap:4px;">
-          <button class="btn-dash btn-dash--sm hl7-ts-btn active" data-hours="24" onclick="changeHL7Timespan(24)">{{ _("24h") }}</button>
-          <button class="btn-dash btn-dash--sm hl7-ts-btn" data-hours="72" onclick="changeHL7Timespan(72)">{{ _("3d") }}</button>
-          <button class="btn-dash btn-dash--sm hl7-ts-btn" data-hours="168" onclick="changeHL7Timespan(168)">{{ _("7d") }}</button>
-          <button class="btn-dash btn-dash--sm hl7-ts-btn" data-hours="336" onclick="changeHL7Timespan(336)">{{ _("14d") }}</button>
-          <button class="btn-dash btn-dash--sm hl7-ts-btn" data-hours="720" onclick="changeHL7Timespan(720)">{{ _("30d") }}</button>
-        </div>
+
+      <div class="triage-healthy-controls">
+        <input id="triage-flow-search"
+               type="search"
+               class="triage-search-input"
+               placeholder="{{ _('Quick-find flow or port…') }}"
+               autocomplete="off"
+               aria-label="{{ _('Quick-find flow or port') }}" />
+        <a href="{{ url_for('flows_page') }}" class="btn-dash btn-dash-sm">
+          <i class="bi bi-arrow-right-circle"></i> {{ _("Full Flows View") }}
+        </a>
       </div>
     </div>
-    <div style="position:relative; width:100%; height:300px;">
-      <canvas id="hl7-throughput-chart" style="width:100%; height:100%;"></canvas>
-      <div id="hl7-chart-loading" style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-size:0.8rem; color:var(--text-dim); display:none;">
-        <i class="bi bi-arrow-repeat spin"></i> {{ _("Loading metrics\u2026") }}
-      </div>
+
+    <div class="triage-healthy-chips" id="triage-healthy-chips">
+      {% for flow in triage.healthy_flows %}
+      <a href="{{ url_for('flows_page') }}#flow-{{ flow.id }}"
+         class="triage-healthy-chip"
+         data-flow-id="{{ flow.id }}"
+         data-search="{{ flow.search_text }}">
+        <span class="flow-status-dot {{ flow.health }}"></span>
+        <span>{{ flow.label }}</span>
+        <span class="triage-healthy-count">{{ flow.active }}q</span>
+        {% if flow.has_paused_alarm %}
+        <span class="triage-pill triage-pill--info" style="padding:0.05rem 0.4rem; font-size:0.65rem;" title="{{ _('Alarm paused') }}">
+          <i class="bi bi-pause-fill"></i>
+        </span>
+        {% endif %}
+      </a>
+      {% else %}
+      <span style="font-size:0.8rem; color:var(--text-muted);">
+        {% if tc.flows_total == 0 %}
+          {{ _("No flow data available — check Azure credentials.") }}
+        {% else %}
+          {{ _("All flows currently appear in Needs Attention above.") }}
+        {% endif %}
+      </span>
+      {% endfor %}
     </div>
-    <div id="hl7-chart-legend" style="display:flex; gap:1.5rem; justify-content:center; margin-top:0.6rem; font-size:0.72rem; color:var(--text-muted);"></div>
-  </div>
+    <p id="triage-no-search-matches" class="flow-no-results" style="display:none; margin:0; font-size:0.78rem;">
+      {{ _("No flows match your search.") }}
+    </p>
+  </section>
+
+  <!-- ======================== Collapsible HL7 Throughput ======================== -->
+  <section class="triage-collapsible" aria-label="{{ _('HL7 Message Throughput') }}">
+    <button type="button"
+            id="throughput-toggle"
+            class="triage-collapsible-trigger"
+            aria-expanded="false"
+            aria-controls="throughput-panel">
+      <span>
+        <i class="bi bi-graph-up me-1" style="color:var(--accent-cyan);"></i>
+        {{ _("HL7 Message Throughput") }}
+        <span class="triage-collapsible-hint">{{ _("— collapsed by default to keep overview focused") }}</span>
+      </span>
+      <span style="font-size:0.76rem; color:var(--accent-cyan); font-weight:600;">
+        <span id="throughput-toggle-label">{{ _("Show chart") }}</span>
+        <i class="bi bi-chevron-down ms-1" id="throughput-toggle-icon" aria-hidden="true"></i>
+      </span>
+    </button>
+
+    <div id="throughput-panel" class="triage-collapsible-body" hidden>
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; flex-wrap:wrap; gap:0.75rem;">
+        <div style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:0.5rem;">
+            <label for="hl7-hb-filter" style="font-size:0.78rem; color:var(--text-muted); font-weight:600;">{{ _("Health Board:") }}</label>
+            <select id="hl7-hb-filter" autocomplete="off"
+                    style="padding:0.4rem 0.6rem; border:1px solid var(--border-color); border-radius:4px; font-size:0.75rem; min-width:120px; background:var(--bg-secondary); color:var(--text-primary); outline:none;"
+                    onchange="applyHL7Filters()">
+              <option value="">{{ _("All") }}</option>
+              {% for hb in throughput_filters.health_boards %}
+              <option value="{{ hb }}">{{ hb }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.5rem;">
+            <label for="hl7-service-filter" style="font-size:0.78rem; color:var(--text-muted); font-weight:600;">{{ _("Service:") }}</label>
+            <select id="hl7-service-filter" autocomplete="off"
+                    style="padding:0.4rem 0.6rem; border:1px solid var(--border-color); border-radius:4px; font-size:0.75rem; min-width:140px; background:var(--bg-secondary); color:var(--text-primary); outline:none;"
+                    onchange="applyHL7Filters()">
+              <option value="">{{ _("All") }}</option>
+              {% for svc in throughput_filters.services %}
+              <option value="{{ svc }}">{{ svc }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span style="font-size:0.78rem; color:var(--text-muted); font-weight:600;">{{ _("Time Range:") }}</span>
+          <div id="hl7-timespan-btns" style="display:flex; gap:4px;">
+            <button type="button" class="btn-dash btn-dash--sm hl7-ts-btn active" data-hours="24" onclick="changeHL7Timespan(24)">{{ _("24h") }}</button>
+            <button type="button" class="btn-dash btn-dash--sm hl7-ts-btn" data-hours="72" onclick="changeHL7Timespan(72)">{{ _("3d") }}</button>
+            <button type="button" class="btn-dash btn-dash--sm hl7-ts-btn" data-hours="168" onclick="changeHL7Timespan(168)">{{ _("7d") }}</button>
+            <button type="button" class="btn-dash btn-dash--sm hl7-ts-btn" data-hours="336" onclick="changeHL7Timespan(336)">{{ _("14d") }}</button>
+            <button type="button" class="btn-dash btn-dash--sm hl7-ts-btn" data-hours="720" onclick="changeHL7Timespan(720)">{{ _("30d") }}</button>
+          </div>
+        </div>
+      </div>
+      <div style="position:relative; width:100%; height:300px;">
+        <canvas id="hl7-throughput-chart" style="width:100%; height:100%;"></canvas>
+        <div id="hl7-chart-loading" style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-size:0.8rem; color:var(--text-dim); display:none;">
+          <i class="bi bi-arrow-repeat spin"></i> {{ _("Loading metrics…") }}
+        </div>
+      </div>
+      <div id="hl7-chart-legend" style="display:flex; gap:1.5rem; justify-content:center; margin-top:0.6rem; font-size:0.72rem; color:var(--text-muted);"></div>
+    </div>
+  </section>
 
 </div><!-- /page-wrapper -->
 
 <style>
-  .alarm-summary--critical  { border-left: 3px solid var(--accent-red); }
-  .alarm-summary--suppressed { border-left: 3px solid var(--accent-amber); }
-
-  .alarm-sum-num {
-    font-size: 1.4rem;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--text-primary);
-  }
-  .alarm-sum-red   { color: var(--accent-red); }
-  .alarm-sum-amber { color: var(--accent-amber); }
-  .alarm-sum-green { color: var(--accent-green); }
-
-  .alarm-sum-lbl {
-    font-size: 0.65rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-    margin-top: 2px;
-  }
-
-  .alarm-sum-empty {
-    font-size: 0.82rem;
-    color: var(--text-muted);
-    padding: 0.25rem 1rem 0.5rem;
-    margin: 0;
-  }
-
-  .alarm-sum-footer {
-    padding: 0.25rem 0.75rem 0.75rem;
-    display: flex;
-    gap: 0.5rem;
-  }
-
   /* ── Splash screen (pinned to DHCW Navy so the white DHCW logo stays legible in both themes) ── */
   #splash-screen {
     position: fixed;
@@ -797,7 +573,6 @@
 <script>
   (function () {
     var splash = document.getElementById('splash-screen');
-    // Splash is hidden (display:none) if session flag already set — nothing to do.
     if (!splash || splash.style.display === 'none') return;
 
     var MIN_MS = 700;
@@ -807,12 +582,10 @@
       if (splash.parentNode) splash.parentNode.removeChild(splash);
     }
     function dismissSplash() {
-      // Mark as shown so navigating back to this page skips the splash.
       try { sessionStorage.setItem('ih-splash-shown', '1'); } catch(e) {}
       var wait = Math.max(0, MIN_MS - (Date.now() - start));
       setTimeout(function () {
         splash.classList.add('splash-fade');
-        // Belt-and-braces: if transitionend never fires, remove after 600 ms
         var fallback = setTimeout(removeSplash, 600);
         splash.addEventListener('transitionend', function () {
           clearTimeout(fallback);
@@ -829,6 +602,6 @@
   })();
 </script>
 
-<!-- HL7 Throughput Chart -->
+<!-- HL7 Throughput Chart (lazy-loaded when collapsible drawer opens) -->
 <script src="{{ url_for('static', filename='js/hl7-throughput-chart.js') }}"></script>
 {% endblock %}

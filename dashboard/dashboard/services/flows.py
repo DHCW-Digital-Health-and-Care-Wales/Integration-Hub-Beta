@@ -376,7 +376,7 @@ def _merge_subscription_records(
 _FLOWS_TTL_SECONDS = 300.0
 _FLOWS_DEGRADED_RETRY_SECONDS = 30.0
 FLOWS: dict[str, dict] = {}
-_flows_timestamp: float = 0.0
+_flows_timestamp: float = float("-inf")
 _flows_lock = Lock()
 
 
@@ -385,7 +385,7 @@ def _reset_flows_for_tests() -> None:
     global FLOWS, _flows_timestamp  # noqa: PLW0603
     with _flows_lock:
         FLOWS = {}
-        _flows_timestamp = 0.0
+        _flows_timestamp = float("-inf")
 
 
 def get_flows() -> dict[str, dict]:
