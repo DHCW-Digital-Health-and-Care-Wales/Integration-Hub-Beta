@@ -129,9 +129,25 @@
       }
     });
 
-    // Initial data fetch
-    fetchData(currentHours);
+    // Defer initial fetch if the chart lives inside a collapsed drawer so we
+    // avoid unnecessary Log Analytics queries and 0x0 canvas sizing.
+    var panel = document.getElementById('throughput-panel');
+    if (!panel || !panel.hasAttribute('hidden')) {
+      fetchData(currentHours);
+    }
   }
+
+  window.ensureHL7ThroughputLoaded = function () {
+    if (!canvas) return;
+    requestAnimationFrame(function () {
+      sizeCanvas();
+      if (fetchState === 'idle') {
+        fetchData(currentHours);
+      } else {
+        draw();
+      }
+    });
+  };
 
   // ═══════════════════════════════════════════════════════════════════════════
   // CANVAS SIZING (Retina-aware)
