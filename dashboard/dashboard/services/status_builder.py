@@ -391,7 +391,7 @@ def _match_exception_to_flow(exc: dict, flows: list[dict]) -> str | None:
 def _format_exception_triage(exc: dict) -> dict:
     """Compact, template/JSON-safe representation of an exception row."""
     raw_type = str(exc.get("type") or "")
-    short_type = raw_type.split(".")[-1] if raw_type else "Exception"
+    short_type = raw_type.rsplit(".", maxsplit=1)[-1] if raw_type else "Exception"
     op_id = str(exc.get("operation_id") or "")
     has_trace = bool(op_id and op_id.replace("0", ""))
     ts = str(exc.get("timestamp") or "").replace("T", " ")[:19]
