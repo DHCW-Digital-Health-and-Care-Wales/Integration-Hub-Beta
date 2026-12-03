@@ -76,9 +76,9 @@ PLACEHOLDER_PATTERNS = [
     (r"\{Low / Medium / High\}", "Unreplaced '{Low / Medium / High}' placeholder"),
     (r"\byyyy-mm-dd\b", "Unreplaced 'yyyy-mm-dd' date placeholder"),
     (r"\byyyy/mm/dd\b", "Unreplaced 'yyyy/mm/dd' review date placeholder"),
-    (r"(?m)^\s*\.\.\.\s*$", "Standalone '...' placeholder line"),
-    (r"\|\s*\.\.\.\s*\|", "Table cell containing '...' placeholder"),
-    (r"\|\s*#{4,5}\s*\|", "Table cell containing '####'/'#####' ID placeholder"),
+    (r"(?m)^[ \t]*\.\.\.[ \t]*$", "Standalone '...' placeholder line"),
+    (r"\|[ \t]*\.\.\.[ \t]*\|", "Table cell containing '...' placeholder"),
+    (r"\|[ \t]*#{4,5}[ \t]*\|", "Table cell containing '####'/'#####' ID placeholder"),
 ]
 
 SENSITIVITY_PATTERNS = [
@@ -129,7 +129,7 @@ def validate_ado(content: str, submission: bool) -> tuple[list[str], list[str]]:
 
     # 3. Check required Document Details metadata
     for field in REQUIRED_METADATA:
-        pattern = re.compile(rf"(?m)^\*\*{re.escape(field)}\*\*:\s*(.*)$")
+        pattern = re.compile(rf"(?m)^\*\*{re.escape(field)}\*\*:[ \t]*(.*)$")
         match = pattern.search(content)
         if not match:
             errors.append(f"Missing metadata field: '**{field}**: ...'.")
