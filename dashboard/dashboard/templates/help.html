@@ -1,0 +1,340 @@
+{% extends "base.html" %}
+
+{% block title %}{{ _("Help & Runbook") }}{% endblock %}
+
+{% block content %}
+<div class="page-wrapper">
+
+  <!-- Page Header -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">
+        <i class="bi bi-book-half" style="color:var(--accent-cyan);"></i>
+        {{ _("Help & Operations Runbook") }}
+      </h1>
+      <p class="page-subtitle">{{ _("Quick guide to health thresholds, exception-first triage, alarms, and troubleshooting") }}</p>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="flow-search-wrap" style="min-width:250px;">
+        <i class="bi bi-search flow-search-icon"></i>
+        <input id="help-search"
+               type="search"
+               placeholder="{{ _('Filter help topics…') }}"
+               autocomplete="off"
+               aria-label="{{ _('Filter help topics') }}" />
+      </div>
+      <a href="{{ url_for('index') }}" class="btn-dash">
+        <i class="bi bi-arrow-left"></i> {{ _("Back to Overview") }}
+      </a>
+    </div>
+  </div>
+
+  <div class="help-layout">
+
+    <!-- Sticky Table of Contents -->
+    <aside class="help-toc" aria-label="{{ _('Help sections') }}">
+      <div class="help-toc-title">{{ _("On this page") }}</div>
+      <nav class="help-toc-links">
+        <a href="#section-runbook"><i class="bi bi-lightning-charge"></i> {{ _("Quick Triage Runbook") }}</a>
+        <a href="#section-thresholds"><i class="bi bi-sliders"></i> {{ _("Health States & Thresholds") }}</a>
+        <a href="#section-overview"><i class="bi bi-grid-1x2-fill"></i> {{ _("Overview (Triage)") }}</a>
+        <a href="#section-flows"><i class="bi bi-diagram-3-fill"></i> {{ _("Flows & Pipelines") }}</a>
+        <a href="#section-service-bus"><i class="bi bi-stack"></i> {{ _("Service Bus, Messages & Traces") }}</a>
+        <a href="#section-exceptions"><i class="bi bi-exclamation-triangle-fill"></i> {{ _("Exceptions") }}</a>
+        <a href="#section-alarms"><i class="bi bi-bell-fill"></i> {{ _("Alarms & Maintenance Pauses") }}</a>
+        <a href="#section-network-contacts"><i class="bi bi-ethernet"></i> {{ _("Network Test & Contacts") }}</a>
+        <a href="#section-shortcuts"><i class="bi bi-keyboard"></i> {{ _("Tips & Shortcuts") }}</a>
+      </nav>
+    </aside>
+
+    <!-- Main Help Content -->
+    <div class="help-content" id="help-sections">
+
+      <!-- 1. Quick Triage Runbook -->
+      <section class="help-section" id="section-runbook" data-help-topic="triage runbook red critical alert incident checklist steps">
+        <div class="help-section-header">
+          <h2><i class="bi bi-lightning-charge-fill" style="color:#F8CA4D;"></i> {{ _("Quick Triage Runbook") }}</h2>
+          <span class="status-badge critical">{{ _("Start Here") }}</span>
+        </div>
+        <p>{{ _("When the Overview turns red or amber, follow these four steps to pinpoint root cause quickly:") }}</p>
+        <ol class="help-steps">
+          <li>
+            <strong>{{ _("Expand the top issue card on Overview") }}</strong> —
+            {{ _("See all correlated signals for that flow in one drawer: offending queue/subscription depth, active alarm rule, retry wait, and latest exception.") }}
+          </li>
+          <li>
+            <strong>{{ _("Check whether messages are queuing or failing") }}</strong> —
+            {{ _("High active count with 0 exceptions usually points to a stalled downstream endpoint or Container App replica. Dead-letter messages or parse/validation exceptions point to a bad payload or schema mismatch.") }}
+          </li>
+          <li>
+            <strong>{{ _("Inspect the Trace or Pipeline") }}</strong> —
+            {{ _("Click Open Trace to follow a failed message across Container Apps, or Flow Pipeline to inspect CPU/memory, replica count, and linked contacts.") }}
+          </li>
+          <li>
+            <strong>{{ _("Test connectivity or pause planned work") }}</strong> —
+            {{ _("Use Network Test to confirm TCP reachability to source/destination hosts. For planned maintenance, pause the affected flow's alarms rather than disabling rules.") }}
+          </li>
+        </ol>
+      </section>
+
+      <!-- 2. Health States & Thresholds -->
+      <section class="help-section" id="section-thresholds" data-help-topic="health status healthy warning critical unknown thresholds dlq queue active retry stale">
+        <div class="help-section-header">
+          <h2><i class="bi bi-sliders" style="color:var(--accent-cyan);"></i> {{ _("Health States & Live Thresholds") }}</h2>
+        </div>
+        <p>{{ _("Thresholds below reflect the live configuration for this dashboard instance (set via environment variables):") }}</p>
+
+        <div class="help-threshold-grid">
+          <div class="help-threshold-box">
+            <div class="help-threshold-label">{{ _("Queue Warning") }}</div>
+            <div class="help-threshold-val" style="color:var(--accent-amber);">≥ {{ queue_warning_threshold }}</div>
+            <div class="help-threshold-sub"><code>QUEUE_WARNING_THRESHOLD</code></div>
+          </div>
+          <div class="help-threshold-box">
+            <div class="help-threshold-label">{{ _("Queue Critical") }}</div>
+            <div class="help-threshold-val" style="color:var(--accent-red);">≥ {{ queue_critical_threshold }}</div>
+            <div class="help-threshold-sub"><code>QUEUE_CRITICAL_THRESHOLD</code></div>
+          </div>
+          <div class="help-threshold-box">
+            <div class="help-threshold-label">{{ _("Dead-Letter Alert") }}</div>
+            <div class="help-threshold-val" style="color:var(--accent-red);">≥ {{ dlq_warning_threshold }}</div>
+            <div class="help-threshold-sub"><code>DLQ_WARNING_THRESHOLD</code></div>
+          </div>
+          <div class="help-threshold-box">
+            <div class="help-threshold-label">{{ _("Auto-Refresh TTL") }}</div>
+            <div class="help-threshold-val" style="color:var(--accent-cyan);">{{ refresh_interval }}s</div>
+            <div class="help-threshold-sub"><code>API_CACHE_TTL</code></div>
+          </div>
+        </div>
+
+        <table class="dash-table help-table mt-3">
+          <thead>
+            <tr>
+              <th>{{ _("Status") }}</th>
+              <th>{{ _("Meaning") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="status-badge healthy">{{ _("HEALTHY") }}</span></td>
+              <td>{{ _("All queues/subscriptions below warning threshold, 0 DLQ messages, no firing alarms, and no retry waits over 60 seconds.") }}</td>
+            </tr>
+            <tr>
+              <td><span class="status-badge warning">{{ _("WARNING") }}</span></td>
+              <td>{{ _("Active queue depth at/above warning threshold, dead-letter messages present, suppressed alarm, retry delay over 60 seconds, or non-critical service exceptions.") }}</td>
+            </tr>
+            <tr>
+              <td><span class="status-badge critical">{{ _("CRITICAL") }}</span></td>
+              <td>{{ _("Active queue depth at/above critical threshold, an alarm actively firing (In Alarm), or a Severity 4 (Critical) exception in the last hour.") }}</td>
+            </tr>
+            <tr>
+              <td><span class="status-badge unknown">{{ _("UNKNOWN") }}</span></td>
+              <td>{{ _("Azure data is unavailable or stale (for example during a transient Azure API outage or missing credentials). Last-known-good snapshots are marked unknown rather than falsely green.") }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 3. Overview (Exception-First Triage) -->
+      <section class="help-section" id="section-overview" data-help-topic="overview mission control exception first triage hero banner filter chips healthy strip throughput chart">
+        <div class="help-section-header">
+          <h2><i class="bi bi-grid-1x2-fill" style="color:var(--accent-blue);"></i> {{ _("Overview — Exception-First Triage") }}</h2>
+          <a href="{{ url_for('index') }}" class="btn-dash btn-dash-sm">{{ _("Open Overview") }}</a>
+        </div>
+        <p>{{ _("The Overview page is designed for a 2-second health check. Only flows or services with active issues appear in the Needs Attention feed; everything else rolls up into the compact Healthy Flows strip.") }}</p>
+        <ul>
+          <li><strong>{{ _("Correlated Flow Cards:") }}</strong> {{ _("Queues, topic subscriptions, Alarm 1–3 triggers, retry delays (>60s), and matched exceptions for a flow are grouped into a single expandable card.") }}</li>
+          <li><strong>{{ _("Orphan & Shared Protection:") }}</strong> {{ _("Backed-up queues, topics, or subscriptions not tied to a discovered flow — as well as shared-service exceptions (such as hl7-sender) — are surfaced in their own triage cards so nothing is silently hidden.") }}</li>
+          <li><strong>{{ _("Live Polling:") }}</strong> {{ _("Refreshes every %(s)ds without losing your expanded cards, active filter chip, or keyboard focus. Use Pause in the header to freeze updates during investigation.", s=refresh_interval) }}</li>
+          <li><strong>{{ _("HL7 Throughput Drawer:") }}</strong> {{ _("Collapsed by default and lazy-loaded on demand so the Overview avoids unnecessary Log Analytics queries.") }}</li>
+        </ul>
+      </section>
+
+      <!-- 4. Flows & Pipelines -->
+      <section class="help-section" id="section-flows" data-help-topic="flows pipeline diagram container apps discovery cpu memory contacts">
+        <div class="help-section-header">
+          <h2><i class="bi bi-diagram-3-fill" style="color:var(--accent-cyan);"></i> {{ _("Flows & Pipelines") }}</h2>
+          <a href="{{ url_for('flows_page') }}" class="btn-dash btn-dash-sm">{{ _("Open Flows") }}</a>
+        </div>
+        <p>{{ _("Flows are automatically discovered from deployed Azure Container Apps environment variables (with a static fallback when ARM discovery is unavailable).") }}</p>
+        <ul>
+          <li>{{ _("Each flow card visualises the end-to-end path: Source → Pre-Queue / Topic → Transformer → Post-Queue / Output Topic → Destination.") }}</li>
+          <li>{{ _("Click any queue or subscription box to open filtered message telemetry for that entity.") }}</li>
+          <li>{{ _("Container App cards show live replica count, CPU, and memory — click one to open a 1h–7d history chart.") }}</li>
+          <li>{{ _("Alarm badges show configured Alarm 1, 2, and 3 rules and any active/scheduled maintenance pauses.") }}</li>
+        </ul>
+      </section>
+
+      <!-- 5. Service Bus, Messages & Traces -->
+      <section class="help-section" id="section-service-bus" data-help-topic="service bus queues topics subscriptions dlq dead letter messages trace operation id waterfall">
+        <div class="help-section-header">
+          <h2><i class="bi bi-stack" style="color:var(--accent-cyan);"></i> {{ _("Service Bus, Messages & Distributed Traces") }}</h2>
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('service_bus_page') }}" class="btn-dash btn-dash-sm">{{ _("Service Bus") }}</a>
+            <a href="{{ url_for('messages_page') }}" class="btn-dash btn-dash-sm">{{ _("Messages") }}</a>
+          </div>
+        </div>
+        <ul>
+          <li><strong>{{ _("Service Bus:") }}</strong> {{ _("Full inventory of all queues, topics, and subscriptions with sortable Active, DLQ, and Scheduled columns plus incoming/outgoing message charts (1h–30d).") }}</li>
+          <li><strong>{{ _("Messages:") }}</strong> {{ _("Shows today's processed message logs from Application Insights. Supports filtering by queue/subscription and exporting to CSV.") }}</li>
+          <li><strong>{{ _("Distributed Trace:") }}</strong> {{ _("Reached via any Trace link on Overview or Exceptions. Displays the full end-to-end span waterfall, timings, exceptions, and structured logs for a single operation ID.") }}</li>
+        </ul>
+      </section>
+
+      <!-- 6. Exceptions -->
+      <section class="help-section" id="section-exceptions" data-help-topic="exceptions severity level 4 3 2 application insights errors">
+        <div class="help-section-header">
+          <h2><i class="bi bi-exclamation-triangle-fill" style="color:var(--accent-amber);"></i> {{ _("Exceptions") }}</h2>
+          <a href="{{ url_for('exceptions_page') }}" class="btn-dash btn-dash-sm">{{ _("Open Exceptions") }}</a>
+        </div>
+        <p>{{ _("Displays exceptions captured by Application Insights over 1h, 6h, 12h, 24h, 48h, or 72h. Severity follows standard Application Insights levels:") }}</p>
+        <ul>
+          <li><strong>{{ _("Critical (Sev 4):") }}</strong> {{ _("Fatal or unhandled delivery failure.") }}</li>
+          <li><strong>{{ _("Error (Sev 3):") }}</strong> {{ _("Standard runtime or HL7 processing error.") }}</li>
+          <li><strong>{{ _("Warning (Sev 2):") }}</strong> {{ _("Validation or recoverable anomaly.") }}</li>
+        </ul>
+      </section>
+
+      <!-- 7. Alarms & Maintenance Pauses -->
+      <section class="help-section" id="section-alarms" data-help-topic="alarms alarm 1 2 3 inactivity processing failures suppressed paused maintenance windows cooldown day evening weekend">
+        <div class="help-section-header">
+          <h2><i class="bi bi-bell-fill" style="color:var(--accent-red);"></i> {{ _("Alarms & Maintenance Pauses") }}</h2>
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('alarms_overview_page') }}" class="btn-dash btn-dash-sm">{{ _("Alarms") }}</a>
+            <a href="{{ url_for('alarm_pauses_page') }}" class="btn-dash btn-dash-sm">{{ _("Pauses") }}</a>
+          </div>
+        </div>
+        <p>{{ _("Alarms are evaluated 24/7 by the background scheduler and persisted in Cosmos DB.") }}</p>
+
+        <table class="dash-table help-table">
+          <thead>
+            <tr>
+              <th>{{ _("Alarm") }}</th>
+              <th>{{ _("Monitors") }}</th>
+              <th>{{ _("Thresholds") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>{{ _("Alarm 1") }}</strong></td>
+              <td>{{ _("Inbound Inactivity (MESSAGE_RECEIVED in AppTraces)") }}</td>
+              <td>{{ _("Per-period minutes (UK time): Day (Mon–Fri 09:00–17:00), Evening (Mon–Thu 17:00–09:00), Weekend (Fri 17:00–Mon 09:00)") }}</td>
+            </tr>
+            <tr>
+              <td><strong>{{ _("Alarm 2") }}</strong></td>
+              <td>{{ _("Outgoing Inactivity (messages_sent in AppMetrics)") }}</td>
+              <td>{{ _("Per-period minutes (Day / Evening / Weekend)") }}</td>
+            </tr>
+            <tr>
+              <td><strong>{{ _("Alarm 3") }}</strong></td>
+              <td>{{ _("Processing Failures (MESSAGE_FAILED in AppTraces)") }}</td>
+              <td>{{ _("Failure count threshold over a fixed rolling lookback window (applies 24/7)") }}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <ul class="mt-3">
+          <li><strong>{{ _("In Alarm (Critical):") }}</strong> {{ _("Rule threshold breached and email alerting gap has elapsed.") }}</li>
+          <li><strong>{{ _("Suppressed:") }}</strong> {{ _("Rule is still breached, but within its alerting gap cooldown so duplicate emails are suppressed.") }}</li>
+          <li><strong>{{ _("Paused:") }}</strong> {{ _("Temporarily muted for planned maintenance (single rule, entire flow, or all flows — immediate or scheduled). Prefer pausing over disabling so monitoring resumes automatically.") }}</li>
+        </ul>
+      </section>
+
+      <!-- 8. Network Test & Contacts -->
+      <section class="help-section" id="section-network-contacts" data-help-topic="network test tcp latency firewall source servers contacts escalation csv">
+        <div class="help-section-header">
+          <h2><i class="bi bi-ethernet" style="color:var(--accent-cyan);"></i> {{ _("Network Test & Contacts") }}</h2>
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('network_test_page') }}" class="btn-dash btn-dash-sm">{{ _("Network Test") }}</a>
+            <a href="{{ url_for('contacts_page') }}" class="btn-dash btn-dash-sm">{{ _("Contacts") }}</a>
+          </div>
+        </div>
+        <ul>
+          <li><strong>{{ _("Network Test:") }}</strong> {{ _("Runs live TCP connect & latency probes from inside the Container Apps network to source/destination hosts and records history charts in Cosmos DB. Use the gear icon to manage source server entries.") }}</li>
+          <li><strong>{{ _("Contacts:") }}</strong> {{ _("Stores escalation contacts linked to flows (also surfaced inside the Flows page), with CSV import/export.") }}</li>
+        </ul>
+      </section>
+
+      <!-- 9. Tips & Keyboard Shortcuts -->
+      <section class="help-section" id="section-shortcuts" data-help-topic="keyboard shortcuts theme dark light welsh cymraeg language accessibility">
+        <div class="help-section-header">
+          <h2><i class="bi bi-keyboard" style="color:var(--accent-blue);"></i> {{ _("Tips & Keyboard Shortcuts") }}</h2>
+        </div>
+        <div class="help-shortcut-grid">
+          <div class="help-shortcut-item">
+            <kbd>?</kbd>
+            <span>{{ _("Open or close the contextual Page Help drawer on any screen") }}</span>
+          </div>
+          <div class="help-shortcut-item">
+            <kbd>Esc</kbd>
+            <span>{{ _("Close open help drawers/modals, or exit this Help page") }}</span>
+          </div>
+          <div class="help-shortcut-item">
+            <span class="help-kbd-pill"><i class="bi bi-moon-stars-fill"></i> / <i class="bi bi-sun-fill"></i></span>
+            <span>{{ _("Toggle Dark / Light theme in the top-right navbar (charts redraw automatically)") }}</span>
+          </div>
+          <div class="help-shortcut-item">
+            <span class="help-kbd-pill">CY / EN</span>
+            <span>{{ _("Switch interface language between English and Welsh (Cymraeg)") }}</span>
+          </div>
+        </div>
+      </section>
+
+      <p id="help-no-matches" class="flow-no-results" style="display:none;">
+        {{ _("No help sections match your search.") }}
+      </p>
+
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const input = document.getElementById('help-search');
+    const sections = document.querySelectorAll('#help-sections .help-section');
+    const noMatches = document.getElementById('help-no-matches');
+    if (!input || !sections.length) return;
+
+    input.addEventListener('input', function () {
+      const q = input.value.toLowerCase().trim();
+      let visible = 0;
+      sections.forEach(function (sec) {
+        const text = ((sec.dataset.helpTopic || '') + ' ' + (sec.textContent || '')).toLowerCase();
+        const show = !q || text.includes(q);
+        sec.style.display = show ? '' : 'none';
+        if (show) visible++;
+      });
+      if (noMatches) noMatches.style.display = visible === 0 ? '' : 'none';
+    });
+
+    // Press Esc to exit the full-screen Help page back to the previous dashboard page (or Overview).
+    const fallbackHref = {{ url_for('index') | tojson }};
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      // If an offcanvas or modal is open, let Bootstrap's own Escape handler close it instead.
+      if (document.querySelector('.offcanvas.show, .modal.show')) return;
+      // If the search input is focused and non-empty, clear it first rather than navigating away.
+      if (document.activeElement === input && input.value.trim() !== '') {
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      try {
+        if (document.referrer) {
+          const ref = new URL(document.referrer);
+          if (ref.origin === window.location.origin && ref.pathname !== window.location.pathname) {
+            window.location.href = ref.pathname + ref.search + ref.hash;
+            return;
+          }
+        }
+      } catch (_) { /* fall back to Overview */ }
+      window.location.href = fallbackHref;
+    });
+  })();
+</script>
+{% endblock %}
