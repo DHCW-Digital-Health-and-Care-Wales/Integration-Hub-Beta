@@ -334,12 +334,37 @@
   (function () {
     const el = document.getElementById('dashboard-help-offcanvas');
     if (!el) return;
+    let prevFocus = null;
+
+    function anotherDialogOpen() {
+      const unsaved = document.getElementById('unsaved-modal-backdrop');
+      if (unsaved && unsaved.getAttribute('aria-hidden') === 'false') return true;
+      if (document.querySelector('.modal.show, .modal.showing')) return true;
+      const otherOffcanvases = document.querySelectorAll('.offcanvas.show, .offcanvas.showing');
+      for (let i = 0; i < otherOffcanvases.length; i++) {
+        if (otherOffcanvases[i] !== el) return true;
+      }
+      return false;
+    }
+
+    el.addEventListener('hidden.bs.offcanvas', function () {
+      if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') {
+        prevFocus.focus();
+      }
+      prevFocus = null;
+    });
+
     document.addEventListener('keydown', function (e) {
       if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = (e.target && e.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+      if (anotherDialogOpen()) return;
       if (typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
         e.preventDefault();
+        const isOpen = el.classList.contains('show') || el.classList.contains('showing');
+        if (!isOpen) {
+          prevFocus = document.activeElement;
+        }
         bootstrap.Offcanvas.getOrCreateInstance(el).toggle();
       }
     });

@@ -1426,6 +1426,9 @@ class TestUIQuickWins:
         assert 'id="section-runbook"' in html
         assert 'id="section-alarms"' in html
         assert "e.key !== 'Escape'" in html
+        assert "anotherDialogOpen()" in html
+        assert "hidden.bs.offcanvas" in html
+        assert ".help-toc-links a[href^=\"#\"]" in html
 
     def test_contextual_help_offcanvas_tailors_content_per_page(self, client: FlaskClient) -> None:
         with (

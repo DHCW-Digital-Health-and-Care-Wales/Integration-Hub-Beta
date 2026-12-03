@@ -298,7 +298,7 @@
     const noMatches = document.getElementById('help-no-matches');
     if (!input || !sections.length) return;
 
-    input.addEventListener('input', function () {
+    function applyHelpFilter() {
       const q = input.value.toLowerCase().trim();
       let visible = 0;
       sections.forEach(function (sec) {
@@ -308,6 +308,20 @@
         if (show) visible++;
       });
       if (noMatches) noMatches.style.display = visible === 0 ? '' : 'none';
+    }
+
+    input.addEventListener('input', applyHelpFilter);
+
+    // Clicking a TOC link to a section hidden by the search filter clears the filter first so navigation works.
+    document.querySelectorAll('.help-toc-links a[href^="#"]').forEach(function (link) {
+      link.addEventListener('click', function () {
+        const targetId = (link.getAttribute('href') || '').slice(1);
+        const target = targetId ? document.getElementById(targetId) : null;
+        if (target && target.style.display === 'none') {
+          input.value = '';
+          applyHelpFilter();
+        }
+      });
     });
 
     // Press Esc to exit the full-screen Help page back to the previous dashboard page (or Overview).
