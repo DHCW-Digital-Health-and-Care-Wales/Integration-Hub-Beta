@@ -1,0 +1,5 @@
+interface:
+  display_name: "DHCW Architecture Design Overview (ADR)"
+  short_description: "Draft and validate DHCW ADOs aligned with ADR governance"
+policy:
+  allow_implicit_invocation: false
