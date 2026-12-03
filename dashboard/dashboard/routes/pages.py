@@ -255,6 +255,11 @@ def network_test_config_page() -> str:
     return render_template("network_test_config.html", sources=flow_sources.list_sources())
 
 
+def help_page() -> str:
+    """Render the online Help & Runbook page (no Azure calls required)."""
+    return render_template("help.html", refresh_interval=config.API_CACHE_TTL)
+
+
 def register(app: Flask) -> None:
     """Register every page route onto ``app`` with its original flat endpoint name."""
     app.add_url_rule("/set-language", endpoint="set_language", view_func=set_language, methods=["POST"])
@@ -268,3 +273,4 @@ def register(app: Flask) -> None:
     app.add_url_rule(
         "/network-test/config", endpoint="network_test_config_page", view_func=network_test_config_page
     )
+    app.add_url_rule("/help", endpoint="help_page", view_func=help_page)

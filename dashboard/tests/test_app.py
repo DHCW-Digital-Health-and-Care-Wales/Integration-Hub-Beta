@@ -1405,6 +1405,49 @@ class TestUIQuickWins:
         assert "nextFeedHtml !== lastTriageFeedHtml" in js
         assert "restoreTriageFocus(savedFocus);" in js
 
+    def test_help_page_renders_live_thresholds_without_azure_calls(self, client: FlaskClient) -> None:
+        with (
+            patch.object(app_module.config, "QUEUE_WARNING_THRESHOLD", 12),
+            patch.object(app_module.config, "QUEUE_CRITICAL_THRESHOLD", 64),
+            patch.object(app_module.config, "DLQ_WARNING_THRESHOLD", 2),
+            patch(
+                "dashboard.services.status_builder.get_namespace_snapshot",
+                side_effect=AssertionError("/help should not query Service Bus"),
+            ),
+        ):
+            response = client.get("/help")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert "Help & Operations Runbook" in html
+        assert 'id="help-search"' in html
+        assert "≥ 12" in html
+        assert "≥ 64" in html
+        assert "≥ 2" in html
+        assert 'id="section-runbook"' in html
+        assert 'id="section-alarms"' in html
+        assert "e.key !== 'Escape'" in html
+        assert "anotherDialogOpen()" in html
+        assert "hidden.bs.offcanvas" in html
+        assert ".help-toc-links a[href^=\"#\"]" in html
+
+    def test_contextual_help_offcanvas_tailors_content_per_page(self, client: FlaskClient) -> None:
+        with (
+            patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
+            patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
+        ):
+            overview_html = client.get("/").get_data(as_text=True)
+        with patch("dashboard.routes.pages.cache.cached_nowait", return_value=EMPTY_NAMESPACE_SNAPSHOT):
+            sb_html = client.get("/service-bus").get_data(as_text=True)
+
+        for html in (overview_html, sb_html):
+            assert 'id="help-toggle"' in html
+            assert 'id="dashboard-help-offcanvas"' in html
+
+        assert "Overview — Exception-First Triage" in overview_html
+        assert 'href="/help#section-overview"' in overview_html
+        assert "Service Bus Inventory" in sb_html
+        assert 'href="/help#section-service-bus"' in sb_html
+
     def test_shared_css_defines_used_classes_and_variables(self) -> None:
         css_path = Path(app_module.__file__).resolve().parent / "static" / "css" / "style.css"
         css = css_path.read_text(encoding="utf-8")

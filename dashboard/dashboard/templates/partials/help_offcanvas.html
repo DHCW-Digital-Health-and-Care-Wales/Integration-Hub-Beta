@@ -1,0 +1,181 @@
+{# Contextual online help offcanvas — included on every page via base.html. #}
+{% set ep = request.endpoint or '' %}
+
+{% if ep == 'index' %}
+  {% set help_title = _("Overview — Exception-First Triage") %}
+  {% set help_anchor = "section-overview" %}
+{% elif ep == 'flows_page' %}
+  {% set help_title = _("Integration Flows") %}
+  {% set help_anchor = "section-flows" %}
+{% elif ep == 'service_bus_page' %}
+  {% set help_title = _("Service Bus Inventory") %}
+  {% set help_anchor = "section-service-bus" %}
+{% elif ep == 'exceptions_page' %}
+  {% set help_title = _("Exceptions Log") %}
+  {% set help_anchor = "section-exceptions" %}
+{% elif ep == 'messages_page' %}
+  {% set help_title = _("Processed Messages") %}
+  {% set help_anchor = "section-service-bus" %}
+{% elif ep == 'trace_page' %}
+  {% set help_title = _("Distributed Trace") %}
+  {% set help_anchor = "section-service-bus" %}
+{% elif ep in ['network_test_page', 'network_test_config_page'] %}
+  {% set help_title = _("Network Connectivity Test") %}
+  {% set help_anchor = "section-network-contacts" %}
+{% elif ep == 'contacts_page' %}
+  {% set help_title = _("Flow Contacts") %}
+  {% set help_anchor = "section-network-contacts" %}
+{% elif ep in ['alarms_overview_page', 'alarms_by_flow_page', 'alarm_flow_config_page', 'alarm_pauses_page', 'alarm_page', 'alarm2_page', 'alarm3_page'] %}
+  {% set help_title = _("Alarms & Maintenance Pauses") %}
+  {% set help_anchor = "section-alarms" %}
+{% else %}
+  {% set help_title = _("Dashboard Help") %}
+  {% set help_anchor = "section-thresholds" %}
+{% endif %}
+
+<div class="offcanvas offcanvas-end dash-help-offcanvas"
+     tabindex="-1"
+     id="dashboard-help-offcanvas"
+     aria-labelledby="dashboard-help-title">
+  <div class="offcanvas-header">
+    <div>
+      <div class="dash-help-eyebrow">{{ _("Contextual Help") }}</div>
+      <h5 class="offcanvas-title" id="dashboard-help-title">
+        <i class="bi bi-question-circle-fill me-2" style="color:var(--accent-cyan);"></i>{{ help_title }}
+      </h5>
+    </div>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="{{ _('Close') }}"></button>
+  </div>
+
+  <div class="offcanvas-body">
+
+    {% if ep == 'index' %}
+      <h6>{{ _("What you're looking at") }}</h6>
+      <p>{{ _("The Overview uses exception-first triage: healthy flows stay collapsed into a calm chip strip while degraded flows, firing alarms, retry delays over 60s, orphaned Service Bus backlogs, and recent exceptions are grouped into a single Needs Attention feed.") }}</p>
+      <h6>{{ _("How to drill down") }}</h6>
+      <ul>
+        <li><strong>{{ _("Hero Banner & Filter Chips:") }}</strong> {{ _("Shows overall hub status at a glance. Click any non-zero chip (Critical, Alarms, DLQ, Retries, Exceptions) to filter the feed.") }}</li>
+        <li><strong>{{ _("Issue Cards:") }}</strong> {{ _("Click any card to inspect its offending Service Bus queue/topic, active alarm details, retry wait, and latest exception — then jump directly to Flow Pipeline, Alarm Rules, Service Bus, or Trace.") }}</li>
+        <li><strong>{{ _("Healthy Flows Strip:") }}</strong> {{ _("Use Quick-find to locate any flow by name, system, or port, or click a chip to open its full pipeline.") }}</li>
+        <li><strong>{{ _("HL7 Throughput Chart:") }}</strong> {{ _("Starts collapsed so overview loads stay fast; expand it on demand for 24h–30d message volume.") }}</li>
+      </ul>
+
+    {% elif ep == 'flows_page' %}
+      <h6>{{ _("What you're looking at") }}</h6>
+      <p>{{ _("Every discovered HL7/REST integration flow grouped by source system, showing its end-to-end pipeline from ingress server through Service Bus queues/topics and transformers to the destination.") }}</p>
+      <h6>{{ _("Key indicators") }}</h6>
+      <ul>
+        <li><strong>{{ _("Pipeline Nodes:") }}</strong> {{ _("Coloured green, amber, or red based on active queue depth and dead-letter count. Click any queue or subscription box to inspect its messages.") }}</li>
+        <li><strong>{{ _("Container Metrics:") }}</strong> {{ _("Shows live replica state, CPU, and memory; click a container to view 1h–7d history.") }}</li>
+        <li><strong>{{ _("Alarm Chips & Pauses:") }}</strong> {{ _("Each flow shows Alarm 1, 2, and 3 status plus any active or scheduled maintenance pause.") }}</li>
+        <li><strong>{{ _("Linked Contacts:") }}</strong> {{ _("Expand contacts on any flow card to see who to escalate to for that interface.") }}</li>
+      </ul>
+
+    {% elif ep == 'service_bus_page' %}
+      <h6>{{ _("What you're looking at") }}</h6>
+      <p>{{ _("Live inventory of every queue, topic, and subscription in the Azure Service Bus namespace, paired with message throughput trends.") }}</p>
+      <h6>{{ _("Reading the counts") }}</h6>
+      <ul>
+        <li><strong>{{ _("Active:") }}</strong> {{ _("Messages currently waiting to be consumed. Sustained growth indicates a stalled transformer or sender.") }}</li>
+        <li><strong>{{ _("Dead-Letter (DLQ):") }}</strong> {{ _("Messages that failed delivery repeatedly or were explicitly dead-lettered. Any DLQ message flags the entity as degraded.") }}</li>
+        <li><strong>{{ _("Scheduled:") }}</strong> {{ _("Messages queued for future delivery (e.g. retry backoff).") }}</li>
+      </ul>
+
+    {% elif ep == 'exceptions_page' %}
+      <h6>{{ _("What you're looking at") }}</h6>
+      <p>{{ _("Application Insights exceptions across all Integration Hub Container Apps over the selected window (1h to 72h).") }}</p>
+      <h6>{{ _("Severity levels & traces") }}</h6>
+      <ul>
+        <li><strong>{{ _("Sev 4 (Critical):") }}</strong> {{ _("Severe or unhandled failure affecting message delivery.") }}</li>
+        <li><strong>{{ _("Sev 3 (Error):") }}</strong> {{ _("Processing error (e.g. HL7 parse error or lock expiry).") }}</li>
+        <li><strong>{{ _("Sev 2 (Warning):") }}</strong> {{ _("Validation or recoverable warning.") }}</li>
+        <li><strong>{{ _("Tip:") }}</strong> {{ _("Click a severity KPI card to filter the table, or click Trace on any row to follow that message end-to-end.") }}</li>
+      </ul>
+
+    {% elif ep == 'messages_page' %}
+      <h6>{{ _("What you're looking at") }}</h6>
+      <p>{{ _("Today's processed message telemetry from Log Analytics. When navigated to from Service Bus or Flows, results are pre-filtered to that queue or subscription's microservices.") }}</p>
+      <ul>
+        <li>{{ _("Use the search input to filter by app, event type, or queue name.") }}</li>
+        <li>{{ _("Export the current filtered view to CSV for incident tickets or audit checks.") }}</li>
+      </ul>
+
+    {% elif ep == 'trace_page' %}
+      <h6>{{ _("What you're looking at") }}</h6>
+      <p>{{ _("End-to-end distributed trace for a single Application Insights operation ID, reconstructing spans, exceptions, and structured logs across Container Apps.") }}</p>
+      <ul>
+        <li>{{ _("Failed spans are highlighted in red with duration and target service.") }}</li>
+        <li>{{ _("Use this view to pinpoint whether a failure happened at ingress, transformation, or outbound delivery.") }}</li>
+      </ul>
+
+    {% elif ep in ['network_test_page', 'network_test_config_page'] %}
+      <h6>{{ _("What you're looking at") }}</h6>
+      <p>{{ _("On-demand TCP connectivity and latency testing from inside the Integration Hub Container Apps environment to source and destination endpoints.") }}</p>
+      <ul>
+        <li><strong>{{ _("Run Test:") }}</strong> {{ _("Select a configured source/destination or enter a host and port to verify firewall and routing reachability.") }}</li>
+        <li><strong>{{ _("Latency History:") }}</strong> {{ _("Past samples are saved in Cosmos DB so you can spot intermittent timeouts or latency spikes.") }}</li>
+        <li><strong>{{ _("Source Servers:") }}</strong> {{ _("Use the configuration gear icon to add, edit, or CSV-import flow source servers.") }}</li>
+      </ul>
+
+    {% elif ep == 'contacts_page' %}
+      <h6>{{ _("What you're looking at") }}</h6>
+      <p>{{ _("Directory of clinical system, health board, and support contacts linked to specific integration flows.") }}</p>
+      <ul>
+        <li>{{ _("Link a contact to one or more flows so their details appear directly inside the Flows detail page during an incident.") }}</li>
+        <li>{{ _("Supports bulk CSV import and export.") }}</li>
+      </ul>
+
+    {% elif ep in ['alarms_overview_page', 'alarms_by_flow_page', 'alarm_flow_config_page', 'alarm_pauses_page', 'alarm_page', 'alarm2_page', 'alarm3_page'] %}
+      <h6>{{ _("What you're looking at") }}</h6>
+      <p>{{ _("Automated 24/7 monitoring rules evaluated in the background against Log Analytics and persisted in Cosmos DB.") }}</p>
+      <ul>
+        <li><strong>{{ _("Alarm 1 (Inbound Inactivity):") }}</strong> {{ _("Fires when no MESSAGE_RECEIVED event is seen within the Day / Evening / Weekend threshold.") }}</li>
+        <li><strong>{{ _("Alarm 2 (Outgoing Inactivity):") }}</strong> {{ _("Fires when no outbound messages_sent metric is recorded within the period threshold.") }}</li>
+        <li><strong>{{ _("Alarm 3 (Processing Failures):") }}</strong> {{ _("Fires when MESSAGE_FAILED events reach the threshold within the lookback window.") }}</li>
+        <li><strong>{{ _("Suppressed vs Paused:") }}</strong> {{ _("Suppressed means the rule is in alarm but within its email cooldown gap. Paused means an operator muted it for maintenance.") }}</li>
+      </ul>
+
+    {% else %}
+      <h6>{{ _("Dashboard Online Help") }}</h6>
+      <p>{{ _("Use the table of contents or search box on this page to look up health thresholds, alarm rules, and incident triage steps.") }}</p>
+    {% endif %}
+
+    <!-- Live environment thresholds box -->
+    <div class="dash-help-thresholds">
+      <div class="dash-help-thresholds-title">
+        <i class="bi bi-sliders me-1"></i> {{ _("Active Thresholds (This Environment)") }}
+      </div>
+      <div class="dash-help-kv-grid">
+        <div class="dash-help-kv">
+          <span>{{ _("Queue Warning") }}</span>
+          <strong class="font-mono" style="color:var(--accent-amber);">≥ {{ queue_warning_threshold }}</strong>
+        </div>
+        <div class="dash-help-kv">
+          <span>{{ _("Queue Critical") }}</span>
+          <strong class="font-mono" style="color:var(--accent-red);">≥ {{ queue_critical_threshold }}</strong>
+        </div>
+        <div class="dash-help-kv">
+          <span>{{ _("Dead-Letter Alert") }}</span>
+          <strong class="font-mono" style="color:var(--accent-red);">≥ {{ dlq_warning_threshold }}</strong>
+        </div>
+        <div class="dash-help-kv">
+          <span>{{ _("Retry Wait Flag") }}</span>
+          <strong class="font-mono" style="color:var(--accent-amber);">&gt; 60s</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="dash-help-shortcut-note">
+      <kbd>?</kbd> {{ _("opens page help from anywhere") }} · <kbd>Esc</kbd> {{ _("closes panels") }}
+    </div>
+
+    {% if ep != 'help_page' %}
+    <div class="dash-help-footer">
+      <a href="{{ url_for('help_page') }}#{{ help_anchor }}" class="btn-dash btn-dash--primary w-100 justify-content-center">
+        <i class="bi bi-book me-1"></i> {{ _("Open Full Help & Runbook") }}
+      </a>
+    </div>
+    {% endif %}
+
+  </div>
+</div>

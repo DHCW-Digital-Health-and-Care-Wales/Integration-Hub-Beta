@@ -141,6 +141,15 @@
           {{ environment_label }}
         </span>
         {% endif %}
+        <!-- Contextual help drawer trigger -->
+        <button type="button" id="help-toggle" class="nav-util-btn"
+                data-bs-toggle="offcanvas"
+                data-bs-target="#dashboard-help-offcanvas"
+                aria-controls="dashboard-help-offcanvas"
+                aria-label="{{ _('Page help') }}"
+                title="{{ _('Page help (?)') }}">
+          <i class="bi bi-question-lg"></i>
+        </button>
         <!-- Theme toggle -->
         <button type="button" id="theme-toggle" class="nav-util-btn"
                 aria-label="{{ _('Toggle light/dark theme') }}"
@@ -174,8 +183,11 @@
 <footer class="dash-footer">
   {{ _("NHS Wales \u2014 Integration Hub Dashboard") }} &nbsp;|&nbsp;
   {{ _("Powered by Azure Service Bus & Application Insights") }} &nbsp;|&nbsp;
+  <a href="{{ url_for('help_page') }}">{{ _("Help & Runbook") }}</a> &nbsp;|&nbsp;
   <span id="footer-time"></span>
 </footer>
+
+{% include "partials/help_offcanvas.html" %}
 
 <!-- Bootstrap JS (vendored — no CDN dependency, no Zscaler interference) -->
 <script src="{{ url_for('static', filename='vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
@@ -317,6 +329,46 @@
   };
 
   // Stale toast removed — pages use their own refresh-bar pattern
+
+  // Keyboard shortcut: press '?' (outside form fields) to toggle contextual page help
+  (function () {
+    const el = document.getElementById('dashboard-help-offcanvas');
+    if (!el) return;
+    let prevFocus = null;
+
+    function anotherDialogOpen() {
+      const unsaved = document.getElementById('unsaved-modal-backdrop');
+      if (unsaved && unsaved.getAttribute('aria-hidden') === 'false') return true;
+      if (document.querySelector('.modal.show, .modal.showing')) return true;
+      const otherOffcanvases = document.querySelectorAll('.offcanvas.show, .offcanvas.showing');
+      for (let i = 0; i < otherOffcanvases.length; i++) {
+        if (otherOffcanvases[i] !== el) return true;
+      }
+      return false;
+    }
+
+    el.addEventListener('hidden.bs.offcanvas', function () {
+      if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') {
+        prevFocus.focus();
+      }
+      prevFocus = null;
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target && e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+      if (anotherDialogOpen()) return;
+      if (typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+        e.preventDefault();
+        const isOpen = el.classList.contains('show') || el.classList.contains('showing');
+        if (!isOpen) {
+          prevFocus = document.activeElement;
+        }
+        bootstrap.Offcanvas.getOrCreateInstance(el).toggle();
+      }
+    });
+  })();
 
   // Re-enable CSS transitions after first paint to prevent navigation FOUC.
   // Two rAF calls ensure we're past the initial render before transitions fire.
