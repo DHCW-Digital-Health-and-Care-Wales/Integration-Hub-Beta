@@ -100,10 +100,11 @@ lines of root cause / context if needed>
 - **Door:** <one-way or two-way> — <brief rollback note>
 - **Blast Radius:** <one-word or short scope, e.g. dashboard-only, shared-lib, phw-flow>
   <backwards-compatibility notes, config/env var impacts, or companion Terraform PR link>
+- **Cost Impact:** *(include when applicable, else omit or state `None`)* <marginal vs dedicated Azure cost impact across envs — e.g. new Container App replica, SKU/scaling change, new datastore/Private Endpoint, or higher Log Analytics/Cosmos RU volume>
 ```
 
 ### Visual & Evidence Guidance
 
 - **Summary visual:** Pick one (or at most two) views that carry the point — Mermaid `flowchart`/`sequenceDiagram` for message/service flow changes, a shallow file tree or `diff` for structural changes, pseudocode or call tree for logic changes.
 - **Evidence:** Screenshots for `dashboard/` or `dev_tools/ultra7` UI changes; concrete command + pass/fail output (including `check-app.sh` results) for backend and shared-lib changes.
-- **Merge Danger:** Call out one-way doors explicitly (Service Bus queue/topic renames, Cosmos/SQL schema changes, breaking `shared_libs/` interface changes, Terraform state moves). Two-way doors are cheap to revert.
+- **Merge Danger:** Call out one-way doors explicitly (Service Bus queue/topic renames, Cosmos/SQL schema changes, breaking `shared_libs/` interface changes, Terraform state moves). Two-way doors are cheap to revert. Call out non-trivial Azure cost changes (consult `azure-cost-assessment` for estimates).

@@ -20,6 +20,7 @@ Only include these when they add genuine value. Most ADRs won't need them.
 
 - **Status** frontmatter (`proposed | accepted | deprecated | superseded by ADR-NNNN`): useful when decisions are revisited
 - **Considered Options**: only when the rejected alternatives are worth remembering
+- **Cost Impact**: whenever the decision introduces, swaps, or materially scales Azure services, SKUs, datastores, Private Endpoints, or high-volume telemetry — record per-environment monthly and whole-estate annual GBP cost (UK South / UK West), marginal vs dedicated impact, and engineering TCO (see the `azure-cost-assessment` skill)
 - **Consequences**: only when non-obvious downstream effects need to be called out
 
 ## Numbering
