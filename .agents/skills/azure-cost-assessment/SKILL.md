@@ -43,15 +43,14 @@ Always report **per-environment monthly cost (Non-Prod vs Prod-tier)** AND **who
 ### B. Azure Container Apps (Dedicated Workload Profiles)
 - Environments run on **Dedicated workload profiles** (e.g. `D4`: 4 vCPU / 16 GiB per node, configured in `environments/app-platform-*.tfvars`).
 - **Nodes are billed, not individual containers.** Small RAM tweaks inside a fixed 0.5 GiB replica save £0.
-- Adding a new always-on Container App (typically 0.25 vCPU / 0.5 GiB per replica) has **£0 marginal compute cost only while the existing node has vCPU headroom**; once cumulative reservations cross a node boundary, it adds another full node across every environment where the flow runs.
+- Adding a new always-on Container App (typically 0.25 vCPU / 0.5 GiB per replica) has **£0 marginal compute cost only while existing nodes have both allocatable vCPU and memory headroom**; once cumulative CPU or memory reservations cross a node boundary, it adds another full billed node across every environment where the flow runs.
 - **Cost levers to check first:**
   1. Can the flow reuse an existing generic server or sender (`servers/hl7_server`, `servers/rest_server`, shared senders) instead of deploying a bespoke always-on Container App?
   2. Can Service Bus consumers use KEDA queue/subscription **scale-to-zero** in non-prod environments (`min_replicas = 0` + `sb_consumer_scale_rules`)?
 
 ### C. Azure Service Bus
-- Lower envs run **Standard**; `PPD`, `PRD`, `DR`, and `LOAD` run **Premium** (fixed hourly cost per Messaging Unit, currently 1 MU in PRD).
-- Adding a queue, topic, or subscription to an **existing** namespace is **£0 marginal cost** (within entity/MU limits).
-- Adding a **new Service Bus namespace** or scaling Messaging Units is a significant fixed cost across environments — require strong justification (isolation, throughput ceiling, or compliance).
+- **Premium (`PPD`, `PRD`, `DR`, `LOAD`):** billed at a fixed hourly rate per Messaging Unit (MU, currently 1 MU in PRD). Adding queues, topics, or subscriptions on an **existing** Premium namespace is **£0 marginal cost** (within entity/MU limits), whereas adding a **new Premium namespace** or scaling Messaging Units is a significant fixed cost across environments and requires strong justification (isolation, throughput ceiling, or compliance).
+- **Standard (lower envs: `DEV`, `DTE`, `TST`, `UAT`):** billed via a subscription-level base charge (covering the included operations tier) plus metered operations and brokered connections. Additional traffic through new entities can incur usage charges, while an extra Standard namespace in the same subscription does not add a second base charge — estimate Standard operation/connection usage separately and still prefer reusing existing namespaces to avoid operational overhead.
 
 ### D. Datastores & Reference Lookups
 - **Cosmos DB Serverless** (used by `dashboard` and `lookup_service`): near-£0 idle cost, billed per RU + storage. Very cheap for point reads and preloaded lookup snapshots (`preload: true` in `lookup_service`), but watch **RU amplification** from per-message cross-partition queries, `OFFSET/LIMIT` scans on growing tables, or frequent bulk uploads.
