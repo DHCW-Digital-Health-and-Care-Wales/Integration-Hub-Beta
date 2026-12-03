@@ -1,11 +1,13 @@
 ---
 name: adr
 description: >-
-  Use this skill when creating, updating, reviewing, or preparing a Digital
-  Health and Care Wales (DHCW / NHS Wales) Architecture Design Overview (ADO)
-  from the official v1.2 template, or when aligning design decisions in an ADO
-  with the DHCW Architecture Decision Record (ADR) governance process for TDAG
-  and TDA submission.
+  ONLY use when the user explicitly invokes the `adr` skill by name (e.g.
+  `/adr` or "use the adr skill"). Do not activate automatically. Guides
+  creating, updating, reviewing, or preparing a Digital Health and Care Wales
+  (DHCW / NHS Wales) Architecture Design Overview (ADO) from the official v1.2
+  template, and aligning design decisions with the DHCW Architecture Decision
+  Record (ADR) governance process for TDAG and TDA submission.
+disable-model-invocation: true
 ---
 
 # DHCW Architecture Design Overview (ADO) & ADR Governance Skill
