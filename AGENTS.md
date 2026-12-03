@@ -253,6 +253,16 @@ The app degrades gracefully — all pages return data (or empty state) when Azur
 - **Tests**: pytest, placed in `tests/`, named `test_*.py`
 - **No secrets in code** — all credentials via environment variables
 
+### Azure Cost Hygiene
+
+When designing flows or writing service code, account for how Integration Hub is billed across its 7 persistent environments (`DEV`, `DTE`, `TST`, `UAT`, `PPD`, `PRD` in UK South; `DR` in UK West) — see `.agents/skills/azure-cost-assessment/SKILL.md`:
+
+- **Prefer component reuse over new Container Apps:** Dedicated ACA `D4` nodes bill per node; unnecessary always-on replicas consume fixed vCPU and memory headroom and can trigger extra nodes across environments.
+- **Reuse existing Service Bus namespaces:** Adding queues/topics/subscriptions on an existing Premium namespace has £0 marginal cost; avoid new namespaces without strong justification.
+- **Avoid per-field external/Cosmos lookups in hot message loops:** Use preloaded snapshots (`lookup_service` `preload: true`), bulk fetches (`wrds_service.get_result_set()`), or static dicts for small dev-owned maps to avoid Cosmos RU amplification and latency.
+- **Keep Log Analytics ingestion lean:** Avoid verbose per-message `INFO`/`DEBUG` logging, redundant custom metrics, or uncached Azure Management API polling (and never log PID per Caldicott Principle 3).
+- **Weigh Azure savings against engineering TCO:** Do not add operational complexity or weeks of engineering for a negligible annual cloud saving.
+
 ---
 
 ## Local Development

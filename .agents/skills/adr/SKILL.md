@@ -39,7 +39,7 @@ Collect the programme/project inputs needed to avoid inventing facts:
 - Programme/project name, author(s), stakeholders, business goals, and key requirements.
 - Technical, clinical, legal, regulatory, and organisational constraints.
 - External actors/systems, protocols, C4 Level 1 & Level 2 architecture, runtime flows, and deployment environments.
-- Quality goals, cross-cutting approaches, risks, and technical debt.
+- Quality goals, cross-cutting approaches, expected workload sizing/Azure cost drivers (consult the `azure-cost-assessment` skill for Integration Hub Azure services), risks, and technical debt.
 - **Compliance check**: Identify relevant DHCW `Accepted` ADRs. Any design submitted to TDAG/TDA must comply with `Accepted` ADRs or explicitly document and justify deviations.
 
 Ask concise clarifying questions if critical architectural details are missing rather than fabricating them.
@@ -69,7 +69,7 @@ Read [adr-process-alignment.md](./references/adr-process-alignment.md) to comple
   - Clear ADR identifier/title (following DHCW Title Case / no-acronym naming conventions where applicable),
   - Recommended **Decision Level (1–4)** based on scope, impact, reversibility, and isolatability,
   - Expected governance path (`Level 1`: 1-week PR peer review → TDAG info; `Level 2`: TDAG + TDG ≥ 3 [2 reviewers + proposer], 2 weeks; `Level 3`: TDAG + TDG of 5, 2 weeks → TDAG & TDA info; `Level 4`: direct to TDA + TDG of 5, 2 weeks → TDAG info),
-  - Architectural, operational, and financial impact.
+  - Architectural, operational, and financial impact (for Integration Hub Azure choices — new services, SKUs, datastores, Private Endpoints, scaling, or telemetry volume — quantify GBP per-environment monthly & whole-estate annual impact, marginal vs dedicated cost, and engineering TCO using the `azure-cost-assessment` skill).
 - Record major design changes and TDAG/TDA scrutiny outcomes in **9.2 Design History**.
 
 ### 6. Clean Up & Validate Before Submission
