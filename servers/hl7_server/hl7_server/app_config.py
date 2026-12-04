@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 DEFAULT_MAX_MESSAGE_SIZE_BYTES = 1048576  # 1MB - default message size limit for HL7 messages
 DEFAULT_MLLP_TIMEOUT_SECONDS = 30  # Default socket timeout in seconds for persistent MLLP connections
+DEFAULT_MAX_CONCURRENT_CONNECTIONS = 64  # Cap concurrent persistent MLLP handler threads on 0.25 vCPU / 0.5 GiB
 
 
 @dataclass
@@ -27,6 +28,7 @@ class AppConfig:
     hl7_validation_standard: str | None = None
     max_message_size_bytes: int = DEFAULT_MAX_MESSAGE_SIZE_BYTES
     mllp_timeout_seconds: int = DEFAULT_MLLP_TIMEOUT_SECONDS
+    max_concurrent_connections: int = DEFAULT_MAX_CONCURRENT_CONNECTIONS
 
     @staticmethod
     def read_env_config() -> AppConfig:
@@ -58,6 +60,7 @@ class AppConfig:
             hl7_validation_standard=_read_env("HL7_VALIDATION_STANDARD"),
             max_message_size_bytes=_read_and_validate_message_size(),
             mllp_timeout_seconds=_read_mllp_timeout(),
+            max_concurrent_connections=_read_max_concurrent_connections(),
         )
 
 
@@ -84,6 +87,13 @@ def _read_mllp_timeout() -> int:
     if timeout is None or timeout <= 0:
         return DEFAULT_MLLP_TIMEOUT_SECONDS
     return timeout
+
+
+def _read_max_concurrent_connections() -> int:
+    limit = _read_int_env("MAX_CONCURRENT_CONNECTIONS")
+    if limit is None or limit <= 0:
+        return DEFAULT_MAX_CONCURRENT_CONNECTIONS
+    return limit
 
 
 def _read_message_store_queue_name() -> str | None:
