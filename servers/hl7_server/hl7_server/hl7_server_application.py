@@ -48,6 +48,8 @@ class Hl7ServerApplication:
 
         self._server: SizeLimitedMLLPServer | None = None
         self._stopping = threading.Event()
+        self._listener_failed = threading.Event()
+        self._state_lock = threading.Lock()
 
     def _signal_handler(self, signum: Any, frame: Any) -> None:
         logger.info("Shutdown signal received (signal %s).", signum)
@@ -61,8 +63,21 @@ class Hl7ServerApplication:
         except Exception:
             logger.exception("MLLP server loop terminated with an unexpected error.")
         finally:
-            if not self._stopping.is_set() and self.health_check_server:
-                self.health_check_server.mark_unhealthy("MLLP server listener exited unexpectedly")
+            if not self._stopping.is_set():
+                try:
+                    self._server.shutdown_event.set()
+                except Exception as err:
+                    logger.debug("Error signalling MLLP shutdown_event after unexpected exit: %s", err)
+                with self._state_lock:
+                    self._listener_failed.set()
+                    if self.health_check_server:
+                        self.health_check_server.mark_unhealthy("MLLP server listener exited unexpectedly")
+                # Close the MLLP listening socket too so MLLP-port TCP probes cannot keep connecting
+                # to an open backlog while nothing is accepting.
+                try:
+                    self._server.server_close()
+                except Exception as err:
+                    logger.debug("Error closing MLLP socket after unexpected exit: %s", err)
 
     def start_server(self) -> None:
         app_config = AppConfig.read_env_config()
@@ -134,6 +149,7 @@ class Hl7ServerApplication:
 
         try:
             self._stopping.clear()
+            self._listener_failed.clear()
             self._server = SizeLimitedMLLPServer(
                 self.HOST,
                 self.PORT,
@@ -150,7 +166,10 @@ class Hl7ServerApplication:
                 f"MLLP Server listening on {self.HOST}:{self.PORT} "
                 f"with message size limit: {app_config.max_message_size_bytes} bytes"
             )
-            self.health_check_server.start()
+            with self._state_lock:
+                if self._listener_failed.is_set():
+                    raise RuntimeError("MLLP server listener exited unexpectedly during startup")
+                self.health_check_server.start()
         except Exception as e:
             logger.exception("Server encountered an unexpected error: %s", e)
             self.stop_server()
