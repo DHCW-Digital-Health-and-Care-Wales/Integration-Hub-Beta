@@ -24,7 +24,7 @@ from dashboard.services.alarm1 import get_alarm_status, get_config_page_data
 from dashboard.services.alarm2 import get_alarm2_config_page_data, get_alarm2_status
 from dashboard.services.alarm3 import get_alarm3_config_page_data, get_alarm3_status
 from dashboard.services.azure_monitor import get_exceptions, get_retry_delay_metrics_by_flow
-from dashboard.services.flows import build_flow_data, get_active_flows, overall_health
+from dashboard.services.flows import build_flow_data, get_active_flows, overall_health, queue_health
 from dashboard.services.service_bus import get_namespace_snapshot
 
 LONDON_TZ = ZoneInfo("Europe/London")
@@ -233,4 +233,601 @@ def alarm_summary(rows: list[dict] | None) -> dict:
         "unknown": sum(1 for r in rows if r.get("status") == "unknown"),
         "healthy": sum(1 for r in rows if r.get("status") == "healthy"),
         "total": len(rows),
+    }
+
+
+def _format_alarm_triage_item(alarm_num: int, alarm_type: str, route: str, row: dict) -> dict:
+    """Normalise an Alarm 1/2/3 status row into a compact triage summary dict."""
+    status = str(row.get("status") or "unknown")
+    workflow_id = str(row.get("workflow_id") or "").strip()
+    display_name = str(row.get("display_name") or workflow_id or row.get("id") or f"Alarm {alarm_num}")
+
+    if alarm_num in (1, 2):
+        minutes_since = row.get("minutes_since")
+        limit = row.get("period_threshold_minutes")
+        if minutes_since is not None and limit is not None:
+            mins = int(round(float(minutes_since)))
+            direction = "inbound" if alarm_num == 1 else "outbound"
+            detail = f"No {direction} messages for {mins}m (limit {limit}m)"
+        elif status == "paused":
+            detail = "Paused"
+        else:
+            detail = "No recent messages observed"
+    else:
+        failure_display = row.get("failure_display")
+        threshold = row.get("threshold")
+        window_label = row.get("window_label") or f"{row.get('window_duration_minutes', 15)}m"
+        if failure_display is not None and threshold is not None:
+            detail = f"{failure_display} failures in {window_label} (threshold {threshold})"
+        elif status == "paused":
+            detail = "Paused"
+        else:
+            detail = "Processing failures threshold breached"
+
+    cooldown = row.get("cooldown_remaining")
+    if status == "suppressed" and cooldown is not None:
+        detail = f"{detail} · cooldown {int(round(float(cooldown)))}m"
+
+    return {
+        "alarm_num": alarm_num,
+        "alarm_label": f"Alarm {alarm_num}",
+        "alarm_type": alarm_type,
+        "route": route,
+        "id": str(row.get("id") or ""),
+        "display_name": display_name,
+        "workflow_id": workflow_id,
+        "status": status,
+        "detail": detail,
+    }
+
+
+def _flow_entities(flow: dict) -> tuple[int, int, list[dict], list[dict]]:
+    """Collect active/DLQ totals, all entities, and offending entities for a single flow."""
+    all_entities: list[dict] = []
+
+    for key, entity_type in (
+        ("pre_queue", "queue"),
+        ("post_queue", "queue"),
+        ("topic_summary", "topic"),
+        ("post_topic_summary", "topic"),
+    ):
+        ent = flow.get(key)
+        if not isinstance(ent, dict):
+            continue
+        name = ent.get("name")
+        if not name:
+            continue
+        all_entities.append(
+            {
+                "name": str(name),
+                "entity_type": str(ent.get("entity_type") or entity_type),
+                "entity_name": str(ent.get("entity_name") or name),
+                "active": int(ent.get("active") or 0),
+                "dlq": int(ent.get("dlq") or 0),
+                "health": str(ent.get("health") or "unknown"),
+                "exists": bool(ent.get("exists", True)),
+            }
+        )
+
+    for sub in flow.get("subscriptions") or []:
+        if not isinstance(sub, dict):
+            continue
+        name = sub.get("entity_name") or sub.get("name")
+        if not name:
+            continue
+        all_entities.append(
+            {
+                "name": str(name),
+                "entity_type": "subscription",
+                "entity_name": str(sub.get("entity_name") or name),
+                "active": int(sub.get("active") or 0),
+                "dlq": int(sub.get("dlq") or 0),
+                "health": str(sub.get("health") or "unknown"),
+                "exists": True,
+            }
+        )
+
+    total_active = sum(e["active"] for e in all_entities)
+    total_dlq = sum(e["dlq"] for e in all_entities)
+
+    offending = [
+        e
+        for e in all_entities
+        if e["health"] in ("critical", "warning")
+        or e["active"] >= config.QUEUE_WARNING_THRESHOLD
+        or e["dlq"] >= config.DLQ_WARNING_THRESHOLD
+    ]
+    offending.sort(key=lambda e: (0 if e["health"] == "critical" else 1, -e["dlq"], -e["active"], e["name"]))
+    return total_active, total_dlq, all_entities, offending
+
+
+def _match_exception_to_flow(exc: dict, flows: list[dict]) -> str | None:
+    """Associate an exception with a flow when the app name unambiguously belongs to one."""
+    app_name = str(exc.get("app") or "").strip().lower()
+    if not app_name:
+        return None
+
+    # 1. Exact match against subscription consumer Container Apps
+    consumer_matches: set[str] = set()
+    for flow in flows:
+        fid = flow.get("id")
+        if not fid:
+            continue
+        for sub in flow.get("subscriptions") or []:
+            for consumer in sub.get("consumer_apps") or []:
+                cname = str(consumer.get("app_name") or "").strip().lower()
+                if cname and cname == app_name:
+                    consumer_matches.add(str(fid))
+    if len(consumer_matches) == 1:
+        return next(iter(consumer_matches))
+
+    # 2. Unambiguous token match against flow id / source prefix (e.g. "chemo" -> chemocare-to-mpi)
+    app_tokens = [tok for tok in app_name.replace("_", "-").split("-") if len(tok) >= 3]
+    generic_tokens = {
+        "hl7", "server", "sender", "transformer", "app", "service",
+        "uks", "dev", "test", "prod", "ca", "mpi",
+    }
+    specific_app_tokens = [tok for tok in app_tokens if tok not in generic_tokens]
+    if not specific_app_tokens:
+        return None
+
+    token_matches: set[str] = set()
+    for flow in flows:
+        fid = str(flow.get("id") or "")
+        source = str(flow.get("source") or "").strip().lower()
+        fid_head = fid.lower().split("-to-")[0]
+        if not fid:
+            continue
+        for tok in specific_app_tokens:
+            prefix_hit = len(tok) >= 4 and (source.startswith(tok) or fid_head.startswith(tok))
+            if tok == source or tok == fid_head or prefix_hit:
+                token_matches.add(fid)
+                break
+    if len(token_matches) == 1:
+        return next(iter(token_matches))
+    return None
+
+
+def _format_exception_triage(exc: dict) -> dict:
+    """Compact, template/JSON-safe representation of an exception row."""
+    raw_type = str(exc.get("type") or "")
+    short_type = raw_type.rsplit(".", maxsplit=1)[-1] if raw_type else "Exception"
+    op_id = str(exc.get("operation_id") or "")
+    has_trace = bool(op_id and op_id.replace("0", ""))
+    ts = str(exc.get("timestamp") or "").replace("T", " ")[:19]
+    return {
+        "timestamp": ts,
+        "app": str(exc.get("app") or "—"),
+        "type": short_type,
+        "message": str(exc.get("message") or "—"),
+        "severity": int(exc.get("severity") or 0),
+        "operation_id": op_id if has_trace else "",
+    }
+
+
+def build_triage_summary(
+    status: dict,
+    alarm1_rows: list[dict] | None = None,
+    alarm2_rows: list[dict] | None = None,
+    alarm3_rows: list[dict] | None = None,
+) -> dict:
+    """Build an exception-first triage payload for the Overview page and ``/api/status``.
+
+    Correlates degraded flows, active/suppressed alarms, retry delays (>60s),
+    orphaned Service Bus queue backlogs, and recent exceptions into a single
+    prioritised ``issues`` feed, while rolling healthy flows into a compact strip.
+    """
+    flows: list[dict] = list(status.get("flows") or [])
+    queues: list[dict] = list(status.get("queues") or [])
+    topics: list[dict] = list(status.get("topics") or [])
+    recent_exceptions: list[dict] = list(status.get("recent_exceptions") or [])
+    retry_delays: list[dict] = list(status.get("retry_delays") or [])
+    kpis: dict = dict(status.get("kpis") or {})
+
+    # 1. Index alarms by workflow_id
+    attention_alarms_by_flow: dict[str, list[dict]] = {}
+    paused_alarms_by_flow: dict[str, list[dict]] = {}
+    alarms_firing = 0
+    alarms_suppressed = 0
+    alarms_paused = 0
+
+    for alarm_num, alarm_type, route, rows in (
+        (1, "Message Inactivity", "/alarm", alarm1_rows or []),
+        (2, "Outgoing Inactivity", "/alarm2", alarm2_rows or []),
+        (3, "Processing Failures", "/alarm3", alarm3_rows or []),
+    ):
+        for row in rows:
+            item = _format_alarm_triage_item(alarm_num, alarm_type, route, row)
+            st = item["status"]
+            wid = item["workflow_id"]
+            if st == "critical":
+                alarms_firing += 1
+                attention_alarms_by_flow.setdefault(wid, []).append(item)
+            elif st == "suppressed":
+                alarms_suppressed += 1
+                attention_alarms_by_flow.setdefault(wid, []).append(item)
+            elif st == "paused":
+                alarms_paused += 1
+                if wid:
+                    paused_alarms_by_flow.setdefault(wid, []).append(item)
+
+    # 2. Index retry delays >60s by workflow_id
+    retries_by_flow: dict[str, dict] = {}
+    for retry in retry_delays:
+        if not retry.get("over_1m"):
+            continue
+        wid = str(retry.get("workflow_id") or "").strip()
+        if not wid:
+            continue
+        existing = retries_by_flow.get(wid)
+        if existing is None or (retry.get("delay_seconds") or 0) > (existing.get("delay_seconds") or 0):
+            retries_by_flow[wid] = {
+                "workflow_id": wid,
+                "flow_label": str(retry.get("flow_label") or wid),
+                "delay_display": str(retry.get("delay_display") or "1 min +"),
+                "delay_seconds": retry.get("delay_seconds"),
+                "attempt": retry.get("attempt"),
+                "queue": str(retry.get("queue") or ""),
+                "timestamp": str(retry.get("timestamp") or "").replace("T", " ")[:19],
+            }
+
+    # 3. Map exceptions to flows when unambiguous
+    exceptions_by_flow: dict[str, list[dict]] = {}
+    unmatched_exceptions: list[dict] = []
+    for exc in recent_exceptions:
+        formatted = _format_exception_triage(exc)
+        matched_fid = _match_exception_to_flow(exc, flows)
+        if matched_fid:
+            exceptions_by_flow.setdefault(matched_fid, []).append(formatted)
+        else:
+            unmatched_exceptions.append(formatted)
+
+    # 4. Walk discovered flows -> Needs Attention vs Healthy strip
+    issues: list[dict] = []
+    healthy_flows: list[dict] = []
+    owned_queues: set[str] = set()
+    owned_topics: set[str] = set()
+    owned_subscriptions: set[str] = set()
+
+    for flow in flows:
+        fid = str(flow.get("id") or "")
+        label = str(flow.get("label") or fid)
+        source = str(flow.get("source") or "")
+        source_port = flow.get("source_port")
+        destination = str(flow.get("destination") or "")
+        port_part = f":{source_port} {source_port}" if source_port else ""
+        route_text = f"{source}{f' :{source_port}' if source_port else ''} → {destination}".strip()
+        search_text = f"{label} {source} {destination} {port_part} {fid}".lower()
+
+        total_active, total_dlq, all_entities, offending_entities = _flow_entities(flow)
+        for ent in all_entities:
+            ent_name_l = ent["entity_name"].lower()
+            raw_name_l = ent["name"].lower()
+            if ent["entity_type"] == "queue":
+                owned_queues.add(ent_name_l)
+                owned_queues.add(raw_name_l)
+            elif ent["entity_type"] == "topic" and ent["exists"]:
+                owned_topics.add(ent_name_l)
+                owned_topics.add(raw_name_l)
+            elif ent["entity_type"] == "subscription":
+                owned_subscriptions.add(ent_name_l)
+                owned_subscriptions.add(raw_name_l)
+
+        flow_health_val = str(flow.get("health") or "unknown")
+        flow_alarms = attention_alarms_by_flow.pop(fid, [])
+        flow_retry = retries_by_flow.pop(fid, None)
+        flow_excs = exceptions_by_flow.get(fid, [])
+        has_paused = bool(paused_alarms_by_flow.get(fid))
+
+        has_queue_issue = flow_health_val in ("critical", "warning") or bool(offending_entities)
+        has_alarm_issue = bool(flow_alarms)
+        has_retry_issue = flow_retry is not None
+        has_sev4_exc = any(e["severity"] >= 4 for e in flow_excs)
+
+        if has_queue_issue or has_alarm_issue or has_retry_issue or has_sev4_exc:
+            is_critical = (
+                flow_health_val == "critical"
+                or any(a["status"] == "critical" for a in flow_alarms)
+                or any(e["health"] == "critical" for e in offending_entities)
+                or has_sev4_exc
+            )
+            severity = "critical" if is_critical else "warning"
+            categories: list[str] = [severity]
+            if has_alarm_issue:
+                categories.append("alarms")
+            if total_dlq >= config.DLQ_WARNING_THRESHOLD:
+                categories.append("dlq")
+            if has_queue_issue:
+                categories.append("queues")
+            if has_retry_issue:
+                categories.append("retries")
+            if flow_excs:
+                categories.append("exceptions")
+
+            display_entities = offending_entities[:3] if offending_entities else all_entities[:2]
+            issues.append(
+                {
+                    "id": f"flow:{fid}",
+                    "kind": "flow",
+                    "flow_id": fid,
+                    "title": label,
+                    "subtitle": route_text,
+                    "icon": str(flow.get("icon") or "bi-diagram-3"),
+                    "colour": str(flow.get("colour") or "#12A3C9"),
+                    "severity": severity,
+                    "categories": categories,
+                    "active_messages": total_active,
+                    "dlq_messages": total_dlq,
+                    "entities": display_entities,
+                    "alarms": flow_alarms,
+                    "retry": flow_retry,
+                    "exceptions": flow_excs[:3],
+                    "has_paused_alarm": has_paused,
+                    "search_text": search_text,
+                }
+            )
+        else:
+            # Keep any lower-severity exceptions on an otherwise healthy flow visible
+            if flow_excs:
+                unmatched_exceptions.extend(flow_excs)
+            healthy_flows.append(
+                {
+                    "id": fid,
+                    "label": label,
+                    "source": source,
+                    "source_port": source_port,
+                    "destination": destination,
+                    "icon": str(flow.get("icon") or "bi-diagram-3"),
+                    "colour": str(flow.get("colour") or "#22c55e"),
+                    "active": total_active,
+                    "health": flow_health_val,
+                    "has_paused_alarm": has_paused,
+                    "search_text": search_text,
+                }
+            )
+
+    # 5. Any firing/suppressed alarms whose workflow_id wasn't in discovered flows
+    for wid, orphan_alarms in attention_alarms_by_flow.items():
+        if not orphan_alarms:
+            continue
+        is_crit = any(a["status"] == "critical" for a in orphan_alarms)
+        sev = "critical" if is_crit else "warning"
+        title = wid or orphan_alarms[0]["display_name"]
+        orphan_retry = retries_by_flow.pop(wid, None) if wid else None
+        cats = [sev, "alarms"] + (["retries"] if orphan_retry else [])
+        issues.append(
+            {
+                "id": f"alarm:{wid or orphan_alarms[0]['id']}",
+                "kind": "alarm",
+                "flow_id": wid or None,
+                "title": title,
+                "subtitle": "Alarm rule",
+                "icon": "bi-bell-fill",
+                "colour": "#ef4444" if is_crit else "#f59e0b",
+                "severity": sev,
+                "categories": cats,
+                "active_messages": 0,
+                "dlq_messages": 0,
+                "entities": [],
+                "alarms": orphan_alarms,
+                "retry": orphan_retry,
+                "exceptions": [],
+                "has_paused_alarm": False,
+                "search_text": f"{title} {' '.join(a['display_name'] for a in orphan_alarms)}".lower(),
+            }
+        )
+
+    # 6. Any retry delays >60s not matched to a discovered flow
+    for wid, orphan_retry in retries_by_flow.items():
+        issues.append(
+            {
+                "id": f"retry:{wid}",
+                "kind": "retry",
+                "flow_id": wid,
+                "title": orphan_retry["flow_label"],
+                "subtitle": orphan_retry["queue"] or "Retry delay observed",
+                "icon": "bi-hourglass-split",
+                "colour": "#f59e0b",
+                "severity": "warning",
+                "categories": ["warning", "retries"],
+                "active_messages": 0,
+                "dlq_messages": 0,
+                "entities": [],
+                "alarms": [],
+                "retry": orphan_retry,
+                "exceptions": [],
+                "has_paused_alarm": False,
+                "search_text": f"{orphan_retry['flow_label']} {orphan_retry['queue']} {wid}".lower(),
+            }
+        )
+
+    # 7. Any non-healthy Service Bus queues, topics, or subscriptions not owned by a discovered flow
+    unmatched_entities: list[dict] = []
+    seen_unmatched: set[tuple[str, str]] = set()
+    for q in queues:
+        qname = str(q.get("name") or "")
+        if not qname or qname.lower() in owned_queues:
+            continue
+        active = int(q.get("active_message_count") or 0)
+        dlq = int(q.get("dead_letter_message_count") or 0)
+        qh = queue_health(active, dlq)
+        if qh in ("critical", "warning"):
+            key = ("queue", qname.lower())
+            if key not in seen_unmatched:
+                seen_unmatched.add(key)
+                unmatched_entities.append(
+                    {
+                        "name": qname,
+                        "entity_type": "queue",
+                        "entity_name": qname,
+                        "active": active,
+                        "dlq": dlq,
+                        "health": qh,
+                        "exists": True,
+                    }
+                )
+    for topic in topics:
+        tname = str(topic.get("name") or "")
+        if tname and tname.lower() not in owned_topics:
+            t_active = int(topic.get("active_message_count") or 0)
+            t_dlq = int(topic.get("dead_letter_message_count") or 0)
+            th = queue_health(t_active, t_dlq)
+            if th in ("critical", "warning"):
+                key = ("topic", tname.lower())
+                if key not in seen_unmatched:
+                    seen_unmatched.add(key)
+                    unmatched_entities.append(
+                        {
+                            "name": tname,
+                            "entity_type": "topic",
+                            "entity_name": tname,
+                            "active": t_active,
+                            "dlq": t_dlq,
+                            "health": th,
+                            "exists": True,
+                        }
+                    )
+        for sub in topic.get("subscriptions") or []:
+            if not isinstance(sub, dict):
+                continue
+            sname = str(sub.get("name") or "")
+            if not sname:
+                continue
+            sub_entity = str(sub.get("entity_name") or (f"{tname}/{sname}" if tname else sname))
+            if sub_entity.lower() in owned_subscriptions or sname.lower() in owned_subscriptions:
+                continue
+            s_active = int(sub.get("active_message_count") or 0)
+            s_dlq = int(sub.get("dead_letter_message_count") or 0)
+            sh = queue_health(s_active, s_dlq)
+            if sh in ("critical", "warning"):
+                key = ("subscription", sub_entity.lower())
+                if key not in seen_unmatched:
+                    seen_unmatched.add(key)
+                    unmatched_entities.append(
+                        {
+                            "name": sub_entity,
+                            "entity_type": "subscription",
+                            "entity_name": sub_entity,
+                            "active": s_active,
+                            "dlq": s_dlq,
+                            "health": sh,
+                            "exists": True,
+                        }
+                    )
+    if unmatched_entities:
+        unmatched_entities.sort(
+            key=lambda e: (0 if e["health"] == "critical" else 1, -e["dlq"], -e["active"], e["name"])
+        )
+        is_crit = any(e["health"] == "critical" for e in unmatched_entities)
+        sev = "critical" if is_crit else "warning"
+        uq_active = sum(e["active"] for e in unmatched_entities)
+        uq_dlq = sum(e["dlq"] for e in unmatched_entities)
+        cats = [sev, "queues"] + (["dlq"] if uq_dlq >= config.DLQ_WARNING_THRESHOLD else [])
+        has_non_queue = any(e["entity_type"] != "queue" for e in unmatched_entities)
+        title = "Other Service Bus Entities" if has_non_queue else "Other Service Bus Queues"
+        noun = "entity" if has_non_queue else "queue"
+        plural = "entities" if has_non_queue else "queues"
+        count_label = f"{len(unmatched_entities)} {plural if len(unmatched_entities) != 1 else noun} over threshold"
+        ent_names = " ".join(e["name"] for e in unmatched_entities)
+        issues.append(
+            {
+                "id": "queues:unmatched",
+                "kind": "queues",
+                "flow_id": None,
+                "title": title,
+                "subtitle": count_label,
+                "icon": "bi-stack",
+                "colour": "#ef4444" if is_crit else "#f59e0b",
+                "severity": sev,
+                "categories": cats,
+                "active_messages": uq_active,
+                "dlq_messages": uq_dlq,
+                "entities": unmatched_entities[:4],
+                "alarms": [],
+                "retry": None,
+                "exceptions": [],
+                "has_paused_alarm": False,
+                "search_text": f"service bus queues topics subscriptions {ent_names}".lower(),
+            }
+        )
+
+    # 8. Shared / unmatched recent exceptions (last 1h)
+    if unmatched_exceptions:
+        unmatched_exceptions.sort(key=lambda e: e["timestamp"], reverse=True)
+        unmatched_exceptions.sort(key=lambda e: e["severity"], reverse=True)
+        is_crit = any(e["severity"] >= 4 for e in unmatched_exceptions)
+        sev = "critical" if is_crit else "warning"
+        apps = sorted({e["app"] for e in unmatched_exceptions if e["app"] and e["app"] != "—"})
+        exc_types = " ".join(e["type"] for e in unmatched_exceptions)
+        issues.append(
+            {
+                "id": "exceptions:shared",
+                "kind": "exceptions",
+                "flow_id": None,
+                "title": "Service Exceptions (Last 1h)",
+                "subtitle": ", ".join(apps[:3]) if apps else "Application Insights",
+                "icon": "bi-bug-fill",
+                "colour": "#ef4444" if is_crit else "#f59e0b",
+                "severity": sev,
+                "categories": [sev, "exceptions"],
+                "active_messages": 0,
+                "dlq_messages": 0,
+                "entities": [],
+                "alarms": [],
+                "retry": None,
+                "exceptions": unmatched_exceptions[:4],
+                "has_paused_alarm": False,
+                "search_text": f"exceptions {' '.join(apps)} {exc_types}".lower(),
+            }
+        )
+
+    # Sort issues: critical first, then alarms firing, then DLQ desc, then active desc, then title
+    issues.sort(
+        key=lambda item: (
+            0 if item["severity"] == "critical" else 1,
+            0 if any(a["status"] == "critical" for a in item["alarms"]) else 1,
+            -item["dlq_messages"],
+            -item["active_messages"],
+            item["title"].lower(),
+        )
+    )
+
+    crit_issues = sum(1 for i in issues if i["severity"] == "critical")
+    warn_issues = sum(1 for i in issues if i["severity"] == "warning")
+    flows_healthy_count = sum(1 for f in healthy_flows if f["health"] == "healthy")
+    flows_unknown_count = sum(1 for f in healthy_flows if f["health"] == "unknown")
+    flows_degraded_count = sum(1 for i in issues if i["kind"] == "flow")
+
+    if crit_issues > 0:
+        overall = "critical"
+    elif warn_issues > 0:
+        overall = "warning"
+    elif flows_healthy_count > 0 and flows_unknown_count == 0:
+        overall = "healthy"
+    elif status.get("system_health") == "healthy":
+        overall = "healthy"
+    else:
+        overall = "unknown"
+
+    return {
+        "overall_health": overall,
+        "counts": {
+            "issues": len(issues),
+            "critical": crit_issues,
+            "warning": warn_issues,
+            "alarms_firing": alarms_firing,
+            "alarms_suppressed": alarms_suppressed,
+            "alarms_attention": alarms_firing + alarms_suppressed,
+            "alarms_paused": alarms_paused,
+            "dlq_total": int(kpis.get("total_dlq_messages") or 0),
+            "active_total": int(kpis.get("total_active_messages") or 0),
+            "exceptions_1h": int(kpis.get("exception_count_1h") or 0),
+            "retries_over_1m": int((status.get("retry_delay_kpis") or {}).get("flows_over_1m") or 0),
+            "flows_total": len(flows),
+            "flows_healthy": flows_healthy_count,
+            "flows_unknown": flows_unknown_count,
+            "flows_degraded": flows_degraded_count,
+        },
+        "issues": issues,
+        "healthy_flows": healthy_flows,
     }

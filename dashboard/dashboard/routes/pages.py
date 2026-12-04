@@ -25,7 +25,7 @@ from dashboard.services.azure_monitor import get_exceptions, get_messages_today,
 from dashboard.services.container_apps import get_container_apps_metrics
 from dashboard.services.flows import build_flow_data, entity_to_flow_ids, get_flows
 from dashboard.services.service_bus import get_namespace_snapshot
-from dashboard.services.status_builder import build_alarm_map, get_cached_status
+from dashboard.services.status_builder import build_alarm_map, build_triage_summary, get_cached_status
 from dashboard.services.traces import get_trace
 
 
@@ -84,9 +84,16 @@ def index() -> str:
         if isinstance(throughput_filters_raw, dict)
         else {"health_boards": [], "services": []}
     )
+    triage = build_triage_summary(
+        status,
+        alarm1_rows=alarm1_rows or [],
+        alarm2_rows=alarm2_rows or [],
+        alarm3_rows=alarm3_rows or [],
+    )
     return render_template(
         "index.html",
         status=status,
+        triage=triage,
         refresh_interval=config.API_CACHE_TTL,
         data_is_stale=cache.is_cache_stale("status"),
         splash_enabled=config.SPLASH_SCREEN_ENABLED,
@@ -248,6 +255,11 @@ def network_test_config_page() -> str:
     return render_template("network_test_config.html", sources=flow_sources.list_sources())
 
 
+def help_page() -> str:
+    """Render the online Help & Runbook page (no Azure calls required)."""
+    return render_template("help.html", refresh_interval=config.API_CACHE_TTL)
+
+
 def register(app: Flask) -> None:
     """Register every page route onto ``app`` with its original flat endpoint name."""
     app.add_url_rule("/set-language", endpoint="set_language", view_func=set_language, methods=["POST"])
@@ -261,3 +273,4 @@ def register(app: Flask) -> None:
     app.add_url_rule(
         "/network-test/config", endpoint="network_test_config_page", view_func=network_test_config_page
     )
+    app.add_url_rule("/help", endpoint="help_page", view_func=help_page)

@@ -54,6 +54,7 @@ def _threshold_cfg() -> dict[str, Any]:
         "weekend_threshold_minutes": 1,
         "alerting_gap_minutes": 60,
         "email_alerts_enabled": True,
+        "email_ooh_enabled": True,
     }
 
 
@@ -88,7 +89,13 @@ def alarm2_env() -> Generator[MagicMock, None, None]:
 @pytest.fixture()
 def alarm3_env() -> Generator[MagicMock, None, None]:
     """Alarm 3 with one custom rule whose failure count is over threshold."""
-    cfg = {"alarm_enabled": True, "workflow_id": WORKFLOW, "threshold": 1, "email_alerts_enabled": True}
+    cfg = {
+        "alarm_enabled": True,
+        "workflow_id": WORKFLOW,
+        "threshold": 1,
+        "email_alerts_enabled": True,
+        "email_ooh_enabled": True,
+    }
     with ExitStack() as stack:
         stack.enter_context(
             patch.object(alarm3, "load_alarm3_config", return_value={"rules": {"custom-failures": cfg}})

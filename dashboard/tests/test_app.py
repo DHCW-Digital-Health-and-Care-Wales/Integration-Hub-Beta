@@ -1252,7 +1252,7 @@ class TestUIQuickWins:
         html = response.get_data(as_text=True)
         assert 'class="nav-link active"\n             href="/network-test"' in html
 
-    def test_overview_flow_rows_carry_data_href(self, client: FlaskClient) -> None:
+    def test_overview_renders_exception_first_triage_and_flow_links(self, client: FlaskClient) -> None:
         with (
             patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
             patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
@@ -1260,8 +1260,193 @@ class TestUIQuickWins:
             response = client.get("/")
         assert response.status_code == 200
         html = response.get_data(as_text=True)
-        assert 'class="flow-row"' in html
-        assert 'data-href="/flows#flow-' in html
+        assert 'id="triage-hero"' in html
+        assert 'class="triage-healthy-chip"' in html
+        assert 'href="/flows#flow-' in html
+        assert 'id="throughput-panel" class="triage-collapsible-body" hidden' in html
+
+    def test_overview_groups_problems_into_expandable_triage_cards(self, client: FlaskClient) -> None:
+        fake_status = {
+            "refreshed_at": "2026-12-02T10:00:00+00:00",
+            "system_health": "critical",
+            "kpis": {
+                "total_active_messages": 68,
+                "total_dlq_messages": 2,
+                "exception_count_1h": 1,
+                "flows_healthy": 1,
+                "flows_warning": 0,
+                "flows_critical": 1,
+            },
+            "flows": [
+                {
+                    "id": "chemocare-to-mpi",
+                    "label": "ChemoCare → MPI",
+                    "source": "ChemoCare",
+                    "source_port": 2578,
+                    "destination": "MPI",
+                    "colour": "#06b6d4",
+                    "icon": "bi-capsule",
+                    "health": "critical",
+                    "pre_queue": {
+                        "name": "sbq-chemo-hl7-transformer",
+                        "entity_type": "queue",
+                        "entity_name": "sbq-chemo-hl7-transformer",
+                        "active": 63,
+                        "dlq": 2,
+                        "health": "critical",
+                        "exists": True,
+                    },
+                    "post_queue": {"name": None, "active": 0, "dlq": 0, "health": "healthy", "exists": False},
+                    "topic_summary": {"name": None, "active": 0, "dlq": 0, "health": "healthy", "exists": False},
+                    "post_topic_summary": {"name": None, "active": 0, "dlq": 0, "health": "healthy", "exists": False},
+                    "subscriptions": [],
+                },
+                {
+                    "id": "phw-to-mpi",
+                    "label": "PHW → MPI",
+                    "source": "PHW",
+                    "source_port": 2575,
+                    "destination": "MPI",
+                    "colour": "#3b82f6",
+                    "icon": "bi-heart-pulse",
+                    "health": "healthy",
+                    "pre_queue": {
+                        "name": "sbq-phw-hl7-transformer",
+                        "entity_type": "queue",
+                        "entity_name": "sbq-phw-hl7-transformer",
+                        "active": 1,
+                        "dlq": 0,
+                        "health": "healthy",
+                        "exists": True,
+                    },
+                    "post_queue": {"name": None, "active": 0, "dlq": 0, "health": "healthy", "exists": False},
+                    "topic_summary": {"name": None, "active": 0, "dlq": 0, "health": "healthy", "exists": False},
+                    "post_topic_summary": {"name": None, "active": 0, "dlq": 0, "health": "healthy", "exists": False},
+                    "subscriptions": [],
+                },
+            ],
+            "queues": [],
+            "topics": [],
+            "recent_exceptions": [
+                {
+                    "timestamp": "2026-12-02T09:57:00Z",
+                    "app": "chemo-hl7-transformer",
+                    "type": "HL7ParseError",
+                    "message": "Missing PID.3",
+                    "severity": 3,
+                    "operation_id": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",
+                }
+            ],
+            "retry_delays": [
+                {
+                    "workflow_id": "chemocare-to-mpi",
+                    "flow_label": "ChemoCare → MPI",
+                    "delay_seconds": 94,
+                    "delay_display": "94s",
+                    "attempt": 4,
+                    "queue": "sbq-chemo-hl7-transformer",
+                    "timestamp": "2026-12-02T09:58:00Z",
+                    "status": "warning",
+                    "over_1m": True,
+                }
+            ],
+            "retry_delay_kpis": {"flows_over_1m": 1, "flows_reporting": 1},
+        }
+        fake_alarm3 = [
+            {
+                "id": "chemo-failures",
+                "display_name": "ChemoCare Failures",
+                "workflow_id": "chemocare-to-mpi",
+                "status": "critical",
+                "failure_display": "7",
+                "threshold": 3,
+                "window_label": "15m",
+            }
+        ]
+        with (
+            patch("dashboard.routes.pages.get_cached_status", return_value=fake_status),
+            patch(
+                "dashboard.routes.pages.cache.multi_cached_nowait",
+                return_value=([], [], fake_alarm3, {"health_boards": [], "services": []}),
+            ),
+            patch("dashboard.routes.pages.cache.has_cached", return_value=True),
+        ):
+            response = client.get("/")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert "1 issue needs attention" in html
+        assert 'data-issue-id="flow:chemocare-to-mpi"' in html
+        assert "sbq-chemo-hl7-transformer" in html
+        assert "Alarm 3" in html
+        assert "94s" in html
+        assert "HL7ParseError" in html
+        assert 'href="/flows#flow-chemocare-to-mpi"' in html
+        assert 'href="/alarms/by-flow?flow=chemocare-to-mpi"' in html
+        assert 'href="/trace/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"' in html
+        # Healthy flow stays in the compact chip strip, not the issue feed
+        assert 'data-flow-id="phw-to-mpi"' in html
+
+    def test_api_status_includes_triage_payload(self, client: FlaskClient) -> None:
+        with (
+            patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
+            patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
+        ):
+            response = client.get("/api/status")
+        assert response.status_code == 200
+        data = response.get_json()
+        assert "triage" in data
+        assert set(data["triage"].keys()) == {"overall_health", "counts", "issues", "healthy_flows"}
+
+    def test_dashboard_js_preserves_keyboard_focus_during_triage_poll(self) -> None:
+        js_path = Path(app_module.__file__).resolve().parent / "static" / "js" / "dashboard.js"
+        js = js_path.read_text(encoding="utf-8")
+        assert "function captureTriageFocus()" in js
+        assert "function restoreTriageFocus(saved)" in js
+        assert "nextFeedHtml !== lastTriageFeedHtml" in js
+        assert "restoreTriageFocus(savedFocus);" in js
+
+    def test_help_page_renders_live_thresholds_without_azure_calls(self, client: FlaskClient) -> None:
+        with (
+            patch.object(app_module.config, "QUEUE_WARNING_THRESHOLD", 12),
+            patch.object(app_module.config, "QUEUE_CRITICAL_THRESHOLD", 64),
+            patch.object(app_module.config, "DLQ_WARNING_THRESHOLD", 2),
+            patch(
+                "dashboard.services.status_builder.get_namespace_snapshot",
+                side_effect=AssertionError("/help should not query Service Bus"),
+            ),
+        ):
+            response = client.get("/help")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert "Help & Operations Runbook" in html
+        assert 'id="help-search"' in html
+        assert "≥ 12" in html
+        assert "≥ 64" in html
+        assert "≥ 2" in html
+        assert 'id="section-runbook"' in html
+        assert 'id="section-alarms"' in html
+        assert "e.key !== 'Escape'" in html
+        assert "anotherDialogOpen()" in html
+        assert "hidden.bs.offcanvas" in html
+        assert ".help-toc-links a[href^=\"#\"]" in html
+
+    def test_contextual_help_offcanvas_tailors_content_per_page(self, client: FlaskClient) -> None:
+        with (
+            patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
+            patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
+        ):
+            overview_html = client.get("/").get_data(as_text=True)
+        with patch("dashboard.routes.pages.cache.cached_nowait", return_value=EMPTY_NAMESPACE_SNAPSHOT):
+            sb_html = client.get("/service-bus").get_data(as_text=True)
+
+        for html in (overview_html, sb_html):
+            assert 'id="help-toggle"' in html
+            assert 'id="dashboard-help-offcanvas"' in html
+
+        assert "Overview — Exception-First Triage" in overview_html
+        assert 'href="/help#section-overview"' in overview_html
+        assert "Service Bus Inventory" in sb_html
+        assert 'href="/help#section-service-bus"' in sb_html
 
     def test_shared_css_defines_used_classes_and_variables(self) -> None:
         css_path = Path(app_module.__file__).resolve().parent / "static" / "css" / "style.css"
