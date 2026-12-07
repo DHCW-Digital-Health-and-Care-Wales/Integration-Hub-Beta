@@ -525,61 +525,6 @@ dev = [
 ]
 
 [[package]]
-name = "fhir-sender"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "azure-core" },
-    { name = "azure-identity" },
-    { name = "azure-servicebus" },
-    { name = "event-logger-lib" },
-    { name = "health-check-lib" },
-    { name = "message-bus-lib" },
-    { name = "metric-sender-lib" },
-    { name = "otel-lib" },
-    { name = "processor-manager-lib" },
-    { name = "requests" },
-    { name = "setuptools" },
-    { name = "urllib3" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "bandit" },
-    { name = "coverage" },
-    { name = "mypy" },
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "types-requests" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "azure-core", specifier = ">=1.38.0" },
-    { name = "azure-identity", specifier = "==1.23.0" },
-    { name = "azure-servicebus", specifier = "==7.14.3" },
-    { name = "event-logger-lib", directory = "../../shared_libs/event_logger_lib" },
-    { name = "health-check-lib", directory = "../../shared_libs/health_check_lib" },
-    { name = "message-bus-lib", directory = "../../shared_libs/message_bus_lib" },
-    { name = "metric-sender-lib", directory = "../../shared_libs/metric_sender_lib" },
-    { name = "otel-lib", directory = "../../shared_libs/otel_lib" },
-    { name = "processor-manager-lib", directory = "../../shared_libs/processor_manager_lib" },
-    { name = "requests", specifier = ">=2.32.0" },
-    { name = "setuptools", specifier = ">=84.1.0" },
-    { name = "urllib3", specifier = ">=2.8.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "bandit", specifier = "==1.9.2" },
-    { name = "coverage", specifier = ">=7.6.0" },
-    { name = "mypy", specifier = "==1.18.2" },
-    { name = "pytest", specifier = ">=8.3.0" },
-    { name = "ruff", specifier = "==0.14.9" },
-    { name = "types-requests" },
-]
-
-[[package]]
 name = "health-check-lib"
 version = "0.1.0"
 source = { directory = "../../shared_libs/health_check_lib" }
@@ -1299,6 +1244,63 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/42/f2/05f29bc3913aea15eb670be136045bf5c5bbf4b99ecb839da9b422bb2c85/requests-oauthlib-2.0.0.tar.gz", hash = "sha256:b3dffaebd884d8cd778494369603a9e7b58d29111bf6b41bdc2dcd87203af4e9", size = 55650, upload-time = "2024-03-22T20:32:29.939Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3b/5d/63d4ae3b9daea098d5d6f5da83984853c1bbacd5dc826764b249fe119d24/requests_oauthlib-2.0.0-py2.py3-none-any.whl", hash = "sha256:7dd8a5c40426b779b0868c404bdef9768deccf22749cde15852df527e6269b36", size = 24179, upload-time = "2024-03-22T20:32:28.055Z" },
+]
+
+[[package]]
+name = "rest-sender"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "azure-core" },
+    { name = "azure-identity" },
+    { name = "azure-servicebus" },
+    { name = "event-logger-lib" },
+    { name = "health-check-lib" },
+    { name = "message-bus-lib" },
+    { name = "metric-sender-lib" },
+    { name = "otel-lib" },
+    { name = "processor-manager-lib" },
+    { name = "pyjwt", extra = ["crypto"] },
+    { name = "requests" },
+    { name = "setuptools" },
+    { name = "urllib3" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "bandit" },
+    { name = "coverage" },
+    { name = "mypy" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "types-requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "azure-core", specifier = ">=1.38.0" },
+    { name = "azure-identity", specifier = "==1.23.0" },
+    { name = "azure-servicebus", specifier = "==7.14.3" },
+    { name = "event-logger-lib", directory = "../../shared_libs/event_logger_lib" },
+    { name = "health-check-lib", directory = "../../shared_libs/health_check_lib" },
+    { name = "message-bus-lib", directory = "../../shared_libs/message_bus_lib" },
+    { name = "metric-sender-lib", directory = "../../shared_libs/metric_sender_lib" },
+    { name = "otel-lib", directory = "../../shared_libs/otel_lib" },
+    { name = "processor-manager-lib", directory = "../../shared_libs/processor_manager_lib" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10.0" },
+    { name = "requests", specifier = ">=2.32.0" },
+    { name = "setuptools", specifier = ">=84.1.0" },
+    { name = "urllib3", specifier = ">=2.8.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "bandit", specifier = "==1.9.2" },
+    { name = "coverage", specifier = ">=7.6.0" },
+    { name = "mypy", specifier = "==1.18.2" },
+    { name = "pytest", specifier = ">=8.3.0" },
+    { name = "ruff", specifier = "==0.14.9" },
+    { name = "types-requests" },
 ]
 
 [[package]]

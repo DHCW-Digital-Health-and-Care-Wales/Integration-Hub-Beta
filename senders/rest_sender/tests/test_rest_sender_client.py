@@ -1,20 +1,35 @@
+import base64
+import json
 import unittest
 from typing import Any, Optional
 from unittest.mock import MagicMock
 
 import requests
 
-from fhir_sender.auth import ApiKeyAuth
-from fhir_sender.errors import (
+from rest_sender.app_config import PROFILE_CDR_HL7_B64, PROFILE_FHIR_ASYNC
+from rest_sender.auth import ApiKeyAuth
+from rest_sender.errors import (
     AuthorizationDeliveryError,
     PermanentDeliveryError,
     TransientDeliveryError,
 )
-from fhir_sender.fhir_sender_client import FhirSenderClient
+from rest_sender.rest_sender_client import RestSenderClient
+from rest_sender.rest_sender_client import logger as client_logger
 
 ENDPOINT = "https://wpas-fhir.example.test/fhir/r4/$process-message"
 STATUS = "https://wpas-fhir.example.test/fhir/r4/status/12345"
 BUNDLE = '{"resourceType":"Bundle","type":"message"}'
+
+CDR_ENDPOINT = "https://sit.api.nhs.wales/cdr/hl7v2/v0"
+SAMPLE_HL7 = "MSH|^~\\&|WDS|WDS|CDR|CDR|20260401120000||ADT^A28|MSG001|P|2.5\rPID|1||9999999999^^^NHS||SECRET^PATIENT"
+CDR_SUCCESS_BODY = {
+    "name": "projects/p/locations/europe-west2/datasets/d/hl7V2Stores/s/messages/msg-123",
+    "data": base64.b64encode(SAMPLE_HL7.encode("utf-8")).decode("ascii"),
+    "messageType": "ADT",
+    "createTime": "2026-04-01T12:00:01Z",
+    "patientIds": [{"value": "9999999999", "type": "NHS"}],
+    "schematizedData": {"data": "SENSITIVE_PII_NAME"},
+}
 
 
 def _response(status: int, headers: Optional[dict[str, str]] = None, body: Optional[Any] = None) -> MagicMock:
@@ -35,7 +50,7 @@ def _outcome(severity: str, text: str = "detail") -> dict[str, Any]:
     return {"resourceType": "OperationOutcome", "issue": [issue]}
 
 
-class FhirSenderClientTests(unittest.TestCase):
+class RestSenderClientFhirTests(unittest.TestCase):
     def setUp(self) -> None:
         self.session = MagicMock(spec=requests.Session)
         self.sleeps: list[float] = []
@@ -48,9 +63,9 @@ class FhirSenderClientTests(unittest.TestCase):
         self.sleeps.append(seconds)
         self.clock += seconds
 
-    def _client(self, **kwargs: Any) -> FhirSenderClient:
-        return FhirSenderClient(
-            ENDPOINT, ApiKeyAuth("key"), session=self.session,
+    def _client(self, **kwargs: Any) -> RestSenderClient:
+        return RestSenderClient(
+            ENDPOINT, ApiKeyAuth("key"), profile=PROFILE_FHIR_ASYNC, session=self.session,
             sleep=self._sleep, monotonic=self._monotonic, **kwargs,
         )
 
@@ -168,7 +183,7 @@ class FhirSenderClientTests(unittest.TestCase):
         auth.headers.return_value = {"Authorization": "Bearer t"}
         auth.invalidate.return_value = True
         self.session.request.side_effect = [_response(401), _response(401)]
-        client = FhirSenderClient(ENDPOINT, auth, session=self.session, sleep=self._sleep)
+        client = RestSenderClient(ENDPOINT, auth, session=self.session, sleep=self._sleep)
 
         with self.assertRaises(AuthorizationDeliveryError):
             client.send_bundle(BUNDLE)
@@ -217,8 +232,85 @@ class FhirSenderClientTests(unittest.TestCase):
 
     def test_plain_http_requires_explicit_opt_in(self) -> None:
         with self.assertRaises(ValueError):
-            FhirSenderClient("http://localhost/$process-message", ApiKeyAuth("key"))
-        FhirSenderClient("http://localhost/$process-message", ApiKeyAuth("key"), allow_insecure_http=True)
+            RestSenderClient("http://localhost/$process-message", ApiKeyAuth("key"))
+        RestSenderClient("http://localhost/$process-message", ApiKeyAuth("key"), allow_insecure_http=True)
+
+
+class RestSenderClientCdrTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.session = MagicMock(spec=requests.Session)
+        self.auth = MagicMock()
+        self.auth.headers.return_value = {"Authorization": "Bearer apigee-token"}
+        self.auth.invalidate.return_value = True
+        self.sleeps: list[float] = []
+
+    def _client(self, **kwargs: Any) -> RestSenderClient:
+        return RestSenderClient(
+            CDR_ENDPOINT,
+            self.auth,
+            profile=PROFILE_CDR_HL7_B64,
+            session=self.session,
+            sleep=lambda s: self.sleeps.append(s),
+            **kwargs,
+        )
+
+    def test_encodes_hl7_as_base64_json_and_redacts_pii_from_logs(self) -> None:
+        self.session.request.return_value = _response(
+            200,
+            headers={"x-request-id": "req-abc-123"},
+            body=CDR_SUCCESS_BODY,
+        )
+
+        with self.assertLogs(client_logger, level="INFO") as logs:
+            self._client().send(SAMPLE_HL7)
+
+        call = self.session.request.call_args
+        self.assertEqual(call.args, ("POST", CDR_ENDPOINT))
+        self.assertEqual(call.kwargs["headers"]["Content-Type"], "application/json")
+        self.assertEqual(call.kwargs["headers"]["Accept"], "application/json")
+        self.assertEqual(call.kwargs["headers"]["Authorization"], "Bearer apigee-token")
+        self.assertFalse(call.kwargs["allow_redirects"])
+
+        sent_body = json.loads(call.kwargs["data"].decode("utf-8"))
+        self.assertEqual(base64.b64decode(sent_body["message"]["data"]).decode("utf-8"), SAMPLE_HL7)
+
+        combined_logs = "\n".join(logs.output)
+        self.assertIn("req-abc-123", combined_logs)
+        self.assertIn("messages/msg-123", combined_logs)
+        self.assertIn("ADT", combined_logs)
+        # PII MUST NOT be logged
+        self.assertNotIn("9999999999", combined_logs)
+        self.assertNotIn("SECRET^PATIENT", combined_logs)
+        self.assertNotIn("SENSITIVE_PII_NAME", combined_logs)
+
+    def test_missing_name_in_200_response_is_transient(self) -> None:
+        for body in (None, {}, {"name": ""}, ["not-a-dict"]):
+            with self.subTest(body=body):
+                self.session.request.side_effect = [_response(200, body=body)]
+                with self.assertRaises(TransientDeliveryError):
+                    self._client().send(SAMPLE_HL7)
+
+    def test_401_refreshes_token_once_and_succeeds(self) -> None:
+        self.session.request.side_effect = [
+            _response(401),
+            _response(200, body=CDR_SUCCESS_BODY),
+        ]
+        self._client().send(SAMPLE_HL7)
+        self.assertEqual(self.session.request.call_count, 2)
+        self.auth.invalidate.assert_called_once()
+
+    def test_400_and_422_raise_permanent_error_with_sanitised_detail(self) -> None:
+        self.session.request.return_value = _response(
+            400,
+            headers={"x-request-id": "req-err-1"},
+            body={"error": {"code": 400, "message": "Invalid HL7v2 message", "status": "INVALID_ARGUMENT"}},
+        )
+        with self.assertRaises(PermanentDeliveryError) as ctx:
+            self._client().send(SAMPLE_HL7)
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertIn("req-err-1", ctx.exception.detail)
+        self.assertIn("INVALID_ARGUMENT", ctx.exception.detail)
+        self.assertEqual(self.session.request.call_count, 1)
 
 
 if __name__ == "__main__":

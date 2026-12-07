@@ -1,13 +1,16 @@
 """HTTP Mock Receiver — FastAPI application.
 
 Provides a SOAP endpoint for testing the soap_sender and soap_subscription_sender
-services locally without requiring a real downstream SOAP system, and a mock of the
-Promptly FHIR ``$process-message`` async API for testing fhir_sender.
+services locally without requiring a real downstream SOAP system, a mock of the
+Promptly FHIR ``$process-message`` async API, and a mock of the NHS Wales Apigee
+OAuth2 + CDR HL7v2 ingestion API for testing rest_sender.
 
 Endpoints:
   POST /soap                       — Accept a SOAP envelope, return ACK or fault
   POST /fhir/r4/$process-message   — Accept a FHIR message Bundle (202 + Content-Location)
   GET  /fhir/r4/status/{id}        — Poll a submitted Bundle (see fhir_handler for scenarios)
+  POST /auth/oauth/v0/token        — Mock Apigee OAuth2 jwt-bearer token endpoint
+  POST /cdr/hl7v2/v0               — Mock Apigee CDR base64 HL7v2 ingestion endpoint
   GET  /health                     — Simple liveness check
 
 Service Bus forwarding is optional.  When EGRESS_QUEUE_NAME and the relevant
@@ -26,6 +29,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
 from http_mock_receiver.app_config import AppConfig
+from http_mock_receiver.cdr_handler import handle_cdr_hl7, issue_mock_token
 from http_mock_receiver.fhir_handler import FhirMockState, MockResponse
 from http_mock_receiver.soap_handler import parse_soap_request
 from http_mock_receiver.soap_response_builder import build_ack_response, build_fault_response
@@ -142,6 +146,33 @@ def fhir_status(job_id: str) -> Response:
     result = _fhir_state.status(job_id)
     logger.info("FHIR status %s -> HTTP %d", job_id, result.status_code)
     return _fhir_response(result)
+
+
+# ── Apigee OAuth2 + CDR HL7v2 mock endpoints ─────────────────────────────
+
+@app.post("/auth/oauth/v0/token")
+async def cdr_oauth_token(request: Request) -> Response:
+    """Mock Apigee OAuth2 jwt-bearer token endpoint."""
+    raw_body = (await request.body()).decode("utf-8", errors="replace")
+    result = issue_mock_token(raw_body)
+    logger.info("CDR OAuth token request -> HTTP %d", result.status_code)
+    return JSONResponse(content=result.body, status_code=result.status_code, headers=result.headers)
+
+
+@app.post("/cdr/hl7v2/v0")
+async def cdr_hl7v2_ingest(request: Request) -> Response:
+    """Mock Apigee CDR base64 HL7v2 ingestion endpoint."""
+    raw_body = (await request.body()).decode("utf-8", errors="replace")
+    result = handle_cdr_hl7(raw_body, request.headers.get("authorization"))
+    logger.info(
+        "CDR HL7 POST — %d bytes -> HTTP %d (request_id=%s)",
+        len(raw_body),
+        result.status_code,
+        result.headers.get("x-request-id", ""),
+    )
+    if result.status_code == 200 and result.decoded_hl7 and _sb_sender:
+        _forward_to_service_bus(result.decoded_hl7, result.headers.get("x-request-id", "CDR HL7"))
+    return JSONResponse(content=result.body, status_code=result.status_code, headers=result.headers)
 
 
 # ── SOAP endpoint ─────────────────────────────────────────────────────────

@@ -1,16 +1,21 @@
-"""Client for the Promptly FHIR ``$process-message`` operation.
+"""Outbound REST sender client supporting multiple delivery profiles.
 
-Implements the IG's asynchronous pattern: POST the message Bundle, expect ``202 Accepted`` with a
-``Content-Location`` status URL, then poll that URL until it returns ``200`` (an OperationOutcome).
+Profiles:
+  - ``fhir_async``  : Promptly FHIR ``$process-message`` asynchronous pattern (POST -> 202 Accepted
+                      with ``Content-Location`` -> poll GET until 200 ``OperationOutcome``).
+  - ``cdr_hl7_b64`` : NHS Wales Apigee CDR HL7v2 ingestion (base64-encoded UTF-8 ER7 wrapped in
+                      ``{"message": {"data": "..."}}`` -> synchronous 200/201 JSON response
+                      containing a Google Cloud Healthcare ``Message`` resource ``name``).
 
-Retry policy (applies to the POST and to each status poll):
+Shared retry policy (applies to every HTTP request):
   - 429: wait for ``Retry-After`` (capped), then retry
   - 5xx / network errors / timeouts: exponential backoff, up to ``max_attempts``
   - 401: one retry with a fresh token when the auth provider supports it, otherwise fail
-  - 400 / 403 / 404 / 409 and any other 4xx: never retried
+  - 400 / 403 / 404 / 409 / 422 and any other 4xx: never retried
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import time
@@ -19,8 +24,9 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-from fhir_sender.auth import AuthProvider
-from fhir_sender.errors import (
+from rest_sender.app_config import PROFILE_CDR_HL7_B64, PROFILE_FHIR_ASYNC, VALID_PROFILES
+from rest_sender.auth import AuthProvider
+from rest_sender.errors import (
     AuthorizationDeliveryError,
     PermanentDeliveryError,
     TransientDeliveryError,
@@ -29,15 +35,17 @@ from fhir_sender.errors import (
 logger = logging.getLogger(__name__)
 
 FHIR_JSON = "application/fhir+json"
+APP_JSON = "application/json"
 MAX_DETAIL_LENGTH = 500
 ERROR_SEVERITIES = {"error", "fatal"}
 
 
-class FhirSenderClient:
+class RestSenderClient:
     def __init__(
         self,
         endpoint_url: str,
         auth: AuthProvider,
+        profile: str = PROFILE_FHIR_ASYNC,
         timeout_seconds: int = 30,
         max_attempts: int = 3,
         backoff_seconds: float = 2.0,
@@ -51,11 +59,14 @@ class FhirSenderClient:
     ) -> None:
         if max_attempts < 1:
             raise ValueError("max_attempts must be at least 1")
+        if profile not in VALID_PROFILES:
+            raise ValueError(f"Unsupported sender profile: {profile}")
         scheme = urlparse(endpoint_url).scheme.lower()
         if scheme != "https" and not (allow_insecure_http and scheme == "http"):
-            raise ValueError("FHIR endpoint must use HTTPS")
+            raise ValueError("REST endpoint must use HTTPS")
 
         self.endpoint_url = endpoint_url
+        self.profile = profile
         self._auth = auth
         self._timeout_seconds = timeout_seconds
         self._max_attempts = max_attempts
@@ -67,15 +78,22 @@ class FhirSenderClient:
         self._sleep = sleep
         self._monotonic = monotonic
 
+    def send(self, payload: str) -> None:
+        """Deliver ``payload`` using the configured delivery profile."""
+        if self.profile == PROFILE_CDR_HL7_B64:
+            self.send_cdr_hl7(payload)
+        else:
+            self.send_bundle(payload)
+
     def send_bundle(self, bundle_json: str) -> None:
-        """Submit a message Bundle and wait for Promptly to finish processing it.
+        """Submit a FHIR message Bundle and wait for Promptly to finish processing it.
 
         Raises:
-            PermanentDeliveryError: rejected by Promptly; do not retry.
+            PermanentDeliveryError: rejected by target; do not retry.
             AuthorizationDeliveryError: credentials rejected.
             TransientDeliveryError: delivery could not be confirmed.
         """
-        response = self._request("POST", self.endpoint_url, data=bundle_json.encode("utf-8"))
+        response = self._request("POST", self.endpoint_url, data=bundle_json.encode("utf-8"), media_type=FHIR_JSON)
 
         if response.status_code == 202:
             self._poll(self._resolve_status_url(response))
@@ -83,6 +101,52 @@ class FhirSenderClient:
             self._check_outcome(response)
         else:
             self._raise_for_status(response)
+
+    def send_cdr_hl7(self, hl7_message: str) -> dict[str, Any]:
+        """Submit an HL7v2 ER7 message to the Apigee CDR endpoint wrapped in base64 JSON.
+
+        Returns non-PII delivery metadata (``name``, ``messageType``, ``createTime``, ``request_id``).
+        Never logs ``data``, ``patientIds``, ``schematizedData``, or raw HL7 content.
+        """
+        encoded = base64.b64encode(hl7_message.encode("utf-8")).decode("ascii")
+        body = json.dumps({"message": {"data": encoded}}).encode("utf-8")
+        response = self._request("POST", self.endpoint_url, data=body, media_type=APP_JSON)
+
+        if response.status_code not in (200, 201):
+            self._raise_for_status(response, redact_body=True)
+
+        return self._check_cdr_response(response)
+
+    @staticmethod
+    def _check_cdr_response(response: requests.Response) -> dict[str, Any]:
+        """Validate the Google Cloud Healthcare Message JSON returned by Apigee CDR."""
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise TransientDeliveryError("CDR 200 response did not contain valid JSON") from exc
+
+        if not isinstance(body, dict):
+            raise TransientDeliveryError("CDR 200 response JSON was not an object")
+
+        name = body.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise TransientDeliveryError("CDR 200 response did not contain a non-empty 'name'")
+
+        # Extract strictly non-PII audit metadata — NEVER log data, patientIds, or schematizedData.
+        metadata = {
+            "request_id": response.headers.get("x-request-id") or response.headers.get("X-Request-Id") or "",
+            "name": name,
+            "messageType": body.get("messageType") or "",
+            "createTime": body.get("createTime") or "",
+        }
+        logger.info(
+            "CDR accepted HL7 message — request_id=%s, name=%s, messageType=%s, createTime=%s",
+            metadata["request_id"],
+            metadata["name"],
+            metadata["messageType"],
+            metadata["createTime"],
+        )
+        return metadata
 
     def _resolve_status_url(self, response: requests.Response) -> str:
         location = response.headers.get("Content-Location")
@@ -99,7 +163,7 @@ class FhirSenderClient:
     def _poll(self, status_url: str) -> None:
         deadline = self._monotonic() + self._poll_timeout_seconds
         while True:
-            response = self._request("GET", status_url, deadline=deadline)
+            response = self._request("GET", status_url, deadline=deadline, media_type=FHIR_JSON)
             if response.status_code == 200:
                 self._check_outcome(response)
                 return
@@ -117,7 +181,12 @@ class FhirSenderClient:
             self._sleep(delay)
 
     def _request(
-        self, method: str, url: str, data: Optional[bytes] = None, deadline: Optional[float] = None
+        self,
+        method: str,
+        url: str,
+        data: Optional[bytes] = None,
+        deadline: Optional[float] = None,
+        media_type: str = FHIR_JSON,
     ) -> requests.Response:
         """Send with retries; a deadline (monotonic seconds) bounds timeouts and waits so polling cannot overrun."""
         last_error = "no attempts made"
@@ -132,9 +201,9 @@ class FhirSenderClient:
                         f"Polling deadline reached before {method} could complete: {last_error}"
                     )
                 timeout = min(timeout, remaining)
-            headers = {"Accept": FHIR_JSON, **self._auth.headers()}
+            headers = {"Accept": media_type, **self._auth.headers()}
             if data is not None:
-                headers["Content-Type"] = FHIR_JSON
+                headers["Content-Type"] = media_type
 
             try:
                 response = self._session.request(
@@ -191,13 +260,13 @@ class FhirSenderClient:
         try:
             seconds = float(value)
         except ValueError:
-            return None  # HTTP-date form is not used by Promptly per the IG
+            return None
         return seconds if seconds > 0 else None
 
     @staticmethod
-    def _raise_for_status(response: requests.Response) -> None:
+    def _raise_for_status(response: requests.Response, redact_body: bool = False) -> None:
         status = response.status_code
-        detail = _summarise_outcome(response)
+        detail = _summarise_cdr_error(response) if redact_body else _summarise_outcome(response)
         if status in (401, 403):
             raise AuthorizationDeliveryError(status, detail)
         raise PermanentDeliveryError(status, detail)
@@ -218,7 +287,7 @@ class FhirSenderClient:
     def close(self) -> None:
         self._session.close()
 
-    def __enter__(self) -> "FhirSenderClient":
+    def __enter__(self) -> "RestSenderClient":
         return self
 
     def __exit__(
@@ -246,3 +315,26 @@ def _summarise_outcome(response: requests.Response) -> str:
         parts.append(f"{issue.get('severity', '?')}/{issue.get('code', '?')}: {text}".strip())
     summary = "; ".join(parts) if parts else json.dumps(body)
     return summary[:MAX_DETAIL_LENGTH]
+
+
+def _summarise_cdr_error(response: requests.Response) -> str:
+    """Extract a concise, PII-safe error summary from an Apigee / Google Cloud Healthcare error response."""
+    request_id = response.headers.get("x-request-id") or response.headers.get("X-Request-Id") or ""
+    prefix = f"[x-request-id={request_id}] " if request_id else ""
+    try:
+        body = response.json()
+    except ValueError:
+        return f"{prefix}{response.reason or 'non-JSON error response'}"[:MAX_DETAIL_LENGTH]
+
+    if isinstance(body, dict):
+        # Google Cloud Healthcare error shape: {"error": {"code": ..., "message": ..., "status": ...}}
+        err = body.get("error")
+        if isinstance(err, dict):
+            code = err.get("status") or err.get("code") or ""
+            msg = err.get("message") or ""
+            return f"{prefix}{code}: {msg}".strip(": ")[:MAX_DETAIL_LENGTH]
+        # Apigee fault shape: {"fault": {"faultstring": ...}}
+        fault = body.get("fault")
+        if isinstance(fault, dict) and fault.get("faultstring"):
+            return f"{prefix}{fault['faultstring']}"[:MAX_DETAIL_LENGTH]
+    return f"{prefix}{response.reason or 'error response'}"[:MAX_DETAIL_LENGTH]

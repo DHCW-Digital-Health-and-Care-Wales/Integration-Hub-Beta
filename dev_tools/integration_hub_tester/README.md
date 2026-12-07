@@ -198,7 +198,7 @@ inspect intermediate values at any point in the pipeline.
 |---|---|
 | **Input** | FHIR message Bundle JSON |
 | **Output** | Each HTTP request/response (POST, status polls) and the resulting Service Bus outcome (complete / dead-letter / abandon) |
-| **Underlying code** | `services/fhir_sender_plugin.py` → the real `FhirSenderClient` from `senders/fhir_sender` |
+| **Underlying code** | `services/fhir_sender_plugin.py` → the real `RestSenderClient` from `senders/rest_sender` |
 | **Notes** | Needs the **SOAP Mock Receiver (port 8080)** running — it also serves the Promptly `$process-message` mock (override the URL with `FHIR_MOCK_URL`). `Bundle.id` selects the mock scenario (`mock-400`, `mock-429-once`, …; see `mock_receivers/http_mock_receiver/README.md`). Uses short retry/poll timings so scenarios finish in seconds. |
 | **Samples** | Success, slow, error OperationOutcome, 400, status-poll 400, 401, 403, 409, 429 once, 500 once, 500 always |
 

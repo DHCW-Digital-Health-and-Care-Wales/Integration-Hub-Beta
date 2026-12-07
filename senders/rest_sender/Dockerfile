@@ -10,19 +10,19 @@ ENV UV_LINK_MODE=copy
 COPY --from=ca-certs ./*.crt /usr/local/share/ca-certificates/
 RUN update-ca-certificates
 
-WORKDIR /app/senders/fhir_sender
+WORKDIR /app/senders/rest_sender
 
 COPY --from=shared_libs . /app/shared_libs
 
 COPY pyproject.toml uv.lock ./
 RUN uv --native-tls sync --locked --no-install-project --no-dev
 
-COPY fhir_sender/ /app/senders/fhir_sender/fhir_sender/
+COPY rest_sender/ /app/senders/rest_sender/rest_sender/
 RUN uv --native-tls sync --locked --no-dev
 
-ENV PATH="/app/senders/fhir_sender/.venv/bin:$PATH"
+ENV PATH="/app/senders/rest_sender/.venv/bin:$PATH"
 
 RUN adduser -u 5678 --disabled-password --gecos "" appuser && chown -R appuser /app
 USER appuser
 
-CMD ["python", "-m", "fhir_sender.application"]
+CMD ["python", "-m", "rest_sender.application"]

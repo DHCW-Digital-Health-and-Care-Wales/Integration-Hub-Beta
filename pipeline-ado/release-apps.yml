@@ -43,6 +43,7 @@ parameters:
       - PMS WRRS IDUPD DB Sender
       - PROMS FHIR Transformer
       - PROMS FHIR Sender
+      - WDS CDR REST Sender
       - SWW Chemo HL7 Subscription Sender
       - PHW HL7 Subscription Sender
       - PHW TO MPI HL7 Sender
@@ -126,8 +127,8 @@ resources:
     - pipeline: 'PROMS FHIR Transformer - Build'
       source: 'PROMS FHIR Transformer - Build'
       trigger: none
-    - pipeline: 'FHIR Sender - Build'
-      source: 'FHIR Sender - Build'
+    - pipeline: 'REST Sender - Build'
+      source: 'REST Sender - Build'
       trigger: none
     - pipeline: 'HL7 Sender - Build'
       source: 'HL7 Sender - Build'
@@ -476,11 +477,19 @@ stages:
           appFunctionMidfix: 'wis'
           buildPipeline: 'SOAP Sender - Build'
 
-        # WPAS to PROMS Flow (container app uks-<env>-proms-fhirsender-ca)
+        # WPAS to PROMS Flow (container app uks-<env>-proms-fhirsender-ca; uses shared restsender image)
         - name: 'PROMS FHIR Sender'
-          appImageName: 'proms-fhirsender'
-          appFunctionMidfix: ''
-          buildPipeline: 'FHIR Sender - Build'
+          appImageName: 'restsender'
+          appFunctionMidfix: 'proms'
+          containerAppNameSuffix: 'proms-fhirsender'
+          buildPipeline: 'REST Sender - Build'
+
+        # WDS to CDR Flow (container app uks-<env>-wds-cdr-sndr-ca; uses shared restsender image)
+        - name: 'WDS CDR REST Sender'
+          appImageName: 'restsender'
+          appFunctionMidfix: 'wds-cdr'
+          containerAppNameSuffix: 'wds-cdr-sndr'
+          buildPipeline: 'REST Sender - Build'
 
         # RISP to WRRS Flow
         - name: 'WRRS STMSG DB Sender'
