@@ -58,12 +58,18 @@ def issue_mock_token(raw_form_body: str) -> CdrMockResult:
     )
 
 
-def handle_cdr_hl7(raw_body: str, authorization_header: str | None) -> CdrMockResult:
-    """Validate bearer auth and ``{"message": {"data": "<b64>"}}`` and return a CDR Message JSON."""
+def handle_cdr_hl7(
+    raw_body: str,
+    authorization_header: str | None,
+    api_key_header: str | None = None,
+) -> CdrMockResult:
+    """Validate bearer or API-key auth and ``{"message": {"data": "<b64>"}}`` and return a CDR Message JSON."""
     request_id = f"mock-cdr-{uuid.uuid4().hex[:12]}"
     headers = {"x-request-id": request_id}
 
-    if not authorization_header or not authorization_header.startswith("Bearer "):
+    has_bearer = bool(authorization_header and authorization_header.startswith("Bearer "))
+    has_api_key = bool(api_key_header and api_key_header.strip())
+    if not has_bearer and not has_api_key:
         return CdrMockResult(
             status_code=401,
             headers=headers,

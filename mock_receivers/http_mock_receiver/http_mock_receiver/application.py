@@ -163,10 +163,14 @@ async def cdr_oauth_token(request: Request) -> Response:
 async def cdr_hl7v2_ingest(request: Request) -> Response:
     """Mock Apigee CDR base64 HL7v2 ingestion endpoint."""
     raw_body = (await request.body()).decode("utf-8", errors="replace")
-    result = handle_cdr_hl7(raw_body, request.headers.get("authorization"))
+    auth_header = request.headers.get("authorization")
+    api_key_header = request.headers.get("x-api-key")
+    auth = "Bearer" if auth_header else ("X-API-Key" if api_key_header else "none")
+    result = handle_cdr_hl7(raw_body, auth_header, api_key_header)
     logger.info(
-        "CDR HL7 POST — %d bytes -> HTTP %d (request_id=%s)",
+        "CDR HL7 POST — %d bytes, auth=%s -> HTTP %d (request_id=%s)",
         len(raw_body),
+        auth,
         result.status_code,
         result.headers.get("x-request-id", ""),
     )

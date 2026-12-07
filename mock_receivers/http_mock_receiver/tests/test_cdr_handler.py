@@ -43,9 +43,17 @@ class CdrHandlerTests(unittest.TestCase):
         self.assertTrue(result.body["name"].startswith("projects/mock/"))
         self.assertIn("x-request-id", result.headers)
 
-    def test_handle_cdr_hl7_requires_bearer_and_valid_msh(self) -> None:
+    def test_handle_cdr_hl7_accepts_api_key_auth(self) -> None:
+        encoded = base64.b64encode(SAMPLE_HL7.encode("utf-8")).decode("ascii")
+        body = json.dumps({"message": {"data": encoded}})
+        result = handle_cdr_hl7(body, None, "local-dev-key")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.decoded_hl7, SAMPLE_HL7)
+
+    def test_handle_cdr_hl7_requires_auth_and_valid_msh(self) -> None:
         encoded = base64.b64encode(SAMPLE_HL7.encode("utf-8")).decode("ascii")
         self.assertEqual(handle_cdr_hl7(json.dumps({"message": {"data": encoded}}), None).status_code, 401)
+        self.assertEqual(handle_cdr_hl7(json.dumps({"message": {"data": encoded}}), None, "   ").status_code, 401)
         bad_hl7 = base64.b64encode(b"PID|1||no-msh").decode("ascii")
         self.assertEqual(handle_cdr_hl7(json.dumps({"message": {"data": bad_hl7}}), "Bearer tok").status_code, 400)
 
