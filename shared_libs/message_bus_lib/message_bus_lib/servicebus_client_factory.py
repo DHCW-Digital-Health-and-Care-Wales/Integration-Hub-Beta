@@ -237,15 +237,17 @@ class ServiceBusClientFactory:
     def close(self) -> None:
         """Close the sender ServiceBusClient and any isolated receiver ServiceBusClients."""
         with self._client_lock:
-            if self.servicebus_client:
-                self.servicebus_client.close()
-            for receiver_client in list(self._receiver_clients.values()):
-                try:
-                    receiver_client.close()
-                except Exception as exc:
-                    self.logger.warning("Failed to close receiver ServiceBusClient: %s", exc)
-            self._receiver_clients.clear()
-            self.logger.debug("ServiceBusClientFactory closed")
+            try:
+                if self.servicebus_client:
+                    self.servicebus_client.close()
+            finally:
+                for receiver_client in list(self._receiver_clients.values()):
+                    try:
+                        receiver_client.close()
+                    except Exception as exc:
+                        self.logger.warning("Failed to close receiver ServiceBusClient: %s", exc)
+                self._receiver_clients.clear()
+                self.logger.debug("ServiceBusClientFactory closed")
 
     def __enter__(self) -> "ServiceBusClientFactory":
         return self

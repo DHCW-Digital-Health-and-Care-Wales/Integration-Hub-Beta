@@ -264,5 +264,24 @@ class TestServiceBusClientFactorySenderRecovery(unittest.TestCase):
         rebuilt_queue_rx_client.close.assert_called_once()
         sub_rx_client.close.assert_called_once()
 
+    @patch("message_bus_lib.servicebus_client_factory.ServiceBusClient")
+    def test_close_still_closes_receiver_clients_when_sender_close_raises(
+        self, mock_sb_cls: MagicMock
+    ) -> None:
+        """Receiver clients must still be closed even if closing the sender client raises."""
+        rx_client_1 = MagicMock(name="rx_client_1")
+        rx_client_2 = MagicMock(name="rx_client_2")
+        mock_sb_cls.from_connection_string.side_effect = [rx_client_1, rx_client_2]
+
+        self.factory.create_message_receiver_client("in-queue")
+        self.factory.create_subscription_receiver_client("in-topic", "sub-1")
+        self.mock_sb_client.close.side_effect = RuntimeError("sender close failed")
+
+        with self.assertRaisesRegex(RuntimeError, "sender close failed"):
+            self.factory.close()
+
+        rx_client_1.close.assert_called_once()
+        rx_client_2.close.assert_called_once()
+
 if __name__ == "__main__":
     unittest.main()
