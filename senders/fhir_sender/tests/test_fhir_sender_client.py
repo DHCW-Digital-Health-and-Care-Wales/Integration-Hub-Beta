@@ -109,11 +109,13 @@ class FhirSenderClientTests(unittest.TestCase):
 
     def test_status_url_from_body_is_used_when_header_missing(self) -> None:
         self.session.request.side_effect = [
-            _response(202, body={"status": "Accepted", "statusUrl": STATUS}),
+            _response(202, body={"status": "Accepted", "traceId": "abc-123", "statusUrl": STATUS}),
             _response(200, body=_outcome("information")),
         ]
-        self._client().send_bundle(BUNDLE)
+        with self.assertLogs("fhir_sender.fhir_sender_client", level="INFO") as logs:
+            self._client().send_bundle(BUNDLE)
         self.assertEqual(self.session.request.call_args_list[1].args, ("GET", STATUS))
+        self.assertIn("traceId: abc-123", logs.output[0])
 
     def test_status_url_from_body_on_other_host_is_rejected(self) -> None:
         self.session.request.side_effect = [_response(202, body={"statusUrl": "https://evil.test/status/1"})]
@@ -139,6 +141,7 @@ class FhirSenderClientTests(unittest.TestCase):
         with self.assertRaises(PermanentDeliveryError) as ctx:
             self._client().send_bundle(BUNDLE)
         self.assertIn("VALIDATION_FAILED", ctx.exception.detail)
+        self.assertIn("traceId 12345", ctx.exception.detail)
         self.assertIn("Bad slice", ctx.exception.detail)
 
     def test_promptly_wrapper_failed_status_without_error_issues_is_permanent(self) -> None:
