@@ -128,7 +128,7 @@ def validate_hl7_message(
         message = parse_message(er7_message, validation_level=validation_level, find_groups=True)
     except (HL7apyException, ValueError) as error:
         logger.error("HL7 message failed validation during parsing (%s)", type(error).__name__)
-        raise Hl7MessageValidationError("HL7 message could not be parsed for validation") from error
+        raise Hl7MessageValidationError("HL7 message could not be parsed for validation") from None
 
     errors, warnings = _collect_hl7apy_validation_results(message)
 

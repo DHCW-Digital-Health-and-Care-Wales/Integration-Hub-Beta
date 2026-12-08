@@ -236,6 +236,31 @@ class TestMessageProcessor(unittest.TestCase):
         mock_sender.send_message.assert_not_called()
         mock_event_logger.log_message_failed.assert_called_once()
 
+    def test_dead_letter_message_propagates_even_when_failure_logging_raises(self) -> None:
+        mock_sender = MagicMock()
+        mock_event_logger = MagicMock()
+        mock_event_logger.log_message_failed.side_effect = RuntimeError("App Insights unavailable")
+        dlq_error = DeadLetterMessage(
+            reason="UnsupportedTriggerEvent",
+            description="Trigger A08 is not supported",
+        )
+
+        with self.assertRaises(DeadLetterMessage) as ctx:
+            process_message(
+                message=self._build_message("MSH|^~\\&|WDS||WIS||20260101||ADT^A08|1|P|2.5\r"),
+                sender_client=mock_sender,
+                event_logger=mock_event_logger,
+                transform=MagicMock(side_effect=dlq_error),
+                transformer_display_name="WDS",
+                received_audit_text="WDS received",
+                processed_audit_text_builder=lambda msg: "WDS processed",
+                failed_audit_text="WDS failed",
+            )
+
+        self.assertIs(ctx.exception, dlq_error)
+        mock_sender.send_message.assert_not_called()
+        mock_event_logger.log_message_failed.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

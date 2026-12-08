@@ -1,5 +1,6 @@
 import os
 import tempfile
+import traceback
 import unittest
 from typing import Any
 from unittest import mock
@@ -45,8 +46,13 @@ class ValidateHl7MessageStrictTests(unittest.TestCase):
                 validate_hl7_message(INVALID_NM_VALUE_MESSAGE, validation_level=VALIDATION_LEVEL.STRICT)
 
         self.assertIn("could not be parsed for validation", str(ctx.exception))
+        self.assertIsNone(ctx.exception.__cause__)
+        self.assertTrue(ctx.exception.__suppress_context__)
+        formatted_tb = "".join(traceback.format_exception(ctx.exception))
         self.assertNotIn("G9999999", str(ctx.exception))
         self.assertNotIn("W99999", str(ctx.exception))
+        self.assertNotIn("G9999999", formatted_tb)
+        self.assertNotIn("W99999", formatted_tb)
         joined_logs = "\n".join(logs.output)
         self.assertIn("HL7 message failed validation during parsing", joined_logs)
         self.assertNotIn("G9999999", joined_logs)
@@ -125,8 +131,12 @@ class ValidateHl7MessageTolerantTests(unittest.TestCase):
                 validate_hl7_message(raw_corrupt, validation_level=VALIDATION_LEVEL.TOLERANT)
 
         self.assertIn("could not be parsed for validation", str(ctx.exception))
+        self.assertIsNone(ctx.exception.__cause__)
+        self.assertTrue(ctx.exception.__suppress_context__)
+        formatted_tb = "".join(traceback.format_exception(ctx.exception))
         for pii in ("DOE", "JOHN", "NHS1234567890"):
             self.assertNotIn(pii, str(ctx.exception))
+            self.assertNotIn(pii, formatted_tb)
             self.assertNotIn(pii, "\n".join(logs.output))
 
 

@@ -84,9 +84,12 @@ def process_message(
         )
         logger.error(error_msg)
 
-        event_logger.log_message_failed(
-            message_body, error_msg, failed_audit_text, correlation_id=correlation_id_opt
-        )
+        try:
+            event_logger.log_message_failed(
+                message_body, error_msg, failed_audit_text, correlation_id=correlation_id_opt
+            )
+        except Exception as log_err:
+            logger.warning("Failed to record dead-letter failure audit event: %s", log_err)
 
         raise
 
