@@ -71,6 +71,17 @@ class TestServiceBusClientFactoryClose(unittest.TestCase):
         call_kwargs = mock_sb_cls.from_connection_string.call_args[1]
         self.assertIn("keep_alive", call_kwargs)
 
+    @patch("message_bus_lib.servicebus_client_factory.ServiceBusClient")
+    def test_rebuild_servicebus_client_skips_when_already_replaced(self, mock_sb_cls: MagicMock) -> None:
+        stale_client = MagicMock()
+        current_client = self.factory.servicebus_client
+
+        result = self.factory._rebuild_servicebus_client(expected_client=stale_client)
+
+        self.assertIs(result, current_client)
+        self.mock_sb_client.close.assert_not_called()
+        mock_sb_cls.from_connection_string.assert_not_called()
+
 class TestCreateMessageStoreClient(unittest.TestCase):
     """Tests for ServiceBusClientFactory.create_message_store_client."""
 

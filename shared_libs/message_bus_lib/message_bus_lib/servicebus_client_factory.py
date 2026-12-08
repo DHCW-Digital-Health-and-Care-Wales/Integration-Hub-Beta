@@ -1,5 +1,6 @@
 import logging
 import os
+import threading
 from types import TracebackType
 from typing import Optional, Union
 
@@ -39,6 +40,7 @@ class ServiceBusClientFactory:
     def __init__(self, config: ConnectionConfig):
         self.logger = logging.getLogger(__name__)
         self.config = config
+        self._client_lock = threading.Lock()
         self.servicebus_client = self._build_service_bus_client()
 
     def _build_service_bus_client(self) -> ServiceBusClient:
@@ -73,12 +75,14 @@ class ServiceBusClientFactory:
         )
 
     def _rebuild_queue_sender(self, queue_name: str) -> ServiceBusSender:
-        self._rebuild_servicebus_client()
-        return self.servicebus_client.get_queue_sender(queue_name=queue_name)
+        with self._client_lock:
+            client = self._rebuild_servicebus_client_locked()
+            return client.get_queue_sender(queue_name=queue_name)
 
     def _rebuild_topic_sender(self, topic_name: str) -> ServiceBusSender:
-        self._rebuild_servicebus_client()
-        return self.servicebus_client.get_topic_sender(topic_name=topic_name)
+        with self._client_lock:
+            client = self._rebuild_servicebus_client_locked()
+            return client.get_topic_sender(topic_name=topic_name)
 
     def create_message_receiver_client(
         self, queue_name: str, session_id: Optional[Union[str, ServiceBusSessionFilter]] = None
@@ -110,8 +114,23 @@ class ServiceBusClientFactory:
             recreate_sb_client=self._rebuild_servicebus_client,
         )
 
-    def _rebuild_servicebus_client(self) -> ServiceBusClient:
-        """Replace the underlying ServiceBusClient with a fresh instance."""
+    def _rebuild_servicebus_client(
+        self, expected_client: Optional[ServiceBusClient] = None
+    ) -> ServiceBusClient:
+        """Replace the underlying ServiceBusClient with a fresh instance under a lock.
+
+        If ``expected_client`` is supplied and another thread has already replaced
+        ``self.servicebus_client``, returns the already-rebuilt client instead of tearing it down.
+        """
+        with self._client_lock:
+            return self._rebuild_servicebus_client_locked(expected_client=expected_client)
+
+    def _rebuild_servicebus_client_locked(
+        self, expected_client: Optional[ServiceBusClient] = None
+    ) -> ServiceBusClient:
+        if expected_client is not None and self.servicebus_client is not expected_client:
+            return self.servicebus_client
+
         try:
             if self.servicebus_client:
                 self.servicebus_client.close()
@@ -142,9 +161,10 @@ class ServiceBusClientFactory:
 
     def close(self) -> None:
         """Close the underlying ServiceBusClient."""
-        if self.servicebus_client:
-            self.servicebus_client.close()
-            self.logger.debug("ServiceBusClientFactory closed")
+        with self._client_lock:
+            if self.servicebus_client:
+                self.servicebus_client.close()
+                self.logger.debug("ServiceBusClientFactory closed")
 
     def __enter__(self) -> "ServiceBusClientFactory":
         return self
