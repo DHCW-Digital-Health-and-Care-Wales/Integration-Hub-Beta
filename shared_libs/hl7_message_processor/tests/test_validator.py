@@ -1,5 +1,6 @@
 import os
 import tempfile
+import traceback
 import unittest
 from typing import Any
 from unittest import mock
@@ -36,14 +37,26 @@ VALID_ADT_A05_WITH_TABLE_WARNING = (
 
 
 class ValidateHl7MessageStrictTests(unittest.TestCase):
-    def test_invalid_nm_value_is_logged_and_does_not_raise(self) -> None:
-        # hl7apy's parse-time exception text embeds the raw offending value, so it must never be
-        # raised/returned to the caller - only logged. No NACK content is built from this exception;
-        # the caller already produces its own generic NACK independently.
+    def test_invalid_nm_value_raises_pii_safe_validation_error(self) -> None:
+        # hl7apy's parse-time exception text embeds the raw offending value, so a static PII-safe
+        # Hl7MessageValidationError must be raised (failing closed) without leaking raw field data
+        # into either the exception message or the log output.
         with self.assertLogs("hl7_message_processor.validator", level="ERROR") as logs:
-            validate_hl7_message(INVALID_NM_VALUE_MESSAGE, validation_level=VALIDATION_LEVEL.STRICT)
+            with self.assertRaises(Hl7MessageValidationError) as ctx:
+                validate_hl7_message(INVALID_NM_VALUE_MESSAGE, validation_level=VALIDATION_LEVEL.STRICT)
 
-        self.assertTrue(any("HL7 message failed validation" in message for message in logs.output))
+        self.assertIn("could not be parsed for validation", str(ctx.exception))
+        self.assertIsNone(ctx.exception.__cause__)
+        self.assertTrue(ctx.exception.__suppress_context__)
+        formatted_tb = "".join(traceback.format_exception(ctx.exception))
+        self.assertNotIn("G9999999", str(ctx.exception))
+        self.assertNotIn("W99999", str(ctx.exception))
+        self.assertNotIn("G9999999", formatted_tb)
+        self.assertNotIn("W99999", formatted_tb)
+        joined_logs = "\n".join(logs.output)
+        self.assertIn("HL7 message failed validation during parsing", joined_logs)
+        self.assertNotIn("G9999999", joined_logs)
+        self.assertNotIn("W99999", joined_logs)
 
     def test_valid_message_passes(self) -> None:
         with self.assertLogs("hl7_message_processor.validator", level="INFO") as logs:
@@ -110,6 +123,21 @@ class ValidateHl7MessageTolerantTests(unittest.TestCase):
     def test_on_warning_callback_is_optional(self) -> None:
         # Must not raise even though the message produces a warning and no callback is supplied.
         validate_hl7_message(VALID_ADT_A05_WITH_TABLE_WARNING, validation_level=VALIDATION_LEVEL.TOLERANT)
+
+    def test_unparseable_message_raises_pii_safe_validation_error(self) -> None:
+        raw_corrupt = "NOT_AN_HL7_MESSAGE|DOE^JOHN^NHS1234567890"
+        with self.assertLogs("hl7_message_processor.validator", level="ERROR") as logs:
+            with self.assertRaises(Hl7MessageValidationError) as ctx:
+                validate_hl7_message(raw_corrupt, validation_level=VALIDATION_LEVEL.TOLERANT)
+
+        self.assertIn("could not be parsed for validation", str(ctx.exception))
+        self.assertIsNone(ctx.exception.__cause__)
+        self.assertTrue(ctx.exception.__suppress_context__)
+        formatted_tb = "".join(traceback.format_exception(ctx.exception))
+        for pii in ("DOE", "JOHN", "NHS1234567890"):
+            self.assertNotIn(pii, str(ctx.exception))
+            self.assertNotIn(pii, formatted_tb)
+            self.assertNotIn(pii, "\n".join(logs.output))
 
 
 class ValidateHl7MessageReportFileCleanupTests(unittest.TestCase):

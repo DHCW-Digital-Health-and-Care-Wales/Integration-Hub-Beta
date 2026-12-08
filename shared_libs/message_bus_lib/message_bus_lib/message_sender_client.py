@@ -1,4 +1,5 @@
 import logging
+import time
 from threading import Lock
 from types import TracebackType
 from typing import Any, Callable, Dict, Optional, Sequence
@@ -14,6 +15,7 @@ from otel_lib import inject_trace_context
 logger = logging.getLogger(__name__)
 
 MAX_SERVICE_BUS_RETRIES = 3
+RETRY_BACKOFF_BASE_SECONDS = 0.25
 
 
 class MessageSenderClient:
@@ -78,21 +80,34 @@ class MessageSenderClient:
             message_id=message_id,
         )
 
-        last_error = None
-        for _ in range(MAX_SERVICE_BUS_RETRIES):
+        last_error: Optional[Exception] = None
+        for attempt in range(MAX_SERVICE_BUS_RETRIES):
             try:
                 # Acquire lock to ensure thread-safe access to the sender
                 with self._lock:
                     self.sender.send_messages(message)
                 logger.debug("Message sent successfully to: %s", self.message_destination)
                 return
-            except OperationTimeoutError:
-                continue
             except MessageSizeExceededError:
                 raise
+            except OperationTimeoutError as e:
+                last_error = e
+                logger.warning(
+                    "Service Bus send timed out for '%s' (attempt %d/%d): %s",
+                    self.message_destination,
+                    attempt + 1,
+                    MAX_SERVICE_BUS_RETRIES,
+                    e,
+                )
             except ServiceBusError as e:
                 last_error = e
-                continue
+                logger.warning(
+                    "Service Bus error sending to '%s' (attempt %d/%d): %s",
+                    self.message_destination,
+                    attempt + 1,
+                    MAX_SERVICE_BUS_RETRIES,
+                    e,
+                )
             except Exception as e:
                 if self._is_stale_amqp_sender_error(e):
                     logger.warning(
@@ -103,7 +118,11 @@ class MessageSenderClient:
                     if self._try_recreate_sender():
                         continue
                 raise
-        if last_error:
+
+            if attempt + 1 < MAX_SERVICE_BUS_RETRIES:
+                time.sleep(RETRY_BACKOFF_BASE_SECONDS * (2**attempt))
+
+        if last_error is not None:
             raise last_error
 
     def send_text_message(
