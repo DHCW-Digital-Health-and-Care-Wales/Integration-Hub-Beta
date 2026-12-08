@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from azure.servicebus import ServiceBusMessage
+from message_bus_lib.dead_letter import DeadLetterMessage
 
 from transformer_base_lib.message_processor import process_message
 
@@ -182,6 +183,58 @@ class TestMessageProcessor(unittest.TestCase):
         # The default (HL7) behaviour is unchanged for transformers that do not override the hooks
         self.assertFalse(result)
         self.assertEqual(mock_event_logger.log_message_failed.call_args[0][2], "Unexpected processing error")
+
+    def test_dead_letter_message_from_transform_logs_and_propagates(self) -> None:
+        mock_sender = MagicMock()
+        mock_event_logger = MagicMock()
+        dlq_error = DeadLetterMessage(
+            reason="UnsupportedTriggerEvent",
+            description="Trigger A08 is not supported",
+        )
+
+        with self.assertRaises(DeadLetterMessage) as ctx:
+            process_message(
+                message=self._build_message("MSH|^~\\&|WDS||WIS||20260101||ADT^A08|1|P|2.5\r"),
+                sender_client=mock_sender,
+                event_logger=mock_event_logger,
+                transform=MagicMock(side_effect=dlq_error),
+                transformer_display_name="WDS",
+                received_audit_text="WDS received",
+                processed_audit_text_builder=lambda msg: "WDS processed",
+                failed_audit_text="WDS failed",
+            )
+
+        self.assertIs(ctx.exception, dlq_error)
+        mock_sender.send_message.assert_not_called()
+        mock_event_logger.log_message_failed.assert_called_once()
+        failed_args = mock_event_logger.log_message_failed.call_args[0]
+        self.assertIn("UnsupportedTriggerEvent", failed_args[1])
+        self.assertIn("Trigger A08 is not supported", failed_args[1])
+        self.assertEqual(failed_args[2], "WDS failed")
+
+    def test_dead_letter_message_from_parse_input_propagates(self) -> None:
+        mock_sender = MagicMock()
+        mock_event_logger = MagicMock()
+        transform = MagicMock()
+        dlq_error = DeadLetterMessage(reason="MalformedPayload", description="Cannot parse payload")
+
+        with self.assertRaises(DeadLetterMessage) as ctx:
+            process_message(
+                message=self._build_message("<broken"),
+                sender_client=mock_sender,
+                event_logger=mock_event_logger,
+                transform=transform,
+                transformer_display_name="TestTransformer",
+                received_audit_text="Test received",
+                processed_audit_text_builder=lambda msg: "Test processed",
+                failed_audit_text="Test failed",
+                parse_input=MagicMock(side_effect=dlq_error),
+            )
+
+        self.assertIs(ctx.exception, dlq_error)
+        transform.assert_not_called()
+        mock_sender.send_message.assert_not_called()
+        mock_event_logger.log_message_failed.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from azure.servicebus import ServiceBusMessage
 from event_logger_lib import EventLogger
 from hl7apy.core import Message
 from hl7apy.parser import parse_message
+from message_bus_lib.dead_letter import DeadLetterMessage
 from message_bus_lib.message_sender_client import MessageSenderClient
 from message_bus_lib.metadata_utils import correlation_id_for_logger, extract_metadata, get_metadata_log_values
 
@@ -75,6 +76,19 @@ def process_message(
         )
 
         return True
+
+    except DeadLetterMessage as dlq_err:
+        error_msg = (
+            f"Dead-lettering {transformer_display_name} message "
+            f"(reason={dlq_err.reason}): {dlq_err.description}"
+        )
+        logger.error(error_msg)
+
+        event_logger.log_message_failed(
+            message_body, error_msg, failed_audit_text, correlation_id=correlation_id_opt
+        )
+
+        raise
 
     except ValueError as e:
         error_msg = f"Failed to transform {transformer_display_name} message: {e}"
