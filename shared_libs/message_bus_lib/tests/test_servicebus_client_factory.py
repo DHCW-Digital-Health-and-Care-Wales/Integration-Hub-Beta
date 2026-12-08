@@ -182,40 +182,87 @@ class TestServiceBusClientFactorySenderRecovery(unittest.TestCase):
         self.assertIs(sender, replacement_sender)
 
     @patch("message_bus_lib.servicebus_client_factory.ServiceBusClient")
-    def test_receiver_and_sender_recovering_from_same_client_trigger_single_rebuild(
+    def test_two_senders_recovering_from_same_client_trigger_single_rebuild(
         self, mock_sb_cls: MagicMock
     ) -> None:
-        """When both a receiver and a sender fail on the same ServiceBusClient, only the first
+        """When two senders fail on the same sender ServiceBusClient, only the first
         recovery rebuilds it and the second reuses the replacement without closing it."""
         replacement_client_1 = MagicMock()
         replacement_client_2 = MagicMock()
-        replacement_sender_1 = MagicMock()
-        replacement_sender_2 = MagicMock()
-        replacement_client_1.get_queue_sender.return_value = replacement_sender_1
-        replacement_client_2.get_queue_sender.return_value = replacement_sender_2
+        replacement_sender_a1 = MagicMock()
+        replacement_sender_b1 = MagicMock()
+        replacement_sender_b2 = MagicMock()
+        replacement_client_1.get_queue_sender.side_effect = [replacement_sender_a1, replacement_sender_b1]
+        replacement_client_2.get_queue_sender.return_value = replacement_sender_b2
         mock_sb_cls.from_connection_string.side_effect = [replacement_client_1, replacement_client_2]
 
-        receiver = self.factory.create_message_receiver_client("in-queue")
-        sender = self.factory.create_queue_sender_client("out-queue")
-        self.assertIsNotNone(receiver._recreate_sb_client)
-        self.assertIsNotNone(sender._recreate_sender)
+        sender_a = self.factory.create_queue_sender_client("egress-queue")
+        sender_b = self.factory.create_queue_sender_client("store-queue")
+        self.assertIsNotNone(sender_a._recreate_sender)
+        self.assertIsNotNone(sender_b._recreate_sender)
 
-        # 1. Receiver recovers first -> closes original client, builds replacement_client_1.
-        rebuilt_for_receiver = receiver._recreate_sb_client()  # type: ignore[misc]
-        self.assertIs(rebuilt_for_receiver, replacement_client_1)
+        # 1. sender_a recovers first -> closes original client, builds replacement_client_1.
+        rebuilt_a = sender_a._recreate_sender()  # type: ignore[misc]
+        self.assertIs(rebuilt_a, replacement_sender_a1)
         self.mock_sb_client.close.assert_called_once()
 
-        # 2. Sender recovers from the SAME original client -> must reuse replacement_client_1, NOT close it!
-        rebuilt_sender = sender._recreate_sender()  # type: ignore[misc]
-        self.assertIs(rebuilt_sender, replacement_sender_1)
+        # 2. sender_b recovers from the SAME original client -> must reuse replacement_client_1, NOT close it.
+        rebuilt_b = sender_b._recreate_sender()  # type: ignore[misc]
+        self.assertIs(rebuilt_b, replacement_sender_b1)
         replacement_client_1.close.assert_not_called()
         self.assertEqual(mock_sb_cls.from_connection_string.call_count, 1)
 
-        # 3. Later, if replacement_client_1 itself goes stale, sender's next recovery DOES rebuild to client_2.
-        rebuilt_sender_again = sender._recreate_sender()  # type: ignore[misc]
-        self.assertIs(rebuilt_sender_again, replacement_sender_2)
+        # 3. Later, if replacement_client_1 itself goes stale, sender_b's next recovery DOES rebuild to client_2.
+        rebuilt_b_again = sender_b._recreate_sender()  # type: ignore[misc]
+        self.assertIs(rebuilt_b_again, replacement_sender_b2)
         replacement_client_1.close.assert_called_once()
         self.assertEqual(mock_sb_cls.from_connection_string.call_count, 2)
+
+    @patch("message_bus_lib.servicebus_client_factory.ServiceBusClient")
+    def test_sender_recovery_is_isolated_from_receiver_clients_and_close_cleans_all(
+        self, mock_sb_cls: MagicMock
+    ) -> None:
+        """Receiver clients use dedicated ServiceBusClient instances so sender recovery cannot
+        tear down an active receiver while its AutoLockRenewer thread is running."""
+        queue_rx_client = MagicMock(name="queue_rx_client")
+        sub_rx_client = MagicMock(name="sub_rx_client")
+        rebuilt_sender_client = MagicMock(name="rebuilt_sender_client")
+        rebuilt_queue_rx_client = MagicMock(name="rebuilt_queue_rx_client")
+        mock_sb_cls.from_connection_string.side_effect = [
+            queue_rx_client,
+            sub_rx_client,
+            rebuilt_sender_client,
+            rebuilt_queue_rx_client,
+        ]
+
+        queue_receiver = self.factory.create_message_receiver_client("in-queue", session_id="sess-1")
+        sub_receiver = self.factory.create_subscription_receiver_client("in-topic", "sub-1")
+        sender = self.factory.create_queue_sender_client("out-queue")
+
+        self.assertIs(queue_receiver.sb_client, queue_rx_client)
+        self.assertIs(sub_receiver.sb_client, sub_rx_client)
+        self.assertIsNot(queue_receiver.sb_client, self.factory.servicebus_client)
+        self.assertIsNot(sub_receiver.sb_client, self.factory.servicebus_client)
+
+        # Sender recovery rebuilds only the sender client; neither receiver client is touched.
+        sender._recreate_sender()  # type: ignore[misc]
+        self.mock_sb_client.close.assert_called_once()
+        self.assertIs(self.factory.servicebus_client, rebuilt_sender_client)
+        queue_rx_client.close.assert_not_called()
+        sub_rx_client.close.assert_not_called()
+
+        # Receiver recovery replaces only its own isolated client; sender & other receiver are untouched.
+        rebuilt_rx = queue_receiver._recreate_sb_client()  # type: ignore[misc]
+        self.assertIs(rebuilt_rx, rebuilt_queue_rx_client)
+        queue_rx_client.close.assert_called_once()
+        rebuilt_sender_client.close.assert_not_called()
+        sub_rx_client.close.assert_not_called()
+
+        # Factory close cleans up the current sender client AND all active isolated receiver clients.
+        self.factory.close()
+        rebuilt_sender_client.close.assert_called_once()
+        rebuilt_queue_rx_client.close.assert_called_once()
+        sub_rx_client.close.assert_called_once()
 
 if __name__ == "__main__":
     unittest.main()
