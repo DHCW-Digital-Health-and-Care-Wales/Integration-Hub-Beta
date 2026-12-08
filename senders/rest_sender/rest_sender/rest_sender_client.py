@@ -108,8 +108,15 @@ class RestSenderClient:
         Returns non-PII delivery metadata (``name``, ``messageType``, ``createTime``, ``request_id``).
         Never logs ``data``, ``patientIds``, ``schematizedData``, or raw HL7 content.
         """
-        encoded = base64.b64encode(hl7_message.encode("utf-8")).decode("ascii")
+        raw_bytes = hl7_message.encode("utf-8")
+        encoded = base64.b64encode(raw_bytes).decode("ascii")
         body = json.dumps({"message": {"data": encoded}}).encode("utf-8")
+        logger.info(
+            "Sending Base64-encoded HL7 to CDR — raw_bytes=%d, base64_chars=%d, json_bytes=%d",
+            len(raw_bytes),
+            len(encoded),
+            len(body),
+        )
         response = self._request("POST", self.endpoint_url, data=body, media_type=APP_JSON)
 
         if response.status_code not in (200, 201):

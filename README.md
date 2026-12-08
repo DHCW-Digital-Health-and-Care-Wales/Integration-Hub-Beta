@@ -308,7 +308,7 @@ Each service can be configured through environment files in the `local/` directo
 - `phw-hl7-server.env`
 - `env/transformers/phw-hl7-transformer.env`
 - `mpi-hl7-sender.env`
-- `mpi-hl7-mock-receiver.env` (`local/env/mock_receivers/`)
+- `mpi-hl7-topic-mock-receiver.env` (`local/env/mock_receivers/`)
 - And profile-specific configurations...
 
 ## Security & Compliance

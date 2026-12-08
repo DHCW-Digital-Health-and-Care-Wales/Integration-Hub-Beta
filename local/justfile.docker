@@ -11,7 +11,7 @@
 # 4. Build a profile:                 just --file justfile.docker build phw-to-mpi
 # 5. Start services:                  just --file justfile.docker start phw-to-mpi
 # 6. Send a test message:             just --file justfile.docker send test_message.hl7
-# 7. View logs:                       just --file justfile.docker logs mpi-hl7-mock-receiver
+# 7. View logs:                       just --file justfile.docker logs mpi-hl7-topic-mock-receiver
 # 8. Stop all services:               just --file justfile.docker stop
 #
 # Available Profiles:
@@ -48,7 +48,7 @@ set windows-shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-Command"]
 # wildcard (it's treated as a literal, nonexistent profile name). To operate on
 # containers across every profile (e.g. `logs`, `stop`), every real profile must
 # be passed explicitly.
-all_profiles_flags := "--profile phw-to-mpi --profile lims-to-mpi --profile lims-to-wrrs --profile lims-to-trrr --profile lims-to-trrr-update --profile lims-to-trrr-merge --profile lims-to-trrr-mllp --profile pms-to-mpi --profile cav-pms-to-wcrs --profile cav-pms-to-wrrs --profile paris-to-mpi --profile chemo-to-mpi --profile pims-to-mpi --profile mosaiq-to-mpi --profile wds-to-mpi --profile wds-to-cdr --profile wpas-to-proms --profile rest-to-mpi --profile risp-to-mpi --profile risp-to-wrrs --profile hl7-rest --profile mpi-to-topic --profile topic-mock-receiver --profile lookup --profile dashboard --profile everything"
+all_profiles_flags := "--profile phw-to-mpi --profile lims-to-mpi --profile lims-to-wrrs --profile lims-to-trrr --profile lims-to-trrr-update --profile lims-to-trrr-merge --profile lims-to-trrr-mllp --profile pms-to-mpi --profile cav-pms-to-wcrs --profile cav-pms-to-wrrs --profile paris-to-mpi --profile chemo-to-mpi --profile pims-to-mpi --profile mosaiq-to-mpi --profile wds-to-mpi --profile wds-to-cdr --profile wpas-to-proms --profile rest-to-mpi --profile risp-to-mpi --profile risp-to-wrrs --profile hl7-rest --profile mpi-to-topic --profile topic-mock-receiver --profile queue-mock-receiver --profile lookup --profile dashboard --profile everything"
 
 # Default MLLP port for sending HL7 messages
 default_port := "2575"
