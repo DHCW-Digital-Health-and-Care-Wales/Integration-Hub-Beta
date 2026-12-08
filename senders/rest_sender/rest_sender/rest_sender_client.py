@@ -238,7 +238,12 @@ class RestSenderClient:
                 attempt += 1
                 continue
             if status >= 500:
-                last_error = f"HTTP {status}: {_summarise_outcome(response)}"
+                detail = (
+                    _summarise_cdr_error(response)
+                    if self.profile == PROFILE_CDR_HL7_B64
+                    else _summarise_outcome(response)
+                )
+                last_error = f"HTTP {status}: {detail}"
                 logger.warning("%s %s returned %d (attempt %d/%d)", method, url, status, attempt, self._max_attempts)
                 self._backoff(attempt, deadline)
                 attempt += 1
@@ -325,7 +330,11 @@ def _summarise_outcome(response: requests.Response) -> str:
 
 
 def _summarise_cdr_error(response: requests.Response) -> str:
-    """Extract a concise, PII-safe error summary from an Apigee / Google Cloud Healthcare error response."""
+    """Extract a concise, PII-safe error summary from an Apigee / Google Cloud Healthcare error response.
+
+    Omit free-text fields (``error.message``, ``fault.faultstring``) because they can echo
+    rejected patient identifiers or HL7 fields; retain only request IDs and structured status/code values.
+    """
     request_id = response.headers.get("x-request-id") or response.headers.get("X-Request-Id") or ""
     prefix = f"[x-request-id={request_id}] " if request_id else ""
     try:
@@ -334,14 +343,17 @@ def _summarise_cdr_error(response: requests.Response) -> str:
         return f"{prefix}{response.reason or 'non-JSON error response'}"[:MAX_DETAIL_LENGTH]
 
     if isinstance(body, dict):
-        # Google Cloud Healthcare error shape: {"error": {"code": ..., "message": ..., "status": ...}}
+        # Google Cloud Healthcare error shape: {"error": {"code": ..., "status": ..., "message": ...}}
         err = body.get("error")
         if isinstance(err, dict):
-            code = err.get("status") or err.get("code") or ""
-            msg = err.get("message") or ""
-            return f"{prefix}{code}: {msg}".strip(": ")[:MAX_DETAIL_LENGTH]
-        # Apigee fault shape: {"fault": {"faultstring": ...}}
+            status_code = err.get("status") or err.get("code")
+            if status_code:
+                return f"{prefix}{status_code}"[:MAX_DETAIL_LENGTH]
+        # Apigee fault shape: {"fault": {"faultstring": ..., "detail": {"errorcode": ...}}}
         fault = body.get("fault")
-        if isinstance(fault, dict) and fault.get("faultstring"):
-            return f"{prefix}{fault['faultstring']}"[:MAX_DETAIL_LENGTH]
+        if isinstance(fault, dict):
+            detail = fault.get("detail")
+            error_code = detail.get("errorcode") if isinstance(detail, dict) else None
+            if error_code:
+                return f"{prefix}{error_code}"[:MAX_DETAIL_LENGTH]
     return f"{prefix}{response.reason or 'error response'}"[:MAX_DETAIL_LENGTH]

@@ -250,7 +250,7 @@ class RestSenderClientCdrTests(unittest.TestCase):
             self.auth,
             profile=PROFILE_CDR_HL7_B64,
             session=self.session,
-            sleep=lambda s: self.sleeps.append(s),
+            sleep=self.sleeps.append,
             **kwargs,
         )
 
@@ -303,14 +303,58 @@ class RestSenderClientCdrTests(unittest.TestCase):
         self.session.request.return_value = _response(
             400,
             headers={"x-request-id": "req-err-1"},
-            body={"error": {"code": 400, "message": "Invalid HL7v2 message", "status": "INVALID_ARGUMENT"}},
+            body={
+                "error": {
+                    "code": 400,
+                    "message": "Invalid HL7v2 message for 9999999999 SECRET^PATIENT",
+                    "status": "INVALID_ARGUMENT",
+                }
+            },
         )
         with self.assertRaises(PermanentDeliveryError) as ctx:
             self._client().send(SAMPLE_HL7)
         self.assertEqual(ctx.exception.status_code, 400)
         self.assertIn("req-err-1", ctx.exception.detail)
         self.assertIn("INVALID_ARGUMENT", ctx.exception.detail)
+        self.assertNotIn("9999999999", ctx.exception.detail)
+        self.assertNotIn("SECRET^PATIENT", ctx.exception.detail)
         self.assertEqual(self.session.request.call_count, 1)
+
+    def test_apigee_fault_omits_faultstring_and_retains_errorcode(self) -> None:
+        self.session.request.return_value = _response(
+            403,
+            headers={"x-request-id": "req-fault-1"},
+            body={
+                "fault": {
+                    "faultstring": "Rejected payload 9999999999 SECRET^PATIENT",
+                    "detail": {"errorcode": "oauth.v2.InvalidAccessToken"},
+                }
+            },
+        )
+        with self.assertRaises(AuthorizationDeliveryError) as ctx:
+            self._client().send(SAMPLE_HL7)
+        self.assertIn("req-fault-1", ctx.exception.detail)
+        self.assertIn("oauth.v2.InvalidAccessToken", ctx.exception.detail)
+        self.assertNotIn("9999999999", ctx.exception.detail)
+        self.assertNotIn("SECRET^PATIENT", ctx.exception.detail)
+
+    def test_5xx_redacts_echoed_pii_from_transient_error(self) -> None:
+        raw_500 = _response(500, headers={"x-request-id": "req-5xx-raw"})
+        raw_500.text = f"Internal error echoing {SAMPLE_HL7}"
+        json_500 = _response(
+            502,
+            headers={"x-request-id": "req-5xx-json"},
+            body={"echoed": SAMPLE_HL7, "patient": "SECRET^PATIENT"},
+        )
+        for response, expected_req_id in ((raw_500, "req-5xx-raw"), (json_500, "req-5xx-json")):
+            with self.subTest(request_id=expected_req_id):
+                self.session.request.return_value = response
+                with self.assertRaises(TransientDeliveryError) as ctx:
+                    self._client(max_attempts=1).send(SAMPLE_HL7)
+                msg = str(ctx.exception)
+                self.assertIn(expected_req_id, msg)
+                self.assertNotIn("9999999999", msg)
+                self.assertNotIn("SECRET^PATIENT", msg)
 
 
 if __name__ == "__main__":

@@ -57,6 +57,13 @@ class CdrHandlerTests(unittest.TestCase):
         bad_hl7 = base64.b64encode(b"PID|1||no-msh").decode("ascii")
         self.assertEqual(handle_cdr_hl7(json.dumps({"message": {"data": bad_hl7}}), "Bearer tok").status_code, 400)
 
+    def test_handle_cdr_hl7_rejects_non_object_envelope_with_400(self) -> None:
+        for raw_body in ('{"message":"invalid"}', '{"message":[1]}', '{"message":null}', "[1]"):
+            with self.subTest(raw_body=raw_body):
+                result = handle_cdr_hl7(raw_body, "Bearer tok")
+                self.assertEqual(result.status_code, 400)
+                self.assertEqual(result.body["error"]["status"], "INVALID_ARGUMENT")
+
 
 if __name__ == "__main__":
     unittest.main()

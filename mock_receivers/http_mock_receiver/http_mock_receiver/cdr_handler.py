@@ -85,7 +85,8 @@ def handle_cdr_hl7(
             body={"error": {"code": 400, "message": "Body is not valid JSON", "status": "INVALID_ARGUMENT"}},
         )
 
-    encoded = (payload.get("message") or {}).get("data") if isinstance(payload, dict) else None
+    message = payload.get("message") if isinstance(payload, dict) else None
+    encoded = message.get("data") if isinstance(message, dict) else None
     if not isinstance(encoded, str) or not encoded.strip():
         return CdrMockResult(
             status_code=400,

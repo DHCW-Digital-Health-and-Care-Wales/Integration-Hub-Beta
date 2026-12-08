@@ -441,7 +441,7 @@
                     "Properties": {
                       "FilterType": "Sql",
                       "SqlFilter": {
-                        "SqlExpression": "user.MessageType = 'A31' OR user.MessageType = 'A28'"
+                        "SqlExpression": "sys.SessionId = 'wds' AND user.MessageType IN ('A28', 'A31')"
                       }
                     }
                   }
