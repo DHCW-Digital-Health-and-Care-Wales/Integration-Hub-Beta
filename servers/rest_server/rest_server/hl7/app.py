@@ -18,11 +18,18 @@ logger = logging.getLogger(__name__)
 
 LifespanFactory = Callable[[FastAPI], AbstractAsyncContextManager[None]]
 
-# Headroom above ``max_request_size_bytes`` for the JSON wrapper (``{"messageContent": "..."}``)
-# and JSON string escaping (e.g. ``\r`` -> ``\\r``, ``"`` -> ``\\"``). Exact decoded-content
-# size enforcement still runs inside ``receive_hl7_message``.
+# Worst-case UTF-8 expansion in valid JSON: 1 ASCII byte can be escaped as ``\u0041`` (6 bytes).
+# Combined with wrapper headroom for ``{"messageContent": "..."}``, this prevents false-positive
+# wire rejections on Unicode-escaped payloads while still bounding memory before JSON parsing.
+# Exact decoded-content size enforcement still runs inside ``receive_hl7_message``.
+JSON_ESCAPE_EXPANSION_FACTOR = 6
 JSON_ENVELOPE_OVERHEAD_BYTES = 4096
 _BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
+
+
+def max_hl7_wire_body_bytes(max_request_size_bytes: int) -> int:
+    """Return the raw HTTP wire-size cap corresponding to a decoded ``max_request_size_bytes`` limit."""
+    return max_request_size_bytes * JSON_ESCAPE_EXPANSION_FACTOR + JSON_ENVELOPE_OVERHEAD_BYTES
 
 
 class _BodyTooLargeError(Exception):
@@ -122,7 +129,7 @@ def create_hl7_app(context: Hl7RuntimeContext, lifespan: Optional[LifespanFactor
     app.include_router(messages.router)
     app.add_middleware(
         _BodySizeLimitMiddleware,
-        max_body_bytes=context.config.max_request_size_bytes * 2 + JSON_ENVELOPE_OVERHEAD_BYTES,
+        max_body_bytes=max_hl7_wire_body_bytes(context.config.max_request_size_bytes),
     )
 
     return app

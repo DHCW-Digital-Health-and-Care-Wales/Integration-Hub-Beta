@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 from fastapi.testclient import TestClient
 from starlette.types import Message
 
-from rest_server.hl7.app import JSON_ENVELOPE_OVERHEAD_BYTES, create_hl7_app
+from rest_server.hl7.app import JSON_ENVELOPE_OVERHEAD_BYTES, create_hl7_app, max_hl7_wire_body_bytes
 from tests.hl7.helpers import VALID_ER7_MESSAGE, build_test_context, make_config
 
 
@@ -85,7 +85,7 @@ class MessageRouteTests(unittest.TestCase):
     def test_oversize_content_length_rejected_before_body_is_read(self) -> None:
         context, sender, _, _ = build_test_context(config=make_config(max_request_size_bytes=100))
         app = create_hl7_app(context)
-        wire_limit = 100 * 2 + JSON_ENVELOPE_OVERHEAD_BYTES
+        wire_limit = max_hl7_wire_body_bytes(100)
 
         status = 0
         response_body = bytearray()
@@ -165,7 +165,7 @@ class MessageRouteTests(unittest.TestCase):
 
         asyncio.run(run())
         self.assertEqual(status, 400)
-        self.assertEqual(chunks_read, 3)  # Exceeded wire limit (4296) on 3rd 2 KB chunk, aborted early
+        self.assertEqual(chunks_read, 3)  # Exceeded wire limit (4696) on 3rd 2 KB chunk, aborted early
         payload = json.loads(response_body.decode("utf-8"))
         self.assertEqual(payload["StatusCode"], 400)
         sender.send_text_message.assert_not_called()
@@ -175,6 +175,27 @@ class MessageRouteTests(unittest.TestCase):
         client, sender, _ = self._client(config=make_config(max_request_size_bytes=exact_limit))
         response = client.post("/hl7MessageReceiver", json={"messageContent": VALID_ER7_MESSAGE})
         self.assertEqual(response.status_code, 201)
+        sender.send_text_message.assert_called_once()
+
+    def test_unicode_escaped_message_within_decoded_limit_passes_wire_middleware(self) -> None:
+        """A message with heavy \\uXXXX escaping whose wire size exceeds 2x must still succeed."""
+        # Pad with a valid NTE comment so 6x JSON Unicode escaping comfortably exceeds 2x + 4 KiB.
+        padded_er7 = f"{VALID_ER7_MESSAGE}\rNTE|1||{'A' * 1500}"
+        exact_limit = len(padded_er7.encode("utf-8"))
+        escaped_content = "".join(f"\\u{ord(ch):04x}" for ch in padded_er7)
+        raw_json = f'{{"messageContent":"{escaped_content}"}}'.encode("utf-8")
+
+        self.assertGreater(len(raw_json), exact_limit * 2 + JSON_ENVELOPE_OVERHEAD_BYTES)
+        self.assertLessEqual(len(raw_json), max_hl7_wire_body_bytes(exact_limit))
+
+        client, sender, _ = self._client(config=make_config(max_request_size_bytes=exact_limit))
+        response = client.post(
+            "/hl7MessageReceiver",
+            content=raw_json,
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertIn("MSA|AA|MSGID12345", response.text)
         sender.send_text_message.assert_called_once()
 
 
