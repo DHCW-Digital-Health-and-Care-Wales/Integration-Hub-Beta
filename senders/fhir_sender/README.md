@@ -10,10 +10,14 @@ Service Bus queue (post-transform FHIR Bundle, e.g. from xml_fhir_proms_transfor
         ↓
   fhir_sender
         ↓  POST [base]/$process-message   (application/fhir+json)
-  Promptly  → 202 Accepted + Content-Location
-        ↓  GET status URL (honours Retry-After) until 200 + OperationOutcome
+  Promptly  → 202 Accepted + status URL (Content-Location header, or statusUrl in the JSON body)
+        ↓  GET status URL (honours Retry-After) until processing completes
   fhir_sender → Service Bus complete / abandon / dead-letter
 ```
+
+The status endpoint may return a bare OperationOutcome (IG) or Promptly's wrapper
+(`status`, `details.currentStage`, `details.operationOutcome`). With the wrapper, polling continues
+until `currentStage` is `COMPLETE`; an error OperationOutcome or a `*FAILED` status is a permanent rejection.
 
 ## Outcome handling
 
