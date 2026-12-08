@@ -116,19 +116,19 @@ def validate_hl7_message(
     caller's responsibility to redact it first if that's a requirement for its logging destination).
 
     If ``er7_message`` can't be parsed at all, hl7apy's own exception text may embed the raw
-    offending value, so it is only logged (never raised) and this function returns without running
-    the rest of validation.
+    offending value, so a static PII-safe ``Hl7MessageValidationError`` is raised (and only the
+    exception class name is logged) rather than silently passing validation or exposing raw values.
 
     Raises:
-        Hl7MessageValidationError: on any error-level violation reported by hl7apy's ``validate()``
-            pass, message is every error joined with "\\n" (PII-safe - never includes raw field
-            values).
+        Hl7MessageValidationError: on parse failure or any error-level violation reported by
+            hl7apy's ``validate()`` pass; the message is PII-safe and never includes raw field
+            values.
     """
     try:
         message = parse_message(er7_message, validation_level=validation_level, find_groups=True)
     except (HL7apyException, ValueError) as error:
-        logger.error("HL7 message failed validation: %s", error)
-        return
+        logger.error("HL7 message failed validation during parsing (%s)", type(error).__name__)
+        raise Hl7MessageValidationError("HL7 message could not be parsed for validation") from None
 
     errors, warnings = _collect_hl7apy_validation_results(message)
 
