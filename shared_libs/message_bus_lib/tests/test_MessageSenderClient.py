@@ -2,7 +2,7 @@ import threading
 import time
 import unittest
 from typing import Any, Callable, List, Sequence
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call, patch
 
 from azure.servicebus import ServiceBusMessage
 from azure.servicebus.exceptions import (
@@ -48,16 +48,35 @@ class TestMessageSenderClient(unittest.TestCase):
         messge_sent = self.service_bus_sender_client.send_messages.call_args[0][0]
         self.assertEqual(messge_sent.session_id, session_id)
 
-    def test_send_message_retries_on_failure(self) -> None:
+    @patch("message_bus_lib.message_sender_client.time.sleep")
+    def test_send_message_retries_and_raises_on_operation_timeout(self, mock_sleep: MagicMock) -> None:
         # Arrange
         message = b"Test Message"
-        self.service_bus_sender_client.send_messages = MagicMock(side_effect=OperationTimeoutError())
+        self.service_bus_sender_client.send_messages = MagicMock(
+            side_effect=OperationTimeoutError(message="Send timed out")
+        )
+
+        # Act & Assert
+        with self.assertRaises(OperationTimeoutError):
+            self.message_sender_client.send_message(message)
+
+        self.assertEqual(self.service_bus_sender_client.send_messages.call_count, 3)
+        self.assertEqual(mock_sleep.call_args_list, [call(0.25), call(0.5)])
+
+    @patch("message_bus_lib.message_sender_client.time.sleep")
+    def test_send_message_succeeds_after_transient_operation_timeout(self, mock_sleep: MagicMock) -> None:
+        # Arrange
+        message = b"Test Message"
+        self.service_bus_sender_client.send_messages = MagicMock(
+            side_effect=[OperationTimeoutError(message="Transient timeout"), None]
+        )
 
         # Act
         self.message_sender_client.send_message(message)
 
         # Assert
-        self.assertEqual(len(self.service_bus_sender_client.send_messages.mock_calls), 3)
+        self.assertEqual(self.service_bus_sender_client.send_messages.call_count, 2)
+        mock_sleep.assert_called_once_with(0.25)
 
     def test_exit_service_bus_sender_client_closed(self) -> None:
         # Arrange
@@ -208,7 +227,8 @@ class TestMessageSenderClient(unittest.TestCase):
         # Verify it does not retry for MessageSizeExceededError
         self.assertEqual(self.service_bus_sender_client.send_messages.call_count, 1)
 
-    def test_send_message_raises_service_bus_error_after_retries(self) -> None:
+    @patch("message_bus_lib.message_sender_client.time.sleep")
+    def test_send_message_raises_service_bus_error_after_retries(self, mock_sleep: MagicMock) -> None:
         # Arrange
         message = b"Test Message"
         self.service_bus_sender_client.send_messages = MagicMock(side_effect=ServiceBusError("Connection failed"))
@@ -217,8 +237,9 @@ class TestMessageSenderClient(unittest.TestCase):
         with self.assertRaises(ServiceBusError):
             self.message_sender_client.send_message(message)
 
-        # Verify it retried 3 times (MAX_SERVICE_BUS_RETRIES)
+        # Verify it retried 3 times (MAX_SERVICE_BUS_RETRIES) with exponential backoff
         self.assertEqual(self.service_bus_sender_client.send_messages.call_count, 3)
+        self.assertEqual(mock_sleep.call_args_list, [call(0.25), call(0.5)])
 
     def test_send_message_recreates_sender_on_stale_amqp_error(self) -> None:
         # Arrange
