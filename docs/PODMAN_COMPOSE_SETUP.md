@@ -99,7 +99,7 @@ podman-compose -f ./docker-compose.yml --profile phw-to-mpi up -d
 | PHW HL7 Server | `phw-hl7-server` | **Healthy** | 0.0.0.0:2575 |
 | PHW HL7 Transformer | `phw-hl7-transformer` | **Healthy** | - |
 | MPI HL7 Sender | `mpi-hl7-sender` | **Healthy** | - |
-| MPI HL7 Mock Receiver | `mpi-hl7-mock-receiver` | Up | 0.0.0.0:2576 |
+| MPI HL7 Topic Mock Receiver | `mpi-hl7-topic-mock-receiver` | **Healthy** | 0.0.0.0:2581 |
 | Bus Watch | `bus-watch-server` | Up | 127.0.0.1:8080 |
 | Message Store Service | `message-store-service` | **Healthy** | - |
 
