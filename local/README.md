@@ -44,7 +44,7 @@ Common tasks for local development:
 | Start PHW integration flow            | `just start phw-to-mpi`                                        |
 | Start all profiles                    | `docker compose --profile "*" up -d`                           |
 | View live logs (all services)         | `just logs`                                                    |
-| View logs for specific service        | `just logs mpi-hl7-mock-receiver`                              |
+| View logs for specific service        | `just logs mpi-hl7-topic-mock-receiver`                            |
 | Send test HL7 message                 | `just send ./sample_messages/phw-to-mpi.sample.hl7`            |
 | Send test HL7 message to a given port | `just send ./sample_messages/chemocare-to-mpi.sample.hl7 2578` |
 | Run the message replay job            | `just run replay`                                              |
@@ -305,8 +305,9 @@ Each profile starts a complete integration flow with all required services:
 | **risp-to-mpi**  | risp-hl7-rest-server, core-reference-hl7-transformer, risp-mpi-hl7-sender, mpi-hl7-topic-mock-receiver, sb-emulator | RISP HL7-over-REST ingress to MPI integration flow (WRDS-based PID field translation via core-reference-hl7-transformer, also fans out to WRRS) |
 | **risp-to-wrrs** | risp-hl7-rest-server, wrrs-stmsg-dbsender, mock-db-receiver, sqledge, sb-emulator | RISP HL7-over-REST ingress to WRRS SQL database delivery (stored procedure `dbo.prQueueMessage` in `DRS`); the database is the `mock_receivers/db_mock_receiver` SQL Server mock (see its README for scenarios) |
 | **wpas-to-proms** | wpas-rest-server, proms-fhir-transformer, fhir-sender, promptly-mock-receiver, bus-watch, sb-emulator | WPAS XML (`POST /ingest` on port 8084) → FHIR message Bundle → Promptly. `promptly-mock-receiver` (host port 8086) mocks Promptly's async `$process-message` API; set `Bundle.id` to `mock-…` to trigger failure scenarios (see `mock_receivers/http_mock_receiver/README.md`) |
-| **mpi-to-topic** | mpi-hl7-server, mpi-hl7-chemo-sender                                                        | MPI to outbound SWW Chemocare integration flow                                                    |
-| **topic-mock-receiver** | mpi-hl7-topic-mock-receiver, sb-emulator                                             | Standalone topic-publishing HL7 mock receiver (hl7_topic_mock_receiver); not wired into any flow yet, runs independently for verification |
+| **mpi-to-topic** | mpi-hl7-server, mpi-hl7-chemo-sender, mpi-hl7-topic-mock-receiver                           | MPI to outbound SWW Chemocare integration flow                                                    |
+| **topic-mock-receiver** | mpi-hl7-topic-mock-receiver, sb-emulator                                             | Standalone topic-publishing HL7 mock receiver (hl7_topic_mock_receiver), the MLLP target for every flow; runs independently for verification |
+| **queue-mock-receiver** | mpi-hl7-mock-receiver, sb-emulator                                               | Legacy queue-based HL7 mock receiver (hl7_mock_receiver); not used by any flow, opt-in only |
 | **dashboard**    | cosmos-emulator                                                                              | Azure Cosmos DB emulator backing the NOC dashboard, which is run on the host via `uv run flask`   |
 
 Note that `sb-emulator` and `sqledge` have no profile and always start with any profile. Most integration flows (excluding DB/TRRR profiles that stay within the Service Bus emulator's 10-connection limit, `hl7-rest`, `topic-mock-receiver`, `lookup`, and `dashboard`) also start `bus-watch` (`http://localhost:8080`) for inspecting queue contents.
@@ -333,9 +334,9 @@ Each service is configured via a corresponding `.env` file in the `local/` direc
 | **env/message_processing/message-replay-job.env**    | Message Replay Job          | `REPLAY_BATCH_ID`, `PRIORITY_QUEUE_NAME`, `SQL_SERVER`, `SQL_DATABASE`                |
 | **env/senders/mpi-hl7-sender.env**        | MPI HL7 Sender              | `INGRESS_TOPIC_NAME`, `INGRESS_SUBSCRIPTION_NAME`, `RECEIVER_MLLP_HOST=mpi-hl7-topic-mock-receiver`, `MAX_MESSAGES_PER_MINUTE=30` |
 | **env/senders/risp-mpi-hl7-sender.env**   | RISP HL7 Sender             | `INGRESS_TOPIC_NAME`, `INGRESS_SUBSCRIPTION_NAME`, `INGRESS_SESSION_ID`, `RECEIVER_MLLP_HOST=mpi-hl7-topic-mock-receiver` |
-| **env/mock_receivers/mpi-hl7-mock-receiver.env** | MPI Mock Receiver (queue-based; only used by mpi-to-topic now) | `PORT=2576`, `EGRESS_QUEUE_NAME`                             |
-| **env/mock_receivers/mpi-hl7-topic-mock-receiver.env** | MPI Topic Mock Receiver (destination for mpi-hl7-sender and lims-mpi-hl7-sender) | `PORT=2581`, `EGRESS_TOPIC_NAME`, `EGRESS_SESSION_ID` |
-| **env/senders/mpi-hl7-chemo-sender.env**   | MPI HL7 Subscription Sender | `INGRESS_TOPIC_NAME`, `INGRESS_SUBSCRIPTION_NAME`, `INGRESS_SESSION_ID`, `RECEIVER_MLLP_HOST=mpi-hl7-mock-receiver` |
+| **env/mock_receivers/mpi-hl7-mock-receiver.env** | MPI Mock Receiver (legacy queue-based; `queue-mock-receiver` profile only) | `PORT=2576`, `EGRESS_QUEUE_NAME`                             |
+| **env/mock_receivers/mpi-hl7-topic-mock-receiver.env** | MPI Topic Mock Receiver (MLLP destination for all local flows) | `PORT=2581`, `EGRESS_TOPIC_NAME`, `EGRESS_SESSION_ID` |
+| **env/senders/mpi-hl7-chemo-sender.env**   | MPI HL7 Subscription Sender | `INGRESS_TOPIC_NAME`, `INGRESS_SUBSCRIPTION_NAME`, `INGRESS_SESSION_ID`, `RECEIVER_MLLP_HOST=mpi-hl7-topic-mock-receiver` |
 | **env/senders/lims-mpi-hl7-sender.env**    | LIMS HL7 Subscription Sender | `INGRESS_TOPIC_NAME`, `INGRESS_SUBSCRIPTION_NAME`, `INGRESS_SESSION_ID`, `RECEIVER_MLLP_HOST=mpi-hl7-topic-mock-receiver` |
 | **env/senders/wrrs-idupd-dbsender.env** | WRRS QueueIdUpdate DB Sender | `INGRESS_TOPIC_NAME`, `INGRESS_SUBSCRIPTION_NAME`, `DB_SERVER`, `DB_NAME`, `DB_STORED_PROCEDURE`, `DB_PROCEDURE_TYPE`, `SOURCE_SYSTEM` |
 | **env/senders/wcrs-idupd-dbsender.env** | WCRS ID Update DB Sender (CAV PMS) | `INGRESS_TOPIC_NAME`, `INGRESS_SUBSCRIPTION_NAME`, `DB_NAME=NDR`, `DB_STORED_PROCEDURE=dbo.spUpdateIdentifier`, `DB_PROCEDURE_TYPE=update_identifier`, `SOURCE_SYSTEM=140` |
@@ -497,7 +498,7 @@ Examples:
   just start phw-to-mpi
   just send ./sample_messages/phw-to-mpi.sample.hl7
   just send ./sample_messages/chemocare-to-mpi.sample.hl7 2578
-  just logs mpi-hl7-mock-receiver
+  just logs mpi-hl7-topic-mock-receiver
   just stop
   just build phw-to-mpi
   just run phw-to-mpi     # Complete setup and start in one command

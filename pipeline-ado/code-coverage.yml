@@ -91,6 +91,7 @@ stages:
                 "senders/soap_sender|SOAP Sender|pytest"
                 "senders/soap_subscription_sender|SOAP Subscription Sender|pytest"
                 "mock_receivers/hl7_mock_receiver|HL7 Mock Receiver|unittest"
+                "mock_receivers/hl7_topic_mock_receiver|HL7 Topic Mock Receiver|unittest"
                 "mock_receivers/http_mock_receiver|HTTP Mock Receiver|pytest"
                 "message_processing/message_store_service|Message Store Service|unittest"
                 "message_processing/message_replay_job|Message Replay Job|unittest"

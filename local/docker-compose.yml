@@ -911,6 +911,8 @@ services:
         aliases:
           - "lims-trrr-hl7-sender"
 
+  # Legacy queue-based HL7 mock receiver - no flow uses it any more (all flows target
+  # mpi-hl7-topic-mock-receiver). Kept for ad-hoc use via its own opt-in profile.
   mpi-hl7-mock-receiver:
     container_name: mpi-hl7-mock-receiver
     build:
@@ -926,8 +928,7 @@ services:
     depends_on:
       - sb-emulator
     profiles:
-      - mpi-to-topic
-      - everything
+      - queue-mock-receiver
     networks:
       integration-hub:
         aliases:
@@ -960,6 +961,7 @@ services:
       - rest-to-mpi
       - lims-to-mpi
       - lims-to-trrr-mllp
+      - mpi-to-topic
       - topic-mock-receiver
       - everything
     networks:

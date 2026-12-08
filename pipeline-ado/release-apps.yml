@@ -482,10 +482,13 @@ stages:
           buildPipeline: 'Database Sender - Build'
 
         # Mock Receivers
+        # Legacy queue-based HL7 mock receiver - LOAD only until LOAD migrates to the topic mock receiver.
         - name: 'HL7 Mock Receiver'
           appImageName: 'hl7mockreceiver'
           appFunctionMidfix: ''
           buildPipeline: 'HL7 Mock Receiver - Build'
+          allowedEnvironments:
+            - load
 
         - name: 'HTTP Mock Receiver'
           appImageName: 'httpmockreceiver'

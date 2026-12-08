@@ -11,7 +11,7 @@
 # 4. Build a profile:                 just build phw-to-mpi
 # 5. Start services:                  just start phw-to-mpi
 # 6. Send a test message:             just send test_message.hl7
-# 7. View logs:                       just logs mpi-hl7-mock-receiver
+# 7. View logs:                       just logs mpi-hl7-topic-mock-receiver
 # 8. Stop all services:               just stop
 #
 # Available Profiles:
@@ -34,7 +34,8 @@
 # - rest-to-mpi    : REST HTTP ingress to MPI integration
 # - mpi-to-topic   : MPI to Outbound Integration
 # - topic-mock-receiver : Standalone topic-publishing HL7 mock receiver (hl7_topic_mock_receiver) -
-#                         not wired into any flow yet, runs independently for verification
+#                         the MLLP target for every flow, runs independently for verification
+# - queue-mock-receiver : Legacy queue-based HL7 mock receiver (hl7_mock_receiver) - not used by any flow
 #
 # Tips:
 # -----
@@ -64,7 +65,7 @@ export COMPOSE_DOCKER_CLI_BUILD := "1"
 # wildcard (it's treated as a literal, nonexistent profile name). To operate on
 # containers across every profile (e.g. `logs`, `stop`), every real profile must
 # be passed explicitly.
-all_profiles_flags := "--profile phw-to-mpi --profile lims-to-mpi --profile lims-to-wrrs --profile lims-to-trrr --profile lims-to-trrr-update --profile lims-to-trrr-merge --profile lims-to-trrr-mllp --profile pms-to-mpi --profile cav-pms-to-wcrs --profile cav-pms-to-wrrs --profile cav-pms-to-trrr --profile paris-to-mpi --profile chemo-to-mpi --profile pims-to-mpi --profile mosaiq-to-mpi --profile wds-to-mpi --profile wpas-to-proms --profile rest-to-mpi --profile risp-to-mpi --profile risp-to-wrrs --profile hl7-rest --profile mpi-to-topic --profile topic-mock-receiver --profile lookup --profile dashboard --profile everything --profile replay"
+all_profiles_flags := "--profile phw-to-mpi --profile lims-to-mpi --profile lims-to-wrrs --profile lims-to-trrr --profile lims-to-trrr-update --profile lims-to-trrr-merge --profile lims-to-trrr-mllp --profile pms-to-mpi --profile cav-pms-to-wcrs --profile cav-pms-to-wrrs --profile cav-pms-to-trrr --profile paris-to-mpi --profile chemo-to-mpi --profile pims-to-mpi --profile mosaiq-to-mpi --profile wds-to-mpi --profile wpas-to-proms --profile rest-to-mpi --profile risp-to-mpi --profile risp-to-wrrs --profile hl7-rest --profile mpi-to-topic --profile topic-mock-receiver --profile queue-mock-receiver --profile lookup --profile dashboard --profile everything --profile replay"
 
 # Default MLLP port for sending HL7 messages
 default_port := "2575"
