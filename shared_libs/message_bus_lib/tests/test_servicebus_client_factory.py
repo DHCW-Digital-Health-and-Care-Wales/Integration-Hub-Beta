@@ -181,5 +181,41 @@ class TestServiceBusClientFactorySenderRecovery(unittest.TestCase):
         replacement_client.get_topic_sender.assert_called_once_with(topic_name="my-topic")
         self.assertIs(sender, replacement_sender)
 
+    @patch("message_bus_lib.servicebus_client_factory.ServiceBusClient")
+    def test_receiver_and_sender_recovering_from_same_client_trigger_single_rebuild(
+        self, mock_sb_cls: MagicMock
+    ) -> None:
+        """When both a receiver and a sender fail on the same ServiceBusClient, only the first
+        recovery rebuilds it and the second reuses the replacement without closing it."""
+        replacement_client_1 = MagicMock()
+        replacement_client_2 = MagicMock()
+        replacement_sender_1 = MagicMock()
+        replacement_sender_2 = MagicMock()
+        replacement_client_1.get_queue_sender.return_value = replacement_sender_1
+        replacement_client_2.get_queue_sender.return_value = replacement_sender_2
+        mock_sb_cls.from_connection_string.side_effect = [replacement_client_1, replacement_client_2]
+
+        receiver = self.factory.create_message_receiver_client("in-queue")
+        sender = self.factory.create_queue_sender_client("out-queue")
+        self.assertIsNotNone(receiver._recreate_sb_client)
+        self.assertIsNotNone(sender._recreate_sender)
+
+        # 1. Receiver recovers first -> closes original client, builds replacement_client_1.
+        rebuilt_for_receiver = receiver._recreate_sb_client()  # type: ignore[misc]
+        self.assertIs(rebuilt_for_receiver, replacement_client_1)
+        self.mock_sb_client.close.assert_called_once()
+
+        # 2. Sender recovers from the SAME original client -> must reuse replacement_client_1, NOT close it!
+        rebuilt_sender = sender._recreate_sender()  # type: ignore[misc]
+        self.assertIs(rebuilt_sender, replacement_sender_1)
+        replacement_client_1.close.assert_not_called()
+        self.assertEqual(mock_sb_cls.from_connection_string.call_count, 1)
+
+        # 3. Later, if replacement_client_1 itself goes stale, sender's next recovery DOES rebuild to client_2.
+        rebuilt_sender_again = sender._recreate_sender()  # type: ignore[misc]
+        self.assertIs(rebuilt_sender_again, replacement_sender_2)
+        replacement_client_1.close.assert_called_once()
+        self.assertEqual(mock_sb_cls.from_connection_string.call_count, 2)
+
 if __name__ == "__main__":
     unittest.main()

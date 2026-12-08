@@ -342,8 +342,8 @@ class MessageReceiverClient:
                 max_lock_renewal_duration=self.SESSION_LOCK_RENEWAL_DURATION_SECONDS
             )
 
-        receiver_cm = self._get_receiver(autolock_renewer)
         try:
+            receiver_cm = self._get_receiver(autolock_renewer)
             receiver = receiver_cm.__enter__()
         except Exception:
             self._close_autolock_renewer(autolock_renewer)

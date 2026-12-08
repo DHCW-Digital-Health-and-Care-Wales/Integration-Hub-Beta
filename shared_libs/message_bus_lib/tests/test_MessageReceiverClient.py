@@ -518,6 +518,21 @@ class TestAutoLockRenewerLifecycle(unittest.TestCase):
 
     @patch("message_bus_lib.message_receiver_client.AutoLockRenewer")
     @patch("time.sleep", return_value=None)
+    def test_autolock_renewer_closed_when_get_receiver_constructor_raises(
+        self, _sleep: MagicMock, mock_renewer_cls: MagicMock
+    ) -> None:
+        """AutoLockRenewer must also be closed if get_queue_receiver() itself raises before __enter__."""
+        mock_renewer = MagicMock()
+        mock_renewer_cls.return_value = mock_renewer
+        self.service_bus_client.get_queue_receiver.side_effect = RuntimeError("get_queue_receiver failed")
+
+        self.message_receiver_client.receive_messages(1, lambda msg: True)
+
+        mock_renewer.close.assert_called_once_with(wait=True)
+        self.assertIsNotNone(self.message_receiver_client.next_retry_time)
+
+    @patch("message_bus_lib.message_receiver_client.AutoLockRenewer")
+    @patch("time.sleep", return_value=None)
     def test_autolock_renewer_closed_on_session_cannot_be_locked(
         self, _sleep: MagicMock, mock_renewer_cls: MagicMock
     ) -> None:
