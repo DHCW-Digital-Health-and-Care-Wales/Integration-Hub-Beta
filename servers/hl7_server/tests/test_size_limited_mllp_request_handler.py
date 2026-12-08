@@ -1,5 +1,8 @@
 import re
+import selectors
 import socket
+import threading
+import time
 import unittest
 from typing import List
 from unittest.mock import Mock, patch
@@ -437,6 +440,236 @@ class TestSizeLimitedMLLPRequestHandler(unittest.TestCase):
         self.assertTrue(
             any("Connection reset by peer" in str(call) for call in mock_logger.debug.call_args_list)
         )
+
+    @patch('hl7_server.size_limited_mllp_request_handler.logger')
+    def test_end_sequence_split_across_chunk_boundaries(self, mock_logger: Mock) -> None:
+        """Verify offset-tracked find() catches \\x1c at the end of chunk N and \\r at the start of chunk N+1."""
+        handler = self._create_handler_instance(max_size=1000)
+
+        msg = "MSH|^~\\&|APP|FAC|||20250101||ADT^A28|SPLIT001|P|2.5"
+        encoded = msg.encode("utf-8")
+        complete_frame = self.start_block + encoded + self.end_block + self.carriage_return
+
+        # Deliberately split \x1c and \r across consecutive recv() chunks
+        handler.request.recv.side_effect = [
+            self.start_block + encoded[:20],
+            encoded[20:] + self.end_block,
+            self.carriage_return,
+            b"",
+        ]
+        handler._extract_hl7_message = Mock(return_value=msg)
+        handler._route_message = Mock(return_value="ACK|SPLIT001|P|2.5")
+
+        handler.handle()
+
+        handler._extract_hl7_message.assert_called_once_with(complete_frame.decode("utf-8"))
+        handler._route_message.assert_called_once_with(msg)
+        handler.wfile.write.assert_called_once()
+        handler.request.close.assert_called_once()
+
+    @patch('hl7_server.size_limited_mllp_request_handler.logger')
+    def test_exact_max_size_frame_with_split_end_sequence_accepted(self, mock_logger: Mock) -> None:
+        """A frame whose total byte length equals max_message_size_bytes must succeed even if \\x1c|\\r is split."""
+        msg = "MSH|^~\\&|APP|FAC|||20250101||ADT^A28|EXACT1|P|2.5"
+        complete_frame = self.start_block + msg.encode("utf-8") + self.end_block + self.carriage_return
+        exact_limit = len(complete_frame)
+
+        handler = self._create_handler_instance(max_size=exact_limit)
+        handler.request.recv.side_effect = [
+            complete_frame[:-1],  # Ends with \x1c, 1 byte remaining
+            complete_frame[-1:],  # Final \r brings len(buffer) == exact_limit
+            b"",
+        ]
+        handler._extract_hl7_message = Mock(return_value=msg)
+        handler._route_message = Mock(return_value="ACK|EXACT1|P|2.5")
+
+        handler.handle()
+
+        handler._extract_hl7_message.assert_called_once_with(complete_frame.decode("utf-8"))
+        handler.wfile.write.assert_called_once()
+        self.mock_event_logger.log_message_failed.assert_not_called()
+
+    @patch('hl7_server.size_limited_mllp_request_handler.logger')
+    def test_real_socket_chunk_cap_rejects_frame_one_byte_over_limit(self, mock_logger: Mock) -> None:
+        """When recv honors remaining_space and reaches max_message_size without end_seq, reject immediately."""
+        max_size = 2048
+        handler = self._create_handler_instance(max_size=max_size)
+        # 2049 bytes total (1 byte over max_size) with buffer_size = 1024
+        stream = bytearray(self.start_block + (b"X" * (max_size - 2)) + self.end_block + self.carriage_return)
+
+        def capped_recv(n: int) -> bytes:
+            chunk = bytes(stream[:n])
+            del stream[:n]
+            return chunk
+
+        handler.request.recv.side_effect = capped_recv
+
+        handler.handle()
+
+        self.mock_event_logger.log_message_failed.assert_called_once()
+        handler.wfile.write.assert_called_once()
+        self.assertIn("MSA|AE|", handler.wfile.write.call_args[0][0].decode("utf-8"))
+        # Must not have read past max_size bytes (final \r byte left unread in stream)
+        self.assertEqual(len(stream), 1)
+        handler.request.close.assert_called_once()
+
+    @patch('hl7_server.size_limited_mllp_request_handler.logger')
+    def test_large_multi_chunk_frame_accumulates_intact_in_linear_time(self, mock_logger: Mock) -> None:
+        """2 MB MLLP frame arriving in 8 KB chunks delivers exact payload without O(n^2) blowup."""
+        total_size = 2 * 1024 * 1024
+        prefix = b"\x0bMSH|^~\\&|APP|FAC|||20250101||ADT^A28|BIG001|P|2.5\rOBX|1|ED|"
+        suffix = self.end_block + self.carriage_return
+        full_frame = prefix + (b"A" * (total_size - len(prefix) - len(suffix))) + suffix
+
+        chunks = [full_frame[i:i + 8192] for i in range(0, len(full_frame), 8192)] + [b""]
+        handler = self._create_handler_instance(max_size=4 * 1024 * 1024)
+        handler.request.recv.side_effect = chunks
+
+        with patch.object(handler, "_process_complete_message") as mock_process:
+            t0 = time.monotonic()
+            handler.handle()
+            elapsed = time.monotonic() - t0
+
+        mock_process.assert_called_once()
+        received_frame = mock_process.call_args[0][0]
+        self.assertIsInstance(received_frame, bytes)
+        self.assertEqual(len(received_frame), total_size)
+        self.assertEqual(received_frame, full_frame)
+        self.assertLess(elapsed, 1.0)
+
+    def test_idle_selector_wakes_immediately_on_shutdown_with_zero_polling(self) -> None:
+        """Real idle socket waits in a single selector.select() call and exits immediately on shutdown."""
+        client_sock, server_sock = socket.socketpair()
+        wakeup_r, wakeup_w = socket.socketpair()
+        wakeup_r.setblocking(False)
+        wakeup_w.setblocking(False)
+        shutdown_event = threading.Event()
+
+        select_calls = 0
+        orig_select = selectors.DefaultSelector.select
+
+        def counting_select(sel_self: selectors.DefaultSelector, timeout: float | None = None) -> list:
+            nonlocal select_calls
+            select_calls += 1
+            return orig_select(sel_self, timeout=timeout)
+
+        try:
+            handler = self._create_handler_instance(max_size=1024)
+            handler.server.timeout = 10
+            handler.server.shutdown_event = shutdown_event
+            handler.server.shutdown_wakeup_socket = wakeup_r
+            handler.request = server_sock
+
+            def trigger_shutdown() -> None:
+                time.sleep(0.05)
+                shutdown_event.set()
+                wakeup_w.send(b"\x01")
+
+            trigger = threading.Thread(target=trigger_shutdown, daemon=True)
+            trigger.start()
+
+            with patch.object(selectors.DefaultSelector, "select", counting_select):
+                t0 = time.monotonic()
+                handler.handle()
+                elapsed = time.monotonic() - t0
+
+            trigger.join(timeout=2.0)
+            self.assertLess(elapsed, 1.0)
+            self.assertEqual(select_calls, 1)
+        finally:
+            for s in (client_sock, server_sock, wakeup_r, wakeup_w):
+                try:
+                    s.close()
+                except OSError:
+                    pass
+
+    def test_idle_selector_times_out_cleanly_without_polling(self) -> None:
+        """Real idle socket hits idle timeout in one selector.select() call."""
+        client_sock, server_sock = socket.socketpair()
+        wakeup_r, wakeup_w = socket.socketpair()
+        wakeup_r.setblocking(False)
+        wakeup_w.setblocking(False)
+
+        select_calls = 0
+        orig_select = selectors.DefaultSelector.select
+
+        def counting_select(sel_self: selectors.DefaultSelector, timeout: float | None = None) -> list:
+            nonlocal select_calls
+            select_calls += 1
+            return orig_select(sel_self, timeout=timeout)
+
+        try:
+            handler = self._create_handler_instance(max_size=1024)
+            handler.server.timeout = 0.05
+            handler.server.shutdown_event = threading.Event()
+            handler.server.shutdown_wakeup_socket = wakeup_r
+            handler.request = server_sock
+
+            with patch.object(selectors.DefaultSelector, "select", counting_select):
+                t0 = time.monotonic()
+                handler.handle()
+                elapsed = time.monotonic() - t0
+
+            self.assertGreaterEqual(elapsed, 0.04)
+            self.assertLess(elapsed, 1.0)
+            self.assertEqual(select_calls, 1)
+        finally:
+            for s in (client_sock, server_sock, wakeup_r, wakeup_w):
+                try:
+                    s.close()
+                except OSError:
+                    pass
+
+    def test_idle_selector_skips_inter_message_crlf_and_processes_frame(self) -> None:
+        """Real socket receiving leading CRLF keepalive bytes before a frame still processes the frame."""
+        client_sock, server_sock = socket.socketpair()
+        wakeup_r, wakeup_w = socket.socketpair()
+        wakeup_r.setblocking(False)
+        wakeup_w.setblocking(False)
+
+        msg = "MSH|^~\\&|APP|FAC|||20250101||ADT^A28|CRLF001|P|2.5"
+        framed = self.start_block + msg.encode("utf-8") + self.end_block + self.carriage_return
+
+        try:
+            handler = self._create_handler_instance(max_size=1024)
+            handler.server.timeout = 5
+            handler.server.shutdown_event = threading.Event()
+            handler.server.shutdown_wakeup_socket = wakeup_r
+            handler.request = server_sock
+            handler._extract_hl7_message = Mock(return_value=msg)
+            handler._route_message = Mock(return_value="ACK|CRLF001|P|2.5")
+
+            def send_data() -> None:
+                client_sock.sendall(b"\r\n\r\n")
+                time.sleep(0.02)
+                client_sock.sendall(framed)
+                client_sock.shutdown(socket.SHUT_WR)
+
+            sender = threading.Thread(target=send_data, daemon=True)
+            sender.start()
+            handler.handle()
+            sender.join(timeout=2.0)
+
+            handler._extract_hl7_message.assert_called_once_with(framed.decode("utf-8"))
+            handler._route_message.assert_called_once_with(msg)
+            handler.wfile.write.assert_called_once()
+        finally:
+            for s in (client_sock, server_sock, wakeup_r, wakeup_w):
+                try:
+                    s.close()
+                except OSError:
+                    pass
+
+    def test_already_set_shutdown_event_exits_immediately_without_recv(self) -> None:
+        handler = self._create_handler_instance(max_size=1024)
+        shutdown_event = threading.Event()
+        shutdown_event.set()
+        handler.server.shutdown_event = shutdown_event
+
+        handler.handle()
+
+        handler.request.recv.assert_not_called()
+        handler.request.close.assert_called_once()
 
 
 if __name__ == '__main__':
