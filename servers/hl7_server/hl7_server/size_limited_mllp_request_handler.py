@@ -211,6 +211,10 @@ class SizeLimitedMLLPRequestHandler(MLLPRequestHandler):
                 if stripped:
                     return bytearray(stripped)
 
+                # Refresh the idle deadline on CRLF keepalive bytes so active persistent
+                # connections stay open, matching the prior per-recv() timeout behaviour.
+                deadline = time.monotonic() + server_timeout
+
     def _recv_first_frame_bytes(
         self,
         buffer_size: int,

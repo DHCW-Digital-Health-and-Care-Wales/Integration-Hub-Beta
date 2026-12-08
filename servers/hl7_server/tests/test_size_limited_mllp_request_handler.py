@@ -660,6 +660,50 @@ class TestSizeLimitedMLLPRequestHandler(unittest.TestCase):
                 except OSError:
                     pass
 
+    def test_idle_selector_crlf_keepalives_refresh_deadline_past_single_timeout(self) -> None:
+        """Periodic CRLF keepalives arriving faster than server_timeout must refresh the idle
+        deadline so a subsequent MLLP frame still succeeds after cumulative wait > timeout."""
+        client_sock, server_sock = socket.socketpair()
+        wakeup_r, wakeup_w = socket.socketpair()
+        wakeup_r.setblocking(False)
+        wakeup_w.setblocking(False)
+
+        msg = "MSH|^~\\&|APP|FAC|||20250101||ADT^A28|KEEP001|P|2.5"
+        framed = self.start_block + msg.encode("utf-8") + self.end_block + self.carriage_return
+
+        try:
+            handler = self._create_handler_instance(max_size=1024)
+            handler.server.timeout = 0.12
+            handler.server.shutdown_event = threading.Event()
+            handler.server.shutdown_wakeup_socket = wakeup_r
+            handler.request = server_sock
+            handler._extract_hl7_message = Mock(return_value=msg)
+            handler._route_message = Mock(return_value="ACK|KEEP001|P|2.5")
+
+            def send_keepalives_then_frame() -> None:
+                # 4 keepalives * 0.05s = 0.20s cumulative wait (> 0.12s timeout), each within 0.12s
+                for _ in range(4):
+                    time.sleep(0.05)
+                    client_sock.sendall(b"\r\n")
+                time.sleep(0.05)
+                client_sock.sendall(framed)
+                client_sock.shutdown(socket.SHUT_WR)
+
+            sender = threading.Thread(target=send_keepalives_then_frame, daemon=True)
+            sender.start()
+            handler.handle()
+            sender.join(timeout=2.0)
+
+            handler._extract_hl7_message.assert_called_once_with(framed.decode("utf-8"))
+            handler._route_message.assert_called_once_with(msg)
+            handler.wfile.write.assert_called_once()
+        finally:
+            for s in (client_sock, server_sock, wakeup_r, wakeup_w):
+                try:
+                    s.close()
+                except OSError:
+                    pass
+
     def test_already_set_shutdown_event_exits_immediately_without_recv(self) -> None:
         handler = self._create_handler_instance(max_size=1024)
         shutdown_event = threading.Event()
