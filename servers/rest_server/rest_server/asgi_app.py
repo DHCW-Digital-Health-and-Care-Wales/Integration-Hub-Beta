@@ -9,6 +9,7 @@ from contextlib import AbstractAsyncContextManager
 from typing import Callable, Optional
 
 from fastapi import FastAPI, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from rest_server.errors import RequestError
 from rest_server.message_processor import RestMessageProcessor
@@ -52,7 +53,7 @@ def build_fastapi_app(
         except UnicodeDecodeError:
             return _build_error_response(processor, 400, "Request body must be UTF-8 encoded.")
 
-        status_code, response_body = processor.process(raw_body)
+        status_code, response_body = await run_in_threadpool(processor.process, raw_body)
         return Response(content=response_body, status_code=status_code, media_type=processor.content_type)
 
     app.add_api_route(
@@ -105,10 +106,22 @@ def build_fastapi_app(
 async def _read_body_within_limit(request: Request, max_size: int) -> bytes:
     """Read the request body as a stream, rejecting it as soon as it exceeds ``max_size``.
 
-    Reading via ``request.stream()`` (rather than ``request.body()``) means the size limit is
-    enforced even when no (or an inaccurate) Content-Length header is supplied, e.g. chunked
-    transfer encoding - protecting against unbounded memory use from oversized payloads.
+    Rejects early on an oversized ``Content-Length`` header when present, and also enforces the
+    limit while streaming chunks so chunked transfer encoding or inaccurate headers cannot cause
+    unbounded memory allocation.
     """
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > max_size:
+                raise RequestError(
+                    "Client",
+                    f"Request body exceeds configured limit of {max_size} bytes.",
+                    413,
+                )
+        except ValueError:
+            pass
+
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
