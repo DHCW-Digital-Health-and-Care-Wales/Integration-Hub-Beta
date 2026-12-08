@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import unittest
+from typing import Any
 from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
+from starlette.types import Message
 
-from rest_server.hl7.app import create_hl7_app
+from rest_server.hl7.app import JSON_ENVELOPE_OVERHEAD_BYTES, create_hl7_app
 from tests.hl7.helpers import VALID_ER7_MESSAGE, build_test_context, make_config
 
 
@@ -77,6 +81,101 @@ class MessageRouteTests(unittest.TestCase):
         response = client.post("/hl7MessageReceiver", json={"messageContent": VALID_ER7_MESSAGE})
         self.assertEqual(response.status_code, 500)
         self.assertEqual(response.json()["StatusCode"], 500)
+
+    def test_oversize_content_length_rejected_before_body_is_read(self) -> None:
+        context, sender, _, _ = build_test_context(config=make_config(max_request_size_bytes=100))
+        app = create_hl7_app(context)
+        wire_limit = 100 * 2 + JSON_ENVELOPE_OVERHEAD_BYTES
+
+        status = 0
+        response_body = bytearray()
+
+        async def run() -> None:
+            nonlocal status
+
+            async def receive() -> dict[str, Any]:
+                raise AssertionError("Body must not be read when Content-Length exceeds wire limit")
+
+            async def send(message: Message) -> None:
+                nonlocal status
+                if message["type"] == "http.response.start":
+                    status = message["status"]
+                elif message["type"] == "http.response.body":
+                    response_body.extend(message.get("body", b""))
+
+            scope: dict[str, Any] = {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/hl7MessageReceiver",
+                "raw_path": b"/hl7MessageReceiver",
+                "query_string": b"",
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(wire_limit + 1).encode()),
+                ],
+            }
+            await app(scope, receive, send)
+
+        asyncio.run(run())
+        self.assertEqual(status, 400)
+        payload = json.loads(response_body.decode("utf-8"))
+        self.assertEqual(payload["StatusCode"], 400)
+        self.assertIn("maximum allowed size", payload["ErrorMessage"])
+        sender.send_text_message.assert_not_called()
+
+    def test_oversize_chunked_stream_aborted_before_json_parsing(self) -> None:
+        context, sender, _, _ = build_test_context(config=make_config(max_request_size_bytes=100))
+        app = create_hl7_app(context)
+
+        chunks_read = 0
+        status = 0
+        response_body = bytearray()
+
+        async def run() -> None:
+            nonlocal chunks_read, status
+
+            async def receive() -> dict[str, Any]:
+                nonlocal chunks_read
+                chunks_read += 1
+                chunk = b'{"messageContent":"' + b"A" * 2048 if chunks_read == 1 else b"A" * 2048
+                return {"type": "http.request", "body": chunk, "more_body": chunks_read < 20}
+
+            async def send(message: Message) -> None:
+                nonlocal status
+                if message["type"] == "http.response.start":
+                    status = message["status"]
+                elif message["type"] == "http.response.body":
+                    response_body.extend(message.get("body", b""))
+
+            scope: dict[str, Any] = {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/hl7MessageReceiver",
+                "raw_path": b"/hl7MessageReceiver",
+                "query_string": b"",
+                "headers": [(b"content-type", b"application/json")],
+            }
+            await app(scope, receive, send)
+
+        asyncio.run(run())
+        self.assertEqual(status, 400)
+        self.assertEqual(chunks_read, 3)  # Exceeded wire limit (4296) on 3rd 2 KB chunk, aborted early
+        payload = json.loads(response_body.decode("utf-8"))
+        self.assertEqual(payload["StatusCode"], 400)
+        sender.send_text_message.assert_not_called()
+
+    def test_valid_message_at_exact_content_limit_passes_wire_middleware(self) -> None:
+        exact_limit = len(VALID_ER7_MESSAGE.encode("utf-8"))
+        client, sender, _ = self._client(config=make_config(max_request_size_bytes=exact_limit))
+        response = client.post("/hl7MessageReceiver", json={"messageContent": VALID_ER7_MESSAGE})
+        self.assertEqual(response.status_code, 201)
+        sender.send_text_message.assert_called_once()
 
 
 def _er7_to_min_xml() -> str:
