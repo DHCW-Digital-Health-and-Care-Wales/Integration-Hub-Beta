@@ -231,6 +231,13 @@ class TestWRDSServiceGetToCode(unittest.TestCase):
 
         self.assertEqual(to_code, "")
 
+    def test_matches_type_value_case_insensitively(self) -> None:
+        rows = [{"FromCode": "I", "Type": "SEX", "ToCode": "Z"}]
+
+        to_code = self.service.get_to_code(rows, from_code="I", reference_type="Sex")
+
+        self.assertEqual(to_code, "Z")
+
 
 class TestWRDSServiceContextManager(unittest.TestCase):
     def test_context_manager_closes_session(self) -> None:

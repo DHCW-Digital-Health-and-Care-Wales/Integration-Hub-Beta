@@ -13,14 +13,14 @@ import os
 from typing import Any
 
 import requests
-from fhir_sender.auth import ApiKeyAuth
-from fhir_sender.errors import (
+from rest_sender.auth import ApiKeyAuth
+from rest_sender.errors import (
     AuthorizationDeliveryError,
     DeliveryError,
     PermanentDeliveryError,
     TransientDeliveryError,
 )
-from fhir_sender.fhir_sender_client import FhirSenderClient
+from rest_sender.rest_sender_client import RestSenderClient
 
 from .base import ServicePlugin
 
@@ -89,7 +89,7 @@ class FhirSenderPlugin(ServicePlugin):
         traffic: list[str] = []
         session = requests.Session()
         session.hooks["response"].append(lambda resp, *_, **__: traffic.append(_describe(resp)))
-        client = FhirSenderClient(
+        client = RestSenderClient(
             endpoint_url=url,
             auth=ApiKeyAuth("tester-api-key"),
             timeout_seconds=10,

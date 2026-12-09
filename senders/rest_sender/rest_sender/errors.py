@@ -1,4 +1,4 @@
-"""Delivery failure categories raised by the FHIR sender client.
+"""Delivery failure categories raised by the REST sender client.
 
 The application maps each category to a Service Bus outcome:
   - PermanentDeliveryError      -> dead-letter (retrying cannot help)
@@ -13,7 +13,7 @@ class DeliveryError(Exception):
 
 
 class PermanentDeliveryError(DeliveryError):
-    """Promptly rejected the message (e.g. 400, 404, 409) or reported an error OperationOutcome."""
+    """Target API rejected the message (e.g. 400, 404, 409, 422) or reported an error OperationOutcome."""
 
     def __init__(self, status_code: int, detail: str) -> None:
         super().__init__(f"HTTP {status_code}: {detail}")

@@ -18,7 +18,7 @@ pr:
       - senders/hl7_subscription_sender/**
       - senders/db_sender/**
       - senders/db_sender_trrr/**
-      - senders/fhir_sender/**
+      - senders/rest_sender/**
       - mock_receivers/hl7_mock_receiver/**
       - mock_receivers/http_mock_receiver/**
       - mock_receivers/hl7_topic_mock_receiver/**
@@ -105,7 +105,7 @@ stages:
                 "senders/hl7_subscription_sender|HL7 Subscription Sender||unittest"
                 "senders/db_sender|Database Sender||unittest"
                 "senders/db_sender_trrr|TRRR Database Sender||unittest"
-                "senders/fhir_sender|FHIR Sender||unittest"
+                "senders/rest_sender|REST Sender||unittest"
                 "mock_receivers/hl7_mock_receiver|HL7 Mock Receiver||unittest"
                 "mock_receivers/http_mock_receiver|HTTP Mock Receiver||pytest"
                 "mock_receivers/hl7_topic_mock_receiver|HL7 Topic Mock Receiver||unittest"
