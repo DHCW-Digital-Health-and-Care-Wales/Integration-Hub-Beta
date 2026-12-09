@@ -283,5 +283,25 @@ class TestServiceBusClientFactorySenderRecovery(unittest.TestCase):
         rx_client_1.close.assert_called_once()
         rx_client_2.close.assert_called_once()
 
+    def test_create_topic_and_queue_senders_wire_non_destructive_fresh_sender_builder(self) -> None:
+        """Warm-up timeout isolation creates a fresh sender on the current ServiceBusClient
+        without closing the shared client or disrupting sibling senders."""
+        initial_topic_sender = MagicMock(name="initial_topic_sender")
+        fresh_topic_sender = MagicMock(name="fresh_topic_sender")
+        initial_queue_sender = MagicMock(name="initial_queue_sender")
+        fresh_queue_sender = MagicMock(name="fresh_queue_sender")
+        self.mock_sb_client.get_topic_sender.side_effect = [initial_topic_sender, fresh_topic_sender]
+        self.mock_sb_client.get_queue_sender.side_effect = [initial_queue_sender, fresh_queue_sender]
+
+        topic_client = self.factory.create_topic_sender_client("my-topic")
+        queue_client = self.factory.create_queue_sender_client("my-queue")
+
+        self.assertIsNotNone(topic_client._create_fresh_sender)
+        self.assertIsNotNone(queue_client._create_fresh_sender)
+        self.assertIs(topic_client._create_fresh_sender(), fresh_topic_sender)  # type: ignore[misc]
+        self.assertIs(queue_client._create_fresh_sender(), fresh_queue_sender)  # type: ignore[misc]
+        # Shared ServiceBusClient must remain open (sibling senders stay intact).
+        self.mock_sb_client.close.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()

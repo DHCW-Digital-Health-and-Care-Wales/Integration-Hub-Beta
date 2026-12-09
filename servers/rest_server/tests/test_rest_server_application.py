@@ -198,7 +198,9 @@ class TestRestServerApplicationWarmup(unittest.TestCase):
         mock_shared.warmup.assert_called_once_with()
         mock_extra.warmup.assert_called_once_with()
         mock_shared.start.assert_called_once_with()
-        self.assertEqual(call_order, ["schemas", "shared_warmup", "extra_warmup", "start"])
+        self.assertEqual(call_order[0], "schemas")
+        self.assertEqual(set(call_order[1:3]), {"shared_warmup", "extra_warmup"})
+        self.assertEqual(call_order[3], "start")
 
     @patch("rest_server.rest_server_application.warmup_xsd_schema")
     @patch("rest_server.rest_server_application.build_shared_resources")

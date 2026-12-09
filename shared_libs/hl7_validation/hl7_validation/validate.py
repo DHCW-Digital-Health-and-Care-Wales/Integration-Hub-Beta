@@ -113,9 +113,17 @@ def warmup_flow_schemas(flow_name: str, structures: Optional[Iterable[str]] = No
 
     warmed: list[str] = []
     for structure_id in target_structures:
-        xsd_path = get_schema_xsd_path_for(flow_name, structure_id)
-        warmup_xsd_schema(xsd_path, structure_id=structure_id)
-        warmed.append(structure_id)
+        try:
+            xsd_path = get_schema_xsd_path_for(flow_name, structure_id)
+            warmup_xsd_schema(xsd_path, structure_id=structure_id)
+            warmed.append(structure_id)
+        except Exception as exc:
+            logger.warning(
+                "Failed to warm up XSD schema '%s' for flow '%s' (will load lazily): %s",
+                structure_id,
+                flow_name,
+                exc,
+            )
 
     return warmed
 

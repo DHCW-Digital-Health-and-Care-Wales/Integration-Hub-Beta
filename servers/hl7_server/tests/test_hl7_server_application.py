@@ -242,7 +242,9 @@ class TestHl7ServerApplicationWarmup(unittest.TestCase):
         mock_warmup_schemas.assert_called_once_with("wds")
         mock_sender.warmup.assert_called_once_with()
         mock_store.warmup.assert_called_once_with()
-        self.assertEqual(call_order, ["schemas:wds", "sender", "store", "mllp", "health"])
+        self.assertEqual(call_order[0], "schemas:wds")
+        self.assertEqual(set(call_order[1:3]), {"sender", "store"})
+        self.assertEqual(call_order[3:], ["mllp", "health"])
 
     @patch.dict(os.environ, ENV_VARS_TOPIC, clear=False)
     @patch("hl7_server.hl7_server_application.warmup_flow_schemas")

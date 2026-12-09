@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import xmlschema
 from defusedxml import ElementTree as ET
@@ -230,3 +231,13 @@ class TestSchemaWarmup(unittest.TestCase):
             after = _get_compiled_schema.cache_info()
             self.assertEqual(after.misses, before.misses)
             self.assertGreater(after.hits, before.hits)
+
+    def test_warmup_flow_schemas_continues_when_one_schema_fails(self) -> None:
+        def fail_only_a05(xsd_path: str, structure_id: str | None = None) -> None:
+            if structure_id == "ADT_A05":
+                raise RuntimeError("corrupt schema")
+
+        with patch("hl7_validation.validate.warmup_xsd_schema", side_effect=fail_only_a05):
+            warmed = warmup_flow_schemas("wds")
+
+        self.assertEqual(warmed, ["ADT_A39"])

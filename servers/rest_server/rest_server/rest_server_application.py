@@ -14,7 +14,7 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI
 from hl7_validation import warmup_flow_schemas, warmup_xsd_schema
-from message_bus_lib.message_sender_client import MessageSenderClient
+from message_bus_lib.message_sender_client import MessageSenderClient, warmup_senders
 
 from .app_config import AppConfig
 from .asgi_app import build_fastapi_app
@@ -179,20 +179,15 @@ class RestServerApplication:
             health_check_port=app_config.health_check_port,
         )
 
-    def _start_resources(self, app_config: AppConfig | None = None) -> None:
+    def _start_resources(self, app_config: AppConfig) -> None:
         assert self.resources is not None  # nosec B101 - always set by build_app before lifespan runs
         self._warmup_resources(app_config)
         self.resources.start()
 
-    def _warmup_resources(self, app_config: AppConfig | None) -> None:
+    def _warmup_resources(self, app_config: AppConfig) -> None:
         """Pre-compile configured XSD schemas and eagerly open Service Bus senders before serving traffic."""
-        if app_config is not None:
-            self._warmup_schemas(app_config)
-
-        if self.resources is not None:
-            self.resources.warmup()
-        if self.extra_sender_client is not None:
-            self.extra_sender_client.warmup()
+        self._warmup_schemas(app_config)
+        warmup_senders([self.resources, self.extra_sender_client])
 
     def _warmup_schemas(self, app_config: AppConfig) -> None:
         started = time.monotonic()
