@@ -91,3 +91,11 @@ class RoundTripResult:
     actual_json: str
     diff_lines: list[str] = field(default_factory=list)
     error: Optional[str] = None
+
+
+@dataclass
+class ForwardResult:
+    """Result of transforming WPAS XML into a FHIR Bundle via xml_fhir_proms_transformer."""
+
+    fhir_json: str
+    error: Optional[str] = None

@@ -107,6 +107,18 @@ PromsLens supports all 10 bundle types emitted by `xml_fhir_proms_transformer`:
 """,
         ),
         HelpTopic(
+            "xml-to-fhir",
+            "XML → FHIR",
+            """**Forward Transform (WPAS XML → FHIR)**
+
+Paste or load WPAS XML into the left pane and click **XML → FHIR** (or **Tools → Transform XML → FHIR**).
+
+- The XML is run through the real `xml_fhir_proms_transformer`, so the output always matches the current transformer code.
+- PromsLens switches to **Compare** mode, puts the FHIR Bundle in the right pane and runs a compare so you can trace each field back to its XML tag.
+- If the transformer rejects the XML (e.g. an unknown event type), the error is shown in a message box.
+""",
+        ),
+        HelpTopic(
             "round-trip",
             "Round-Trip Verify",
             """**Proving the Reverse Mapping**

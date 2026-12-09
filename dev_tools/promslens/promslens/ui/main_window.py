@@ -16,7 +16,7 @@ from promslens import __version__
 from promslens.compare_engine import compare_xml_and_fhir
 from promslens.models import FieldLink, LineSpan, MappingConfidence, ResourceEntryInfo, ReverseResult
 from promslens.reverse_mapper import reverse_map_fhir_bundle
-from promslens.round_trip import verify_round_trip
+from promslens.round_trip import transform_xml_to_fhir, verify_round_trip
 from promslens.settings import (
     MAX_CODE_FONT_SIZE,
     MIN_CODE_FONT_SIZE,
@@ -305,6 +305,7 @@ class PromsLensApp(tk.Tk):
         menubar.add_cascade(label="View", menu=view_menu)
 
         tools_menu = tk.Menu(menubar, tearoff=0)
+        tools_menu.add_command(label="Transform XML → FHIR", command=self.run_forward_transform)
         tools_menu.add_command(label="Round-Trip Verify", command=self.run_round_trip)
         tools_menu.add_command(label="Load Sample REFERRAL Bundle", command=self.load_sample)
         menubar.add_cascade(label="Tools", menu=tools_menu)
@@ -395,6 +396,11 @@ class PromsLensApp(tk.Tk):
 
         ttk.Separator(self._toolbar, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=6)
 
+        _tb_btn(
+            "XML → FHIR",
+            self.run_forward_transform,
+            tooltip="Run the WPAS XML pane through the real PROMS transformer and show the FHIR output",
+        )
         _tb_btn(
             "Round-Trip Verify",
             self.run_round_trip,
@@ -942,6 +948,27 @@ class PromsLensApp(tk.Tk):
             self._compare_btn.pack_forget()
             if self._fhir_pane.get_text().strip():
                 self._inspect_fhir(self._fhir_pane.get_text())
+
+    def run_forward_transform(self) -> None:
+        """Transform the WPAS XML pane into FHIR with the real transformer, then show lineage via Compare."""
+        xml_text = self._xml_pane.get_text().strip()
+        if not xml_text:
+            messagebox.showinfo(
+                "XML → FHIR",
+                "Switch to Compare mode and paste or load WPAS XML into the left pane first.",
+                parent=self,
+            )
+            return
+        result = transform_xml_to_fhir(xml_text)
+        if result.error:
+            messagebox.showerror("XML → FHIR", result.error, parent=self)
+            return
+        if self._mode != "compare":
+            self._mode_var.set("compare")
+            self._on_mode_change()
+        self._xml_pane.set_text(xml_text)
+        self._fhir_pane.set_text(result.fhir_json)
+        self._run_compare()
 
     def run_round_trip(self) -> None:
         fhir_text = self._fhir_pane.get_text().strip()

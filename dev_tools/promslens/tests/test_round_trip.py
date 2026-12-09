@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import builtins
+import json
 import unittest
 from typing import Any
 from unittest import mock
 
 from promslens.reverse_mapper import reverse_map_fhir_bundle
-from promslens.round_trip import verify_round_trip
+from promslens.round_trip import transform_xml_to_fhir, verify_round_trip
 from promslens.ui.main_window import SAMPLE_REFERRAL_JSON
 
 
@@ -48,6 +49,21 @@ class TestRoundTrip(unittest.TestCase):
         self.assertFalse(rt.matches)
         self.assertIsNotNone(rt.error)
         self.assertIn("FileNotFoundError", rt.error or "")
+
+    def test_forward_transform_produces_bundle_from_xml(self) -> None:
+        xml_text = reverse_map_fhir_bundle(SAMPLE_REFERRAL_JSON).xml_text
+        result = transform_xml_to_fhir(xml_text)
+
+        self.assertIsNone(result.error)
+        self.assertEqual(json.loads(result.fhir_json)["resourceType"], "Bundle")
+        self.assertIn("9434765919", result.fhir_json)
+
+    def test_forward_transform_reports_empty_and_invalid_xml(self) -> None:
+        for xml_text in ("", "   ", "<notWpas/>"):
+            with self.subTest(xml=xml_text):
+                result = transform_xml_to_fhir(xml_text)
+                self.assertEqual(result.fhir_json, "")
+                self.assertIsNotNone(result.error)
 
 
 if __name__ == "__main__":
