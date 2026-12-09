@@ -42,6 +42,7 @@ class ServiceBusClientFactory:
         self.config = config
         self._client_lock = threading.Lock()
         self.servicebus_client = self._build_service_bus_client()
+        self._receiver_clients: dict[int, ServiceBusClient] = {}
 
     def _build_service_bus_client(self) -> ServiceBusClient:
         if self.config.is_using_connection_string():
@@ -84,15 +85,36 @@ class ServiceBusClientFactory:
             ),
         )
 
-    def _make_client_recreator(self, initial_client: ServiceBusClient) -> Callable[[], ServiceBusClient]:
-        """Return a stateful recovery callback that passes the caller's failed client identity."""
-        last_seen = [initial_client]
+    def _create_isolated_receiver_client(self) -> tuple[ServiceBusClient, Callable[[], ServiceBusClient]]:
+        """Create a dedicated ServiceBusClient for a receiver and its isolated recovery callback.
+
+        Keeping receiver clients separate from ``self.servicebus_client`` (used by senders)
+        ensures sender recovery never tears down an active receiver while its AutoLockRenewer
+        background thread is running.
+        """
+        receiver_client = self._build_service_bus_client()
+        with self._client_lock:
+            self._receiver_clients[id(receiver_client)] = receiver_client
+        return receiver_client, self._make_isolated_client_recreator(receiver_client)
+
+    def _make_isolated_client_recreator(self, initial_client: ServiceBusClient) -> Callable[[], ServiceBusClient]:
+        """Return a recovery callback that closes and replaces only this receiver's own client."""
+        current = [initial_client]
 
         def recreate() -> ServiceBusClient:
             with self._client_lock:
-                rebuilt = self._rebuild_servicebus_client_locked(expected_client=last_seen[0])
-                last_seen[0] = rebuilt
-                return rebuilt
+                old_client = current[0]
+                self._receiver_clients.pop(id(old_client), None)
+                try:
+                    old_client.close()
+                except Exception as exc:
+                    self.logger.warning(
+                        "Failed to close existing receiver ServiceBusClient before rebuild: %s", exc
+                    )
+                new_client = self._build_service_bus_client()
+                current[0] = new_client
+                self._receiver_clients[id(new_client)] = new_client
+                return new_client
 
         return recreate
 
@@ -127,22 +149,29 @@ class ServiceBusClientFactory:
             return client.get_topic_sender(topic_name=topic_name)
 
     def create_message_receiver_client(
-        self, queue_name: str, session_id: Optional[Union[str, ServiceBusSessionFilter]] = None
+        self,
+        queue_name: str,
+        session_id: Optional[Union[str, ServiceBusSessionFilter]] = None,
+        next_available_idle_wait_seconds: Optional[float] = None,
     ) -> MessageReceiverClient:
         self.logger.debug(
             "Creating message receiver client for queue '%s' with session_id '%s'", queue_name, session_id
         )
-        with self._client_lock:
-            initial_client = self.servicebus_client
+        receiver_client, recreate_cb = self._create_isolated_receiver_client()
         return MessageReceiverClient(
-            initial_client,
+            receiver_client,
             queue_name,
             session_id,
-            recreate_sb_client=self._make_client_recreator(initial_client),
+            recreate_sb_client=recreate_cb,
+            next_available_idle_wait_seconds=next_available_idle_wait_seconds,
         )
 
     def create_subscription_receiver_client(
-        self, topic_name: str, subscription_name: str, session_id: Optional[Union[str, ServiceBusSessionFilter]] = None
+        self,
+        topic_name: str,
+        subscription_name: str,
+        session_id: Optional[Union[str, ServiceBusSessionFilter]] = None,
+        next_available_idle_wait_seconds: Optional[float] = None,
     ) -> SubscriptionReceiverClient:
         self.logger.debug(
             "Creating message receiver client for topic '%s', subscription '%s' with session_id '%s'",
@@ -150,14 +179,14 @@ class ServiceBusClientFactory:
             subscription_name,
             session_id,
         )
-        with self._client_lock:
-            initial_client = self.servicebus_client
+        receiver_client, recreate_cb = self._create_isolated_receiver_client()
         return SubscriptionReceiverClient(
-            initial_client,
+            receiver_client,
             topic_name,
             subscription_name,
             session_id,
-            recreate_sb_client=self._make_client_recreator(initial_client),
+            recreate_sb_client=recreate_cb,
+            next_available_idle_wait_seconds=next_available_idle_wait_seconds,
         )
 
     def _rebuild_servicebus_client(
@@ -206,10 +235,18 @@ class ServiceBusClientFactory:
 
 
     def close(self) -> None:
-        """Close the underlying ServiceBusClient."""
+        """Close the sender ServiceBusClient and any isolated receiver ServiceBusClients."""
         with self._client_lock:
-            if self.servicebus_client:
-                self.servicebus_client.close()
+            try:
+                if self.servicebus_client:
+                    self.servicebus_client.close()
+            finally:
+                for receiver_client in list(self._receiver_clients.values()):
+                    try:
+                        receiver_client.close()
+                    except Exception as exc:
+                        self.logger.warning("Failed to close receiver ServiceBusClient: %s", exc)
+                self._receiver_clients.clear()
                 self.logger.debug("ServiceBusClientFactory closed")
 
     def __enter__(self) -> "ServiceBusClientFactory":
