@@ -2,12 +2,14 @@ import logging
 import os
 import signal
 import threading
+import time
 from typing import Any
 
 from event_logger_lib.event_logger import EventLogger
 from health_check_lib.health_check_server import TCPHealthCheckServer
+from hl7_validation import warmup_flow_schemas
 from message_bus_lib.connection_config import ConnectionConfig
-from message_bus_lib.message_sender_client import MessageSenderClient
+from message_bus_lib.message_sender_client import MessageSenderClient, warmup_senders
 from message_bus_lib.message_store_client import MessageStoreClient
 from message_bus_lib.servicebus_client_factory import ServiceBusClientFactory
 from metric_sender_lib.metric_sender import MetricSender
@@ -121,6 +123,7 @@ class Hl7ServerApplication:
         }
 
         try:
+            self._warmup(flow_name)
             self._server = SizeLimitedMLLPServer(
                 self.HOST,
                 self.PORT,
@@ -141,6 +144,24 @@ class Hl7ServerApplication:
             logger.exception("Server encountered an unexpected error: %s", e)
             self.stop_server()
             raise
+
+    def _warmup(self, flow_name: str | None) -> None:
+        """Pre-compile XSD schemas and eagerly open Service Bus senders before accepting MLLP traffic."""
+        if flow_name:
+            started = time.monotonic()
+            try:
+                warmed = warmup_flow_schemas(flow_name)
+                if warmed:
+                    logger.info(
+                        "Warmed up HL7 XSD schemas for flow '%s' (%s) in %.2fs",
+                        flow_name,
+                        ", ".join(warmed),
+                        time.monotonic() - started,
+                    )
+            except Exception as exc:
+                logger.warning("HL7 XSD schema warm-up failed for flow '%s' (will load lazily): %s", flow_name, exc)
+
+        warmup_senders([self.sender_client, self.message_store_client])
 
     def stop_server(self) -> None:
         logger.info("Shutting down the server...")

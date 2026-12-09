@@ -11,7 +11,7 @@ from azure.servicebus.exceptions import (
     ServiceBusError,
 )
 
-from message_bus_lib.message_sender_client import MessageSenderClient
+from message_bus_lib.message_sender_client import MessageSenderClient, warmup_senders
 
 
 class TestMessageSenderClient(unittest.TestCase):
@@ -303,6 +303,153 @@ class TestMessageSenderClient(unittest.TestCase):
 
         # Assert
         self.service_bus_sender_client.close.assert_called_once()
+
+    def test_warmup_opens_sender_via_create_message_batch(self) -> None:
+        result = self.message_sender_client.warmup(timeout=2.0)
+
+        self.assertTrue(result)
+        self.service_bus_sender_client.create_message_batch.assert_called_once_with()
+
+    def test_warmup_returns_false_and_does_not_raise_on_error(self) -> None:
+        self.service_bus_sender_client.create_message_batch.side_effect = ServiceBusError("auth failed")
+
+        result = self.message_sender_client.warmup(timeout=2.0)
+
+        self.assertFalse(result)
+        self.service_bus_sender_client.create_message_batch.assert_called_once_with()
+
+    def test_warmup_returns_false_on_timeout_without_blocking_startup(self) -> None:
+        release = threading.Event()
+        recreate_sender = MagicMock(name="recreate_sender")
+        self.service_bus_sender_client.create_message_batch.side_effect = lambda: release.wait(timeout=2.0)
+        client = MessageSenderClient(
+            self.service_bus_sender_client,
+            self.TOPIC_NAME,
+            recreate_sender=recreate_sender,
+        )
+
+        try:
+            start = time.monotonic()
+            result = client.warmup(timeout=0.05)
+            elapsed = time.monotonic() - start
+            self.assertFalse(result)
+            self.assertLess(elapsed, 1.0)
+            # Timeout must NOT call destructive recreate_sender (would close sibling senders on shared client).
+            recreate_sender.assert_not_called()
+            # close() must not block behind the stalled warm-up worker's lock.
+            close_start = time.monotonic()
+            client.close()
+            self.assertLess(time.monotonic() - close_start, 1.0)
+            self.service_bus_sender_client.close.assert_called_once()
+        finally:
+            release.set()
+
+    def test_warmup_timeout_isolates_stalled_sender_and_allows_immediate_send_and_close(self) -> None:
+        release = threading.Event()
+        detached_closed = threading.Event()
+        stalled_sender = MagicMock(name="stalled_sender")
+        replacement_sender = MagicMock(name="replacement_sender")
+
+        stalled_sender.create_message_batch.side_effect = lambda: release.wait(timeout=2.0)
+        stalled_sender.close.side_effect = detached_closed.set
+
+        client = MessageSenderClient(
+            stalled_sender,
+            self.TOPIC_NAME,
+            create_fresh_sender=lambda: replacement_sender,
+        )
+
+        try:
+            result = client.warmup(timeout=0.05)
+            self.assertFalse(result)
+            self.assertIs(client.sender, replacement_sender)
+
+            # Live sends and close use the isolated replacement immediately without blocking.
+            start = time.monotonic()
+            client.send_message(b"live-payload")
+            client.close()
+            self.assertLess(time.monotonic() - start, 1.0)
+
+            replacement_sender.send_messages.assert_called_once()
+            replacement_sender.close.assert_called_once()
+            stalled_sender.send_messages.assert_not_called()
+            stalled_sender.close.assert_not_called()
+        finally:
+            release.set()
+
+        # Once the stalled warm-up worker unwinds, it closes the detached sender to avoid leaks.
+        self.assertTrue(detached_closed.wait(timeout=2.0))
+        stalled_sender.close.assert_called_once()
+
+    def test_warmup_timeout_handles_fresh_sender_builder_failure(self) -> None:
+        release = threading.Event()
+        stalled_sender = MagicMock(name="stalled_sender")
+        stalled_sender.create_message_batch.side_effect = lambda: release.wait(timeout=2.0)
+
+        def failing_builder() -> Any:
+            raise RuntimeError("builder unavailable")
+
+        client = MessageSenderClient(
+            stalled_sender,
+            self.TOPIC_NAME,
+            create_fresh_sender=failing_builder,
+        )
+        try:
+            result = client.warmup(timeout=0.05)
+            self.assertFalse(result)
+            self.assertIs(client.sender, stalled_sender)
+        finally:
+            release.set()
+
+    def test_warmup_timeout_discards_unused_replacement_when_worker_finishes_in_race(self) -> None:
+        release = threading.Event()
+        worker_done = threading.Event()
+        original_sender = MagicMock(name="original_sender")
+        unused_replacement = MagicMock(name="unused_replacement")
+
+        def slow_open() -> None:
+            release.wait(timeout=2.0)
+            worker_done.set()
+
+        original_sender.create_message_batch.side_effect = slow_open
+
+        def racing_builder() -> Any:
+            # Simulate the worker finishing between join() timeout and taking state_lock.
+            release.set()
+            worker_done.wait(timeout=2.0)
+            time.sleep(0.02)
+            return unused_replacement
+
+        client = MessageSenderClient(
+            original_sender,
+            self.TOPIC_NAME,
+            create_fresh_sender=racing_builder,
+        )
+
+        result = client.warmup(timeout=0.05)
+        self.assertTrue(result)
+        self.assertIs(client.sender, original_sender)
+        unused_replacement.close.assert_called_once()
+        original_sender.close.assert_not_called()
+
+    def test_warmup_senders_runs_multiple_clients_in_parallel(self) -> None:
+        barrier = threading.Barrier(2, timeout=2.0)
+        client_a = MagicMock()
+        client_b = MagicMock()
+        client_a.warmup.side_effect = barrier.wait
+        client_b.warmup.side_effect = barrier.wait
+
+        # Barrier only releases if both warmups execute concurrently on separate threads.
+        warmup_senders([client_a, None, client_b])
+
+        client_a.warmup.assert_called_once_with()
+        client_b.warmup.assert_called_once_with()
+
+    def test_warmup_rejects_non_positive_timeout(self) -> None:
+        with self.assertRaises(ValueError):
+            self.message_sender_client.warmup(timeout=0)
+        with self.assertRaises(ValueError):
+            self.message_sender_client.warmup(timeout=-1.0)
 
 
 class TestSendMessageBatch(unittest.TestCase):
