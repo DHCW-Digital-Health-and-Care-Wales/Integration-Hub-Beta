@@ -47,10 +47,37 @@ class Hl7ServerApplication:
         signal.signal(signal.SIGTERM, self._signal_handler)
 
         self._server: SizeLimitedMLLPServer | None = None
+        self._stopping = threading.Event()
+        self._listener_failed = threading.Event()
+        self._state_lock = threading.Lock()
 
     def _signal_handler(self, signum: Any, frame: Any) -> None:
         logger.info("Shutdown signal received (signal %s).", signum)
         self.stop_server()
+
+    def _run_mllp_server(self) -> None:
+        if self._server is None:
+            return
+        try:
+            self._server.serve_forever()
+        except Exception:
+            logger.exception("MLLP server loop terminated with an unexpected error.")
+        finally:
+            if not self._stopping.is_set():
+                try:
+                    self._server.shutdown_event.set()
+                except Exception as err:
+                    logger.debug("Error signalling MLLP shutdown_event after unexpected exit: %s", err)
+                with self._state_lock:
+                    self._listener_failed.set()
+                    if self.health_check_server:
+                        self.health_check_server.mark_unhealthy("MLLP server listener exited unexpectedly")
+                # Close the MLLP listening socket too so MLLP-port TCP probes cannot keep connecting
+                # to an open backlog while nothing is accepting.
+                try:
+                    self._server.server_close()
+                except Exception as err:
+                    logger.debug("Error closing MLLP socket after unexpected exit: %s", err)
 
     def start_server(self) -> None:
         app_config = AppConfig.read_env_config()
@@ -121,6 +148,8 @@ class Hl7ServerApplication:
         }
 
         try:
+            self._stopping.clear()
+            self._listener_failed.clear()
             self._server = SizeLimitedMLLPServer(
                 self.HOST,
                 self.PORT,
@@ -129,22 +158,44 @@ class Hl7ServerApplication:
                 self.event_logger,
                 self.ack_builder,
                 timeout=app_config.mllp_timeout_seconds,
+                max_concurrent_connections=app_config.max_concurrent_connections,
             )
-            self._server_thread = threading.Thread(target=self._server.serve_forever)
+            self._server_thread = threading.Thread(target=self._run_mllp_server)
             self._server_thread.start()
             logger.info(
                 f"MLLP Server listening on {self.HOST}:{self.PORT} "
                 f"with message size limit: {app_config.max_message_size_bytes} bytes"
             )
-            self.health_check_server.start()
+            with self._state_lock:
+                if self._listener_failed.is_set():
+                    raise RuntimeError("MLLP server listener exited unexpectedly during startup")
+                self.health_check_server.start()
         except Exception as e:
             logger.exception("Server encountered an unexpected error: %s", e)
             self.stop_server()
             raise
 
     def stop_server(self) -> None:
+        if self._stopping.is_set():
+            return
+        self._stopping.set()
         logger.info("Shutting down the server...")
 
+        # 1. Stop advertising readiness first so no new traffic is routed to this replica.
+        if self.health_check_server:
+            self.health_check_server.stop()
+            logger.info("Health check server shut down.")
+
+        # 2. Stop accepting new MLLP connections and drain active handlers before closing downstream clients.
+        if self._server:
+            self._server.shutdown()
+            self._server.server_close()
+            logger.info("HL7 MLLP server shut down.")
+
+        if self._server_thread and self._server_thread is not threading.current_thread():
+            self._server_thread.join()
+
+        # 3. Close Service Bus clients only after all in-flight MLLP handlers have completed.
         if self.sender_client:
             self.sender_client.close()
             logger.info("Service Bus sender client shut down.")
@@ -152,17 +203,5 @@ class Hl7ServerApplication:
         if self.message_store_client:
             self.message_store_client.close()
             logger.info("Message store client shut down.")
-
-        if self.health_check_server:
-            self.health_check_server.stop()
-            logger.info("Health check server shut down.")
-
-        if self._server:
-            self._server.shutdown()
-            self._server.server_close()
-            logger.info("HL7 MLLP server shut down.")
-
-        if self._server_thread:
-            self._server_thread.join()
 
         logger.info("Server shutdown complete.")

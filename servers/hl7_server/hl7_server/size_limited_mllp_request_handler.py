@@ -1,5 +1,7 @@
 import logging
 import socket
+import threading
+import time
 from typing import Optional
 
 from event_logger_lib.event_logger import EventLogger
@@ -11,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 MAX_PARTIAL_MESSAGE_LOG_SIZE = 1000
 MAX_CONTROL_ID_LENGTH = 199  # MSH-10 length limit
+IDLE_SHUTDOWN_POLL_SECONDS = 1.0
 
 
 class SizeLimitedMLLPRequestHandler(MLLPRequestHandler):
@@ -18,7 +21,12 @@ class SizeLimitedMLLPRequestHandler(MLLPRequestHandler):
         max_message_size: int = getattr(self.server, 'max_message_size_bytes')
         event_logger: Optional[EventLogger] = getattr(self.server, 'event_logger', None)
         ack_builder: Optional[HL7AckBuilder] = getattr(self.server, 'ack_builder', None)
-        server_timeout: int = getattr(self.server, 'timeout', 30)
+        raw_timeout = getattr(self.server, 'timeout', 30)
+        server_timeout: float = float(raw_timeout) if isinstance(raw_timeout, (int, float)) else 30.0
+        raw_shutdown_event = getattr(self.server, 'shutdown_event', None)
+        shutdown_event: Optional[threading.Event] = (
+            raw_shutdown_event if isinstance(raw_shutdown_event, threading.Event) else None
+        )
 
         end_seq = self.eb + self.cr
         buffer_size = max(1024, min(8192, max_message_size // 4))  # 1KB-8KB range, or 1/4 of max size
@@ -35,22 +43,17 @@ class SizeLimitedMLLPRequestHandler(MLLPRequestHandler):
                 # Strip leading carriage returns or line feeds between MLLP frames
                 buffer = buffer.lstrip(b"\r\n")
 
-                # If buffer is empty, read until we have at least one byte
-                while not buffer:
-                    try:
-                        chunk = self.request.recv(buffer_size)
-                    except (socket.timeout, TimeoutError):
-                        logger.debug("Socket idle timeout waiting for next MLLP message; closing connection.")
+                # If buffer is empty, wait for the next frame while remaining responsive to server shutdown
+                if not buffer:
+                    buffer = self._wait_for_next_frame(buffer_size, server_timeout, shutdown_event)
+                    if not buffer:
                         return
-                    except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, OSError) as e:
-                        logger.debug(f"Connection closed by client while waiting for message: {e}")
-                        return
-
-                    if not chunk:
-                        logger.debug("Client closed connection cleanly (EOF).")
-                        return
-
-                    buffer = chunk.lstrip(b"\r\n")
+                    # Restore full socket timeout for reading the message body
+                    if shutdown_event is not None:
+                        try:
+                            self.request.settimeout(server_timeout)
+                        except Exception as e:
+                            logger.debug(f"Could not restore socket timeout: {e}")
 
                 # Validate start block
                 if not self._validate_start_block(buffer):
@@ -78,8 +81,8 @@ class SizeLimitedMLLPRequestHandler(MLLPRequestHandler):
                                 event_logger.log_message_failed(
                                     partial, "Socket timeout while receiving message body", "MLLP Timeout"
                                 )
-                            except Exception:
-                                pass
+                            except Exception as log_err:
+                                logger.debug(f"Failed to log MLLP timeout event: {log_err}")
                         return
                     except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, OSError) as e:
                         logger.debug(f"Connection error while receiving message body: {e}")
@@ -121,8 +124,53 @@ class SizeLimitedMLLPRequestHandler(MLLPRequestHandler):
         finally:
             try:
                 self.request.close()
-            except Exception:
-                pass
+            except Exception as close_err:
+                logger.debug(f"Error closing client socket: {close_err}")
+
+    def _wait_for_next_frame(
+        self,
+        buffer_size: int,
+        server_timeout: float,
+        shutdown_event: Optional[threading.Event],
+    ) -> bytes:
+        """Read until at least one non-CRLF byte arrives, or return b'' on EOF/timeout/shutdown."""
+        deadline = time.monotonic() + server_timeout
+        buffer = b""
+        while not buffer:
+            if shutdown_event is not None:
+                if shutdown_event.is_set():
+                    logger.debug("Server shutting down while connection idle; closing connection.")
+                    return b""
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    logger.debug("Socket idle timeout waiting for next MLLP message; closing connection.")
+                    return b""
+                poll_timeout = min(IDLE_SHUTDOWN_POLL_SECONDS, remaining)
+                try:
+                    self.request.settimeout(poll_timeout)
+                except Exception as e:
+                    logger.debug(f"Could not set idle poll socket timeout: {e}")
+
+            try:
+                chunk = self.request.recv(buffer_size)
+            except (socket.timeout, TimeoutError):
+                if shutdown_event is not None:
+                    if shutdown_event.is_set() or time.monotonic() >= deadline:
+                        logger.debug("Socket idle timeout waiting for next MLLP message; closing connection.")
+                        return b""
+                    continue
+                logger.debug("Socket idle timeout waiting for next MLLP message; closing connection.")
+                return b""
+            except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, OSError) as e:
+                logger.debug(f"Connection closed by client while waiting for message: {e}")
+                return b""
+
+            if not chunk:
+                logger.debug("Client closed connection cleanly (EOF).")
+                return b""
+
+            buffer = chunk.lstrip(b"\r\n")
+        return buffer
 
     def _validate_start_block(self, data: bytes) -> bool:
         return len(data) > 0 and data[:1] == self.sb
@@ -246,8 +294,8 @@ class SizeLimitedMLLPRequestHandler(MLLPRequestHandler):
                     error_msg,
                     "Message size limit exceeded"
                 )
-            except Exception:
-                pass
+            except Exception as log_err:
+                logger.debug(f"Failed to log message size limit event: {log_err}")
 
         # The buffer is deliberately never parsed here (that's the point of the size guard), so
         # there's no original message to echo - always build a generic AE NACK with a fresh control ID.

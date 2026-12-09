@@ -150,6 +150,90 @@ class TestHl7ServerApplicationQueue(unittest.TestCase):
 
         self._assert_shutdown(server, thread, health_check)
 
+    def test_stop_server_drains_mllp_before_closing_service_bus_clients(
+        self,
+        mock_thread: MagicMock,
+        mock_factory: MagicMock,
+        mock_mllp_server: SizeLimitedMLLPServer,
+        mock_health_check: MagicMock,
+    ) -> None:
+        server, thread, health_check = self._setup_mocks(mock_thread, mock_mllp_server, mock_health_check)
+        call_order: list[str] = []
+        health_check.stop.side_effect = lambda: call_order.append("health_stop")
+        server.shutdown.side_effect = lambda: call_order.append("mllp_shutdown")
+        server.server_close.side_effect = lambda: call_order.append("mllp_close")
+        thread.join.side_effect = lambda: call_order.append("mllp_join")
+        mock_factory.return_value.create_queue_sender_client.return_value.close.side_effect = (
+            lambda: call_order.append("sender_close")
+        )
+        mock_factory.return_value.create_message_store_client.return_value.close.side_effect = (
+            lambda: call_order.append("store_close")
+        )
+
+        self.app.start_server()
+        self.app.stop_server()
+        # Calling stop_server a second time must be a safe no-op.
+        self.app.stop_server()
+
+        self.assertEqual(
+            call_order,
+            ["health_stop", "mllp_shutdown", "mllp_close", "mllp_join", "sender_close", "store_close"],
+        )
+
+    def test_unexpected_mllp_exit_marks_health_check_unhealthy(
+        self,
+        mock_thread: MagicMock,
+        mock_factory: MagicMock,
+        mock_mllp_server: SizeLimitedMLLPServer,
+        mock_health_check: MagicMock,
+    ) -> None:
+        server, _, health_check = self._setup_mocks(mock_thread, mock_mllp_server, mock_health_check)
+        server.serve_forever.side_effect = RuntimeError("Socket loop crashed")
+
+        self.app.start_server()
+        self.app._run_mllp_server()
+
+        server.shutdown_event.set.assert_called_once()
+        server.server_close.assert_called_once()
+        health_check.mark_unhealthy.assert_called_once()
+
+    def test_listener_failure_during_startup_does_not_start_health_check(
+        self,
+        mock_thread: MagicMock,
+        mock_factory: MagicMock,
+        mock_mllp_server: SizeLimitedMLLPServer,
+        mock_health_check: MagicMock,
+    ) -> None:
+        server, thread, health_check = self._setup_mocks(mock_thread, mock_mllp_server, mock_health_check)
+        server.serve_forever.side_effect = RuntimeError("Immediate listener failure")
+        # Simulate the listener thread failing before start_server() reaches health_check_server.start().
+        thread.start.side_effect = self.app._run_mllp_server
+
+        with self.assertRaises(RuntimeError):
+            self.app.start_server()
+
+        health_check.start.assert_not_called()
+        health_check.mark_unhealthy.assert_called_once()
+        server.shutdown_event.set.assert_called_once()
+        server.server_close.assert_called()
+
+    def test_graceful_mllp_exit_does_not_mark_health_check_unhealthy(
+        self,
+        mock_thread: MagicMock,
+        mock_factory: MagicMock,
+        mock_mllp_server: SizeLimitedMLLPServer,
+        mock_health_check: MagicMock,
+    ) -> None:
+        server, _, health_check = self._setup_mocks(mock_thread, mock_mllp_server, mock_health_check)
+        server.serve_forever.side_effect = self.app._stopping.set
+
+        self.app.start_server()
+        self.app._run_mllp_server()
+
+        health_check.mark_unhealthy.assert_not_called()
+        server.shutdown_event.set.assert_not_called()
+        server.server_close.assert_not_called()
+
 
 @patch.dict(os.environ, ENV_VARS_TOPIC)
 @patch("hl7_server.hl7_server_application.TCPHealthCheckServer")

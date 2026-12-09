@@ -4,6 +4,7 @@ from unittest.mock import ANY, MagicMock, patch
 from field_utils_lib import get_hl7_field_value
 from hl7_validation import XmlValidationError
 
+from hl7_server.error_handler import ErrorHandler
 from hl7_server.generic_handler import GenericHandler
 from hl7_server.hl7_validator import HL7Validator, ValidationException
 
@@ -455,7 +456,7 @@ class TestGenericHandler(unittest.TestCase):
             standard_version="2.5",
         )
 
-        with self.assertRaises(XmlValidationError):
+        with self.assertRaises(XmlValidationError) as ctx:
             handler.reply()
 
         mock_logger.error.assert_called()
@@ -469,7 +470,9 @@ class TestGenericHandler(unittest.TestCase):
                 for call in standard_validation_calls
             )
         )
-        self.assertEqual(self.mock_event_logger.log_message_failed.call_count, 1)
+        # ErrorHandler logs log_message_failed() once with the attached correlation_id.
+        self.mock_event_logger.log_message_failed.assert_not_called()
+        self.assertTrue(getattr(ctx.exception, "correlation_id", ""))
         self.mock_sender.send_text_message.assert_not_called()
 
     @patch("hl7_server.generic_handler.validate_parsed_message_with_standard")
@@ -618,12 +621,63 @@ class TestGenericHandler(unittest.TestCase):
             flow_name="phw",
         )
 
-        with self.assertRaises(XmlValidationError):
+        with self.assertRaises(XmlValidationError) as ctx:
             handler.reply()
 
         self.mock_message_store.send_to_store.assert_called_once()
-        failed_call_args = self.mock_event_logger.log_message_failed.call_args_list[0][0]
-        self.assertIn("CorrelationId:", failed_call_args[1])
+        # GenericHandler must not log log_message_failed itself: ErrorHandler logs it exactly once.
+        self.mock_event_logger.log_message_failed.assert_not_called()
+        self.assertTrue(getattr(ctx.exception, "correlation_id", ""))
+
+        # Passing the raised error to ErrorHandler logs failure once with CorrelationId and returns AR.
+        reply = ErrorHandler(ctx.exception, VALID_A28_MESSAGE, self.mock_event_logger).reply()
+        self.assertIn("MSA|AR|", reply)
+        self.mock_event_logger.log_message_failed.assert_called_once()
+        failed_call_args = self.mock_event_logger.log_message_failed.call_args
+        self.assertIn("CorrelationId:", failed_call_args.args[1])
+        self.assertEqual(failed_call_args.kwargs.get("correlation_id"), getattr(ctx.exception, "correlation_id"))
+
+    @patch("hl7_server.generic_handler.convert_er7_to_xml")
+    def test_skips_er7_to_xml_when_message_store_is_disabled(self, mock_convert_xml: MagicMock) -> None:
+        self.mock_message_store.sender_client = None
+
+        result = self.handler.reply()
+
+        self.assertIsNotNone(result)
+        mock_convert_xml.assert_not_called()
+        self.mock_message_store.send_to_store.assert_called_once()
+        self.assertIsNone(self.mock_message_store.send_to_store.call_args.kwargs["xml_payload"])
+
+    @patch("hl7_server.generic_handler.validate_and_convert_parsed_message_with_flow_schema")
+    def test_pims_flow_sets_message_type_and_source_system_via_routing_properties(
+        self, mock_validate_flow: MagicMock
+    ) -> None:
+        validation_result = MagicMock(is_valid=True, xml_string="<ADT_A01/>", error_message=None)
+        mock_validate_flow.return_value = validation_result
+        pims_message = (
+            "MSH|^~\\&|PIMS|BroMor HL7Sender|EMPI|EMPI|20250121100427+0000||"
+            "ADT^A04^ADT_A01|48209218|P|2.3.1\r"
+            "PID|1||12345^^^NHS^NH||Doe^John\r"
+        )
+        handler = GenericHandler(
+            pims_message,
+            self.mock_sender,
+            self.mock_event_logger,
+            self.mock_metric_sender,
+            HL7Validator(hl7_version="2.3.1", sending_app="PIMS", flow_name="pims"),
+            workflow_id="pims-to-mpi",
+            sending_app="PIMS",
+            message_store_client=self.mock_message_store,
+            egress_session_id="pims-to-mpi",
+            flow_name="pims",
+        )
+
+        ack = handler.reply()
+
+        self.assertIn("MSA|AA", ack)
+        properties = self.mock_sender.send_text_message.call_args[0][1]
+        self.assertEqual(properties["SourceSystem"], "PIMS")
+        self.assertEqual(properties["MessageType"], "A04")
 
     def _reply_to_pms_message(self, message: str, sending_app: str = "140") -> str:
         # Real validator and real flow XSD validation, mirroring local/env/servers/pms-hl7-server.env

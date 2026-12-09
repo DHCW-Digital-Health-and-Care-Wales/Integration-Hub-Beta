@@ -7,6 +7,7 @@ from typing import Dict, List
 
 _FLOW_ALIASES: Dict[str, str] = {
     "mpi": "wds",
+    "mosaiq": "phw",
 }
 
 
