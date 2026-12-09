@@ -43,7 +43,10 @@ class MessageReceiverClient:
     MAX_DELAY_SECONDS = 15 * 60  # 15 minutes
     INITIAL_DELAY_SECONDS = 5
     MAX_WAIT_TIME_SECONDS = 60
-    LOCK_RENEWAL_DURATION_SECONDS = 5 * 60  # default AutoLockRenewer limit
+    NEXT_AVAILABLE_IDLE_WAIT_TIME_SECONDS: float = 1
+    LOCK_RENEWAL_DURATION_SECONDS = 5 * 60  # max single-batch lock-renewal window (used by throttled senders)
+    SESSION_LOCK_RENEWAL_DURATION_SECONDS = 10 * 60  # AutoLockRenewer ceiling (keeps batches near max age covered)
+    SESSION_RECEIVER_MAX_AGE_SECONDS = 4 * 60  # proactively recycle session receivers before lock renewal ceiling
     FATAL_ERROR_THRESHOLD = 3
 
     DEFAULT_WORKFLOW_ID = "unknown-workflow"
@@ -64,18 +67,28 @@ class MessageReceiverClient:
         recreate_sb_client: Optional[Callable[[], ServiceBusClient]] = None,
         stop_event: Optional[threading.Event] = None,
         on_unhealthy: Optional[Callable[[str], None]] = None,
+        next_available_idle_wait_seconds: Optional[float] = None,
     ):
         self.sb_client = sb_client
         self._recreate_sb_client = recreate_sb_client
         self.queue_name = queue_name
         self.session_id = session_id
         self.propagate_trace_context = propagate_trace_context
+        self.next_available_idle_wait_seconds: float = (
+            next_available_idle_wait_seconds
+            if next_available_idle_wait_seconds is not None
+            else self.NEXT_AVAILABLE_IDLE_WAIT_TIME_SECONDS
+        )
         self.retry_attempt = 0
         self.delay = self.INITIAL_DELAY_SECONDS
         self.next_retry_time: Optional[float] = None
         self._stop_event = stop_event
         self._on_unhealthy = on_unhealthy
         self._consecutive_fatal_errors = 0
+        self._autolock_renewer: Optional[AutoLockRenewer] = None
+        self._receiver_cm: Optional[AbstractContextManager[ServiceBusReceiver]] = None
+        self._receiver: Optional[ServiceBusReceiver] = None
+        self._receiver_opened_at: Optional[float] = None
 
         resolved_workflow_id = self._resolve_metric_dimension(
             explicit_value=workflow_id,
@@ -221,58 +234,63 @@ class MessageReceiverClient:
         """
         Shared scaffolding for both receive_messages and receive_messages_batch.
 
-        Handles receiver lifecycle, auto-lock renewal, empty-queue short-circuit,
-        retry scheduling, and SessionCannotBeLockedError recovery. The caller
-        supplies a `processor` that performs the actual complete/abandon logic and
-        returns True on success or False on failure.
+        Reuses an open AMQP receiver (and AutoLockRenewer for session queues/subscriptions) across
+        consecutive polls to avoid per-batch AMQP link and thread-pool churn. The receiver is
+        recycled proactively before the session AutoLockRenewer ceiling, rotated when a
+        ``ServiceBusSessionFilter.NEXT_AVAILABLE`` session drains, and torn down cleanly on
+        failures or shutdown.
         """
         if not self._apply_delay_and_check_if_its_retry_time():
             return
 
-        autolock_renewer = None
-        try:
-            if self.session_id:
-                autolock_renewer = AutoLockRenewer()
-            with self._get_receiver(autolock_renewer) as receiver:
-                try:
-                    messages = receiver.receive_messages(
-                        max_message_count=num_of_messages, max_wait_time=self.MAX_WAIT_TIME_SECONDS
-                    )
-                    self._consecutive_fatal_errors = 0
+        if self._should_recycle_receiver():
+            self._close_receiver()
 
-                    if messages:
-                        try:
-                            is_success = processor(receiver, messages)
-                            if is_success:
-                                self._clear_retry_state()
-                            else:
-                                self._set_delay_before_retry()
-                        except Exception:
-                            logger.exception("Unexpected error processing %d message(s)", len(messages))
-                            self._abort_message_processing(receiver, messages)
-                            self._set_delay_before_retry()
+        is_reused_receiver = self._receiver is not None
+        wait_time: float = (
+            self.next_available_idle_wait_seconds
+            if (is_reused_receiver and self.session_id == ServiceBusSessionFilter.NEXT_AVAILABLE)
+            else self.MAX_WAIT_TIME_SECONDS
+        )
+
+        try:
+            receiver = self._ensure_receiver()
+            messages = receiver.receive_messages(
+                max_message_count=num_of_messages, max_wait_time=wait_time
+            )
+            self._consecutive_fatal_errors = 0
+
+            if messages:
+                try:
+                    is_success = processor(receiver, messages)
+                    if is_success:
+                        self._clear_retry_state()
                     else:
-                        if self.next_retry_time is not None:
-                            logger.info(
-                                "No messages received from queue '%s' during retry window — message may not yet be "
-                                "re-available; will poll again (attempt %d, next_retry_time was %.1fs ago)",
-                                self.queue_name,
-                                self.retry_attempt,
-                                time.time() - self.next_retry_time,
-                            )
-                finally:
-                    # Shut the lock renewer down *before* the receiver's context manager closes it.
-                    # AutoLockRenewer.close(wait=True) blocks until any in-flight renewal finishes, so
-                    # this guarantees no session/message lock renewal (an AMQP management request) is
-                    # issued against an already-closed AMQP session. Closing it afterwards leaves a race
-                    # window that surfaces in the SDK as
-                    # AttributeError("'NoneType' object has no attribute 'create_receiver_link'").
-                    self._close_autolock_renewer(autolock_renewer)
-                    autolock_renewer = None
+                        self._close_receiver()
+                        self._set_delay_before_retry()
+                except Exception:
+                    logger.exception("Unexpected error processing %d message(s)", len(messages))
+                    self._abort_message_processing(receiver, messages)
+                    self._close_receiver()
+                    self._set_delay_before_retry()
+            else:
+                if self.session_id == ServiceBusSessionFilter.NEXT_AVAILABLE:
+                    # Release the drained session lock so the next poll can accept another session.
+                    self._close_receiver()
+                if self.next_retry_time is not None:
+                    logger.info(
+                        "No messages received from queue '%s' during retry window — message may not yet be "
+                        "re-available; will poll again (attempt %d, next_retry_time was %.1fs ago)",
+                        self.queue_name,
+                        self.retry_attempt,
+                        time.time() - self.next_retry_time,
+                    )
         except SessionCannotBeLockedError:
+            self._close_receiver()
             logger.warning("Session %s cannot be locked currently. Will retry later.", self.session_id)
             self._sleep(self.MAX_WAIT_TIME_SECONDS)
         except _PERMANENT_SERVICE_BUS_ERRORS as exc:
+            self._close_receiver()
             self._consecutive_fatal_errors += 1
             logger.error(
                 "Permanent Service Bus error on '%s' (consecutive=%d/%d): %s",
@@ -288,22 +306,20 @@ class MessageReceiverClient:
                 )
             self._set_delay_before_retry()
         except ServiceBusError as exc:
-            # Transient AMQP-level errors (e.g. session not yet established, connection dropped)
-            # are surfaced as ServiceBusError. Treat them as recoverable and retry after a delay.
+            # Transient AMQP-level errors (e.g. session lock lost, connection dropped)
+            # are surfaced as ServiceBusError. Drop the receiver and retry after a delay.
+            self._close_receiver()
             logger.warning("Transient Service Bus error, will retry later: %s", exc)
             self._set_delay_before_retry()
         except Exception as exc:
             # Catch unexpected SDK-internal errors such as AttributeError when the underlying
-            # AMQP session is None after a dropped connection (pyamqp transport bug). The receiver
-            # is created fresh on each call so there is no stale state — just schedule a retry.
+            # AMQP session is None after a dropped connection (pyamqp transport bug). Tear down
+            # the receiver before resetting the underlying ServiceBusClient.
+            self._close_receiver()
             if self._is_stale_amqp_session_error(exc):
                 logger.warning(
                     "Detected stale AMQP session state in Service Bus client. Resetting client before retry."
                 )
-                try:
-                    self.sb_client.close()
-                except Exception as close_exc:
-                    logger.warning("Failed to close Service Bus client during stale-session recovery: %s", close_exc)
                 if self._recreate_sb_client:
                     try:
                         self.sb_client = self._recreate_sb_client()
@@ -313,10 +329,67 @@ class MessageReceiverClient:
                             "Failed to recreate Service Bus client during stale-session recovery: %s",
                             recreate_exc,
                         )
+                else:
+                    try:
+                        self.sb_client.close()
+                    except Exception as close_exc:
+                        logger.warning(
+                            "Failed to close Service Bus client during stale-session recovery: %s", close_exc
+                        )
             logger.warning("Unexpected error during Service Bus receive, will retry: %s", exc)
             self._set_delay_before_retry()
-        finally:
+
+    def _should_recycle_receiver(self) -> bool:
+        """Return True if an open session receiver has reached its proactive recycle age."""
+        if self._receiver is None or not self.session_id or self._receiver_opened_at is None:
+            return False
+        return (time.monotonic() - self._receiver_opened_at) >= self.SESSION_RECEIVER_MAX_AGE_SECONDS
+
+    def _ensure_receiver(self) -> ServiceBusReceiver:
+        """Return the cached receiver, opening a fresh AMQP link (and AutoLockRenewer) if needed."""
+        if self._receiver is not None:
+            return self._receiver
+
+        autolock_renewer: Optional[AutoLockRenewer] = None
+        if self.session_id:
+            autolock_renewer = AutoLockRenewer(
+                max_lock_renewal_duration=self.SESSION_LOCK_RENEWAL_DURATION_SECONDS
+            )
+
+        try:
+            receiver_cm = self._get_receiver(autolock_renewer)
+            receiver = receiver_cm.__enter__()
+        except Exception:
             self._close_autolock_renewer(autolock_renewer)
+            raise
+
+        self._autolock_renewer = autolock_renewer
+        self._receiver_cm = receiver_cm
+        self._receiver = receiver
+        self._receiver_opened_at = time.monotonic()
+        return receiver
+
+    def _close_receiver(self) -> None:
+        """Close the AutoLockRenewer first (wait=True), then close the AMQP receiver link.
+
+        AutoLockRenewer.close(wait=True) blocks until any in-flight renewal finishes, guaranteeing
+        no session/message lock renewal (an AMQP management request) is issued against an
+        already-closed AMQP session — avoiding the SDK race
+        AttributeError("'NoneType' object has no attribute 'create_receiver_link'").
+        """
+        autolock_renewer = self._autolock_renewer
+        receiver_cm = self._receiver_cm
+        self._autolock_renewer = None
+        self._receiver_cm = None
+        self._receiver = None
+        self._receiver_opened_at = None
+
+        self._close_autolock_renewer(autolock_renewer)
+        if receiver_cm is not None:
+            try:
+                receiver_cm.__exit__(None, None, None)
+            except Exception as exc:
+                logger.warning("Failed to close Service Bus receiver: %s", exc)
 
     def _sleep(self, seconds: float) -> None:
         if self._stop_event is not None:
@@ -389,7 +462,6 @@ class MessageReceiverClient:
             value=self.delay,
             attributes={
                 "queue": self.queue_name,
-                "attempt": self.retry_attempt,
             },
         )
         # ✅ IMPORTANT: keep existing retry logic
@@ -397,6 +469,7 @@ class MessageReceiverClient:
         self.retry_attempt += 1
 
     def close(self) -> None:
+        self._close_receiver()
         logger.debug("ServiceBusReceiverClient closed.")
 
     def __enter__(self) -> "MessageReceiverClient":

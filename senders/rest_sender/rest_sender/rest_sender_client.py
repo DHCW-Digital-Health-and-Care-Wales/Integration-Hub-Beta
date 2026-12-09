@@ -2,7 +2,11 @@
 
 Profiles:
   - ``fhir_async``  : Promptly FHIR ``$process-message`` asynchronous pattern (POST -> 202 Accepted
-                      with ``Content-Location`` -> poll GET until 200 ``OperationOutcome``).
+                      with a status URL -> poll GET until processing completes). Supports both the
+                      IG form (``Content-Location`` header + bare ``OperationOutcome``) and
+                      Promptly's staging deviations (``statusUrl`` in the 202 JSON body + status
+                      wrapper with ``status``, ``details.currentStage``, and
+                      ``details.operationOutcome``).
   - ``cdr_hl7_b64`` : NHS Wales Apigee CDR HL7v2 ingestion (base64-encoded UTF-8 ER7 wrapped in
                       ``{"message": {"data": "..."}}`` -> synchronous 200/201 JSON response
                       containing a Google Cloud Healthcare ``Message`` resource ``name``).
@@ -38,6 +42,7 @@ FHIR_JSON = "application/fhir+json"
 APP_JSON = "application/json"
 MAX_DETAIL_LENGTH = 500
 ERROR_SEVERITIES = {"error", "fatal"}
+COMPLETE_STAGE = "COMPLETE"
 
 
 class RestSenderClient:
@@ -96,9 +101,11 @@ class RestSenderClient:
         response = self._request("POST", self.endpoint_url, data=bundle_json.encode("utf-8"), media_type=FHIR_JSON)
 
         if response.status_code == 202:
+            logger.info("Promptly accepted message — traceId: %s", _body_field(response, "traceId") or "n/a")
             self._poll(self._resolve_status_url(response))
         elif response.status_code == 200:
-            self._check_outcome(response)
+            if not self._check_outcome(response):
+                raise TransientDeliveryError("200 response reported processing still in progress")
         else:
             self._raise_for_status(response)
 
@@ -156,9 +163,9 @@ class RestSenderClient:
         return metadata
 
     def _resolve_status_url(self, response: requests.Response) -> str:
-        location = response.headers.get("Content-Location")
+        location = response.headers.get("Content-Location") or _body_field(response, "statusUrl")
         if not location:
-            raise TransientDeliveryError("202 Accepted without a Content-Location status URL")
+            raise TransientDeliveryError("202 Accepted without a status URL (Content-Location or statusUrl)")
         status_url = urljoin(self.endpoint_url, location)
         # Credentials are sent to the status URL, so require the configured endpoint's origin.
         endpoint = urlparse(self.endpoint_url)
@@ -172,9 +179,9 @@ class RestSenderClient:
         while True:
             response = self._request("GET", status_url, deadline=deadline, media_type=FHIR_JSON)
             if response.status_code == 200:
-                self._check_outcome(response)
-                return
-            if response.status_code != 202:
+                if self._check_outcome(response):
+                    return
+            elif response.status_code != 202:
                 self._raise_for_status(response)
 
             delay = self._retry_after_seconds(response) or self._poll_interval_seconds
@@ -284,17 +291,40 @@ class RestSenderClient:
         raise PermanentDeliveryError(status, detail)
 
     @staticmethod
-    def _check_outcome(response: requests.Response) -> None:
-        """A 200 only means the status call succeeded; the OperationOutcome says whether processing did."""
+    def _check_outcome(response: requests.Response) -> bool:
+        """Return True when processing completed successfully, False while it is still in progress.
+
+        A 200 only means the status call succeeded; the OperationOutcome says whether processing did.
+        Accepts a bare OperationOutcome (IG) or Promptly's status wrapper.
+        """
         try:
             body = response.json()
         except ValueError as exc:
             raise TransientDeliveryError("200 response did not contain a valid OperationOutcome") from exc
-        if not isinstance(body, dict) or body.get("resourceType") != "OperationOutcome":
+        if not isinstance(body, dict):
             raise TransientDeliveryError("200 response did not contain an OperationOutcome")
-        issues = body.get("issue") or []
-        if any(isinstance(i, dict) and i.get("severity") in ERROR_SEVERITIES for i in issues):
-            raise PermanentDeliveryError(response.status_code, _summarise_outcome(response))
+        if body.get("resourceType") == "OperationOutcome":
+            if _has_error_issue(body):
+                raise PermanentDeliveryError(response.status_code, _summarise_outcome(response))
+            return True
+
+        details = body.get("details")
+        if not isinstance(details, dict) or "currentStage" not in details:
+            raise TransientDeliveryError("200 response did not contain an OperationOutcome")
+        if details.get("currentStage") != COMPLETE_STAGE:
+            logger.debug("Promptly status %s, stage %s", body.get("status"), details.get("currentStage"))
+            return False
+
+        outcome = details.get("operationOutcome")
+        status = str(body.get("status") or "")
+        trace = f"traceId {body.get('traceId', 'n/a')}"
+        if isinstance(outcome, dict) and _has_error_issue(outcome):
+            raise PermanentDeliveryError(response.status_code, f"{status} ({trace}): {_summarise_body(outcome)}")
+        if "FAIL" in status.upper():
+            raise PermanentDeliveryError(response.status_code, f"{status} ({trace}): {body.get('message', '')}")
+        if not isinstance(outcome, dict):
+            raise TransientDeliveryError(f"Processing completed with status {status!r} but no OperationOutcome")
+        return True
 
     def close(self) -> None:
         self._session.close()
@@ -311,13 +341,31 @@ class RestSenderClient:
         self.close()
 
 
+def _body_field(response: requests.Response, name: str) -> Optional[str]:
+    """Read a top-level string field from a JSON response body, if present."""
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    value = body.get(name) if isinstance(body, dict) else None
+    return value if isinstance(value, str) and value else None
+
+
+def _has_error_issue(outcome: dict[str, Any]) -> bool:
+    issues = outcome.get("issue") or []
+    return any(isinstance(i, dict) and i.get("severity") in ERROR_SEVERITIES for i in issues)
+
+
 def _summarise_outcome(response: requests.Response) -> str:
     """Condense an OperationOutcome (or raw body) into a short log-safe string."""
     try:
         body = response.json()
     except ValueError:
         return (response.text or response.reason or "no body")[:MAX_DETAIL_LENGTH]
+    return _summarise_body(body)
 
+
+def _summarise_body(body: Any) -> str:
     parts: list[str] = []
     issues = body.get("issue", []) if isinstance(body, dict) else []
     for issue in issues:

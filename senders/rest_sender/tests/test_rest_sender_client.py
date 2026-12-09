@@ -50,6 +50,14 @@ def _outcome(severity: str, text: str = "detail") -> dict[str, Any]:
     return {"resourceType": "OperationOutcome", "issue": [issue]}
 
 
+def _wrapper(status: str, stage: str, outcome: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """Promptly's status endpoint response shape (observed in staging)."""
+    details: dict[str, Any] = {"currentStage": stage}
+    if outcome is not None:
+        details["operationOutcome"] = outcome
+    return {"traceId": "12345", "status": status, "message": "m", "details": details}
+
+
 class RestSenderClientFhirTests(unittest.TestCase):
     def setUp(self) -> None:
         self.session = MagicMock(spec=requests.Session)
@@ -111,6 +119,59 @@ class RestSenderClientFhirTests(unittest.TestCase):
 
     def test_missing_content_location_is_transient(self) -> None:
         self.session.request.side_effect = [_response(202)]
+        with self.assertRaises(TransientDeliveryError):
+            self._client().send_bundle(BUNDLE)
+
+    def test_status_url_from_body_is_used_when_header_missing(self) -> None:
+        self.session.request.side_effect = [
+            _response(202, body={"status": "Accepted", "traceId": "abc-123", "statusUrl": STATUS}),
+            _response(200, body=_outcome("information")),
+        ]
+        with self.assertLogs(client_logger, level="INFO") as logs:
+            self._client().send_bundle(BUNDLE)
+        self.assertEqual(self.session.request.call_args_list[1].args, ("GET", STATUS))
+        self.assertIn("traceId: abc-123", logs.output[0])
+
+    def test_status_url_from_body_on_other_host_is_rejected(self) -> None:
+        self.session.request.side_effect = [_response(202, body={"statusUrl": "https://evil.test/status/1"})]
+        with self.assertRaises(PermanentDeliveryError):
+            self._client().send_bundle(BUNDLE)
+        self.assertEqual(self.session.request.call_count, 1)
+
+    def test_promptly_wrapper_polls_until_complete(self) -> None:
+        self.session.request.side_effect = [
+            _response(202, body={"statusUrl": STATUS}),
+            _response(200, body=_wrapper("PROCESSING", "VALIDATING", None)),
+            _response(200, body=_wrapper("COMPLETED", "COMPLETE", _outcome("information"))),
+        ]
+        self._client(poll_interval_seconds=5).send_bundle(BUNDLE)
+        self.assertEqual(self.session.request.call_count, 3)
+        self.assertEqual(self.sleeps, [5.0])
+
+    def test_promptly_wrapper_validation_failure_is_permanent(self) -> None:
+        self.session.request.side_effect = [
+            _response(202, body={"statusUrl": STATUS}),
+            _response(200, body=_wrapper("VALIDATION_FAILED", "COMPLETE", _outcome("error", "Bad slice"))),
+        ]
+        with self.assertRaises(PermanentDeliveryError) as ctx:
+            self._client().send_bundle(BUNDLE)
+        self.assertIn("VALIDATION_FAILED", ctx.exception.detail)
+        self.assertIn("traceId 12345", ctx.exception.detail)
+        self.assertIn("Bad slice", ctx.exception.detail)
+
+    def test_promptly_wrapper_failed_status_without_error_issues_is_permanent(self) -> None:
+        self.session.request.side_effect = [
+            _response(202, body={"statusUrl": STATUS}),
+            _response(200, body=_wrapper("PROCESSING_FAILED", "COMPLETE", None)),
+        ]
+        with self.assertRaises(PermanentDeliveryError):
+            self._client().send_bundle(BUNDLE)
+
+    def test_promptly_wrapper_complete_without_outcome_is_transient(self) -> None:
+        self.session.request.side_effect = [
+            _response(202, body={"statusUrl": STATUS}),
+            _response(200, body=_wrapper("COMPLETED", "COMPLETE", None)),
+        ]
         with self.assertRaises(TransientDeliveryError):
             self._client().send_bundle(BUNDLE)
 

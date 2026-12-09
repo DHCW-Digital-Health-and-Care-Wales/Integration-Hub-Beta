@@ -5,7 +5,9 @@ Outbound HTTP/REST sender for Integration Hub. Supports consuming from either a 
 `INGRESS_SUBSCRIPTION_NAME`), and delivers messages using a configurable delivery profile:
 
 - **`fhir_async`** (default) — Promptly FHIR R4 `$process-message` asynchronous pattern
-  (`POST` -> `202 Accepted` + `Content-Location` -> poll `GET` until `200` `OperationOutcome`).
+  (`POST` -> `202 Accepted` + status URL via `Content-Location` header or `statusUrl` JSON body
+  field -> poll `GET` until `200` with either a bare `OperationOutcome` or Promptly's status
+  wrapper `status` / `details.currentStage` / `details.operationOutcome`).
 - **`cdr_hl7_b64`** — NHS Wales Apigee CDR HL7v2 ingestion (`POST` UTF-8 ER7 base64-encoded inside
   `{"message": {"data": "..."}}` -> synchronous `200 OK` Google Cloud Healthcare `Message` JSON).
 
