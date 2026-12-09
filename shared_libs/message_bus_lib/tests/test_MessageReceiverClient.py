@@ -467,6 +467,85 @@ class TestAutoLockRenewerLifecycle(unittest.TestCase):
         client.close()
         mock_renewer_2.close.assert_called_once_with(wait=True)
 
+    @patch("message_bus_lib.message_receiver_client.AutoLockRenewer")
+    @patch("time.sleep", return_value=None)
+    def test_next_available_reused_receiver_uses_short_idle_timeout_for_queued_second_session(
+        self, _sleep: MagicMock, mock_renewer_cls: MagicMock
+    ) -> None:
+        """When session A has one message and session B is queued, reusing session A's receiver
+        must poll with the short idle timeout so session A releases quickly and session B is
+        accepted on the next poll with the full wait time."""
+        mock_renewer_a = MagicMock()
+        mock_renewer_b = MagicMock()
+        mock_renewer_cls.side_effect = [mock_renewer_a, mock_renewer_b]
+
+        session_a_receiver = MagicMock(name="session_a_receiver")
+        session_b_receiver = MagicMock(name="session_b_receiver")
+        session_a_cm = MagicMock()
+        session_a_cm.__enter__.return_value = session_a_receiver
+        session_b_cm = MagicMock()
+        session_b_cm.__enter__.return_value = session_b_receiver
+        self.service_bus_client.get_queue_receiver.side_effect = [session_a_cm, session_b_cm]
+
+        msg_a = create_message("session-a-msg-1")
+        msg_b = create_message("session-b-msg-1")
+        session_a_receiver.receive_messages.side_effect = [[msg_a], []]
+        session_b_receiver.receive_messages.side_effect = [[msg_b]]
+
+        processed: list[str] = []
+
+        def record_message(msg: ServiceBusMessage) -> bool:
+            processed.append(str(msg.message_id))
+            return True
+
+        client = MessageReceiverClient(
+            self.service_bus_client,
+            "test-queue",
+            session_id=ServiceBusSessionFilter.NEXT_AVAILABLE,
+            next_available_idle_wait_seconds=0.5,
+        )
+
+        # Poll 1: fresh NEXT_AVAILABLE receiver acquires session A using full MAX_WAIT_TIME_SECONDS.
+        client.receive_messages(1, record_message)
+        session_a_receiver.receive_messages.assert_called_with(
+            max_message_count=1, max_wait_time=client.MAX_WAIT_TIME_SECONDS
+        )
+        mock_renewer_a.close.assert_not_called()
+
+        # Poll 2: reused session A receiver uses short idle timeout (0.5s), sees empty, releases A.
+        client.receive_messages(1, record_message)
+        session_a_receiver.receive_messages.assert_called_with(max_message_count=1, max_wait_time=0.5)
+        mock_renewer_a.close.assert_called_once_with(wait=True)
+
+        # Poll 3: fresh NEXT_AVAILABLE receiver acquires queued session B using full MAX_WAIT_TIME_SECONDS.
+        client.receive_messages(1, record_message)
+        self.assertEqual(self.service_bus_client.get_queue_receiver.call_count, 2)
+        session_b_receiver.receive_messages.assert_called_once_with(
+            max_message_count=1, max_wait_time=client.MAX_WAIT_TIME_SECONDS
+        )
+        self.assertEqual(processed, ["session-a-msg-1", "session-b-msg-1"])
+
+        client.close()
+        mock_renewer_b.close.assert_called_once_with(wait=True)
+
+    @patch("message_bus_lib.message_receiver_client.AutoLockRenewer")
+    @patch("time.sleep", return_value=None)
+    def test_fixed_session_reused_receiver_keeps_full_max_wait_time(
+        self, _sleep: MagicMock, mock_renewer_cls: MagicMock
+    ) -> None:
+        """Reused fixed-session receivers continue using MAX_WAIT_TIME_SECONDS (not the short NEXT_AVAILABLE wait)."""
+        mock_renewer_cls.return_value = MagicMock()
+        self.sb_receiver.receive_messages.side_effect = [[create_message("1")], [create_message("2")]]
+
+        self.message_receiver_client.receive_messages(1, lambda msg: True)
+        self.message_receiver_client.receive_messages(1, lambda msg: True)
+
+        self.assertEqual(
+            [c.kwargs["max_wait_time"] for c in self.sb_receiver.receive_messages.call_args_list],
+            [self.message_receiver_client.MAX_WAIT_TIME_SECONDS, self.message_receiver_client.MAX_WAIT_TIME_SECONDS],
+        )
+        self.message_receiver_client.close()
+
     @patch("message_bus_lib.message_receiver_client.time.monotonic")
     @patch("message_bus_lib.message_receiver_client.AutoLockRenewer")
     @patch("time.sleep", return_value=None)

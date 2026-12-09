@@ -43,6 +43,7 @@ class MessageReceiverClient:
     MAX_DELAY_SECONDS = 15 * 60  # 15 minutes
     INITIAL_DELAY_SECONDS = 5
     MAX_WAIT_TIME_SECONDS = 60
+    NEXT_AVAILABLE_IDLE_WAIT_TIME_SECONDS: float = 1
     LOCK_RENEWAL_DURATION_SECONDS = 5 * 60  # max single-batch lock-renewal window (used by throttled senders)
     SESSION_LOCK_RENEWAL_DURATION_SECONDS = 10 * 60  # AutoLockRenewer ceiling (keeps batches near max age covered)
     SESSION_RECEIVER_MAX_AGE_SECONDS = 4 * 60  # proactively recycle session receivers before lock renewal ceiling
@@ -66,12 +67,18 @@ class MessageReceiverClient:
         recreate_sb_client: Optional[Callable[[], ServiceBusClient]] = None,
         stop_event: Optional[threading.Event] = None,
         on_unhealthy: Optional[Callable[[str], None]] = None,
+        next_available_idle_wait_seconds: Optional[float] = None,
     ):
         self.sb_client = sb_client
         self._recreate_sb_client = recreate_sb_client
         self.queue_name = queue_name
         self.session_id = session_id
         self.propagate_trace_context = propagate_trace_context
+        self.next_available_idle_wait_seconds: float = (
+            next_available_idle_wait_seconds
+            if next_available_idle_wait_seconds is not None
+            else self.NEXT_AVAILABLE_IDLE_WAIT_TIME_SECONDS
+        )
         self.retry_attempt = 0
         self.delay = self.INITIAL_DELAY_SECONDS
         self.next_retry_time: Optional[float] = None
@@ -239,10 +246,17 @@ class MessageReceiverClient:
         if self._should_recycle_receiver():
             self._close_receiver()
 
+        is_reused_receiver = self._receiver is not None
+        wait_time: float = (
+            self.next_available_idle_wait_seconds
+            if (is_reused_receiver and self.session_id == ServiceBusSessionFilter.NEXT_AVAILABLE)
+            else self.MAX_WAIT_TIME_SECONDS
+        )
+
         try:
             receiver = self._ensure_receiver()
             messages = receiver.receive_messages(
-                max_message_count=num_of_messages, max_wait_time=self.MAX_WAIT_TIME_SECONDS
+                max_message_count=num_of_messages, max_wait_time=wait_time
             )
             self._consecutive_fatal_errors = 0
 
