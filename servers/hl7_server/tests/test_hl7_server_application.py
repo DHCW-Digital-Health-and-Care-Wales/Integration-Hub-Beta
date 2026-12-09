@@ -198,3 +198,89 @@ class TestHl7ServerApplicationTopic(unittest.TestCase):
         self.app.stop_server()
 
         self._assert_shutdown(server, thread, health_check)
+
+
+class TestHl7ServerApplicationWarmup(unittest.TestCase):
+    def setUp(self) -> None:
+        self.app = Hl7ServerApplication()
+
+    @patch.dict(os.environ, {**ENV_VARS_TOPIC, "HL7_VALIDATION_FLOW": "wds"})
+    @patch("hl7_server.hl7_server_application.warmup_flow_schemas", return_value=["ADT_A05", "ADT_A39"])
+    @patch("hl7_server.hl7_server_application.TCPHealthCheckServer")
+    @patch("hl7_server.hl7_server_application.SizeLimitedMLLPServer")
+    @patch("hl7_server.hl7_server_application.ServiceBusClientFactory")
+    @patch("hl7_server.hl7_server_application.threading.Thread")
+    def test_warmup_runs_before_mllp_server_and_health_check(
+        self,
+        mock_thread: MagicMock,
+        mock_factory: MagicMock,
+        mock_mllp_server: MagicMock,
+        mock_health_check: MagicMock,
+        mock_warmup_schemas: MagicMock,
+    ) -> None:
+        call_order: list[str] = []
+
+        def record_schemas(flow: str) -> list[str]:
+            call_order.append(f"schemas:{flow}")
+            return ["ADT_A05"]
+
+        def record_mllp(*args: object, **kwargs: object) -> MagicMock:
+            call_order.append("mllp")
+            return MagicMock()
+
+        mock_warmup_schemas.side_effect = record_schemas
+        mock_sender = mock_factory.return_value.create_topic_sender_client.return_value
+        mock_store = mock_factory.return_value.create_message_store_client.return_value
+        mock_sender.warmup.side_effect = lambda: call_order.append("sender")
+        mock_store.warmup.side_effect = lambda: call_order.append("store")
+        mock_mllp_server.side_effect = record_mllp
+        mock_health_check.return_value.start.side_effect = lambda: call_order.append("health")
+
+        self.app.start_server()
+        self.app.stop_server()
+
+        mock_warmup_schemas.assert_called_once_with("wds")
+        mock_sender.warmup.assert_called_once_with()
+        mock_store.warmup.assert_called_once_with()
+        self.assertEqual(call_order, ["schemas:wds", "sender", "store", "mllp", "health"])
+
+    @patch.dict(os.environ, ENV_VARS_TOPIC, clear=False)
+    @patch("hl7_server.hl7_server_application.warmup_flow_schemas")
+    @patch("hl7_server.hl7_server_application.TCPHealthCheckServer")
+    @patch("hl7_server.hl7_server_application.SizeLimitedMLLPServer")
+    @patch("hl7_server.hl7_server_application.ServiceBusClientFactory")
+    @patch("hl7_server.hl7_server_application.threading.Thread")
+    def test_warmup_skips_schemas_when_flow_unset(
+        self,
+        mock_thread: MagicMock,
+        mock_factory: MagicMock,
+        mock_mllp_server: MagicMock,
+        mock_health_check: MagicMock,
+        mock_warmup_schemas: MagicMock,
+    ) -> None:
+        with patch.dict(os.environ, {"HL7_VALIDATION_FLOW": ""}, clear=False):
+            self.app.start_server()
+            self.app.stop_server()
+
+        mock_warmup_schemas.assert_not_called()
+        mock_factory.return_value.create_topic_sender_client.return_value.warmup.assert_called_once_with()
+
+    @patch.dict(os.environ, {**ENV_VARS_TOPIC, "HL7_VALIDATION_FLOW": "wds"})
+    @patch("hl7_server.hl7_server_application.warmup_flow_schemas", side_effect=RuntimeError("schema failure"))
+    @patch("hl7_server.hl7_server_application.TCPHealthCheckServer")
+    @patch("hl7_server.hl7_server_application.SizeLimitedMLLPServer")
+    @patch("hl7_server.hl7_server_application.ServiceBusClientFactory")
+    @patch("hl7_server.hl7_server_application.threading.Thread")
+    def test_schema_warmup_error_does_not_abort_startup(
+        self,
+        mock_thread: MagicMock,
+        mock_factory: MagicMock,
+        mock_mllp_server: MagicMock,
+        mock_health_check: MagicMock,
+        mock_warmup_schemas: MagicMock,
+    ) -> None:
+        self.app.start_server()
+        self.app.stop_server()
+
+        mock_mllp_server.assert_called_once()
+        mock_health_check.return_value.start.assert_called_once()

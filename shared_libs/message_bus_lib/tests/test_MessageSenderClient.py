@@ -304,6 +304,39 @@ class TestMessageSenderClient(unittest.TestCase):
         # Assert
         self.service_bus_sender_client.close.assert_called_once()
 
+    def test_warmup_opens_sender_via_create_message_batch(self) -> None:
+        result = self.message_sender_client.warmup(timeout=2.0)
+
+        self.assertTrue(result)
+        self.service_bus_sender_client.create_message_batch.assert_called_once_with()
+
+    def test_warmup_returns_false_and_does_not_raise_on_error(self) -> None:
+        self.service_bus_sender_client.create_message_batch.side_effect = ServiceBusError("auth failed")
+
+        result = self.message_sender_client.warmup(timeout=2.0)
+
+        self.assertFalse(result)
+        self.service_bus_sender_client.create_message_batch.assert_called_once_with()
+
+    def test_warmup_returns_false_on_timeout_without_blocking_startup(self) -> None:
+        release = threading.Event()
+        self.service_bus_sender_client.create_message_batch.side_effect = lambda: release.wait(timeout=2.0)
+
+        try:
+            start = time.monotonic()
+            result = self.message_sender_client.warmup(timeout=0.05)
+            elapsed = time.monotonic() - start
+            self.assertFalse(result)
+            self.assertLess(elapsed, 1.0)
+        finally:
+            release.set()
+
+    def test_warmup_rejects_non_positive_timeout(self) -> None:
+        with self.assertRaises(ValueError):
+            self.message_sender_client.warmup(timeout=0)
+        with self.assertRaises(ValueError):
+            self.message_sender_client.warmup(timeout=-1.0)
+
 
 class TestSendMessageBatch(unittest.TestCase):
     """Tests for the send_message_batch auto-split batching method."""

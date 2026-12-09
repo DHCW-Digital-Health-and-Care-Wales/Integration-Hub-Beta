@@ -30,6 +30,11 @@ class SharedResources:
     metric_sender: MetricSender
     health_check_server: TCPHealthCheckServer | None
 
+    def warmup(self) -> None:
+        """Eagerly open the shared Service Bus sender and message store clients."""
+        self.sender_client.warmup()
+        self.message_store_client.warmup()
+
     def start(self) -> None:
         if self.health_check_server is not None:
             self.health_check_server.start()

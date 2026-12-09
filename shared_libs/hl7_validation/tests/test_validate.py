@@ -11,13 +11,17 @@ from hl7_validation.schemas import (
     get_schema_xsd_path_for,
     list_schema_groups,
     list_schemas_for_group,
+    list_structure_schemas_for_group,
 )
 from hl7_validation.validate import (
     XmlValidationError,
     _format_schema_validation_error,
+    _get_compiled_schema,
     validate_er7_with_flow_schema,
     validate_parsed_message_with_flow_schema,
     validate_xml,
+    warmup_flow_schemas,
+    warmup_xsd_schema,
 )
 
 
@@ -175,3 +179,54 @@ class TestSchemaValidationErrorRedaction(unittest.TestCase):
 
         self.assertNotIn("MYSURNAME", str(ctx.exception))
         self.assertIsNone(ctx.exception.__context__)
+
+
+class TestSchemaWarmup(unittest.TestCase):
+    def test_list_structure_schemas_excludes_supporting_files(self) -> None:
+        structures = list_structure_schemas_for_group("wds")
+        self.assertEqual(set(structures.keys()), {"ADT_A05", "ADT_A39"})
+
+    def test_warmup_flow_schemas_populates_compiled_schema_cache(self) -> None:
+        _get_compiled_schema.cache_clear()
+
+        warmed = warmup_flow_schemas("wds")
+
+        self.assertEqual(warmed, ["ADT_A05", "ADT_A39"])
+        before = _get_compiled_schema.cache_info()
+        # Subsequent validation should hit the already-compiled schema cache.
+        er7 = "\r".join([
+            "MSH|^~\\&|129|WDS|MPI|DHCW|20250101010101||ADT^A28^ADT_A05|MSG001|P|2.5",
+            "EVN|A28|20250101010101",
+            "PID|1||1234567890^^^NHS^NH||DOE^JOHN||19800101|M",
+            "PV1|1|U",
+        ])
+        validate_er7_with_flow_schema(er7, "wds")
+        after = _get_compiled_schema.cache_info()
+        self.assertEqual(after.misses, before.misses)
+        self.assertGreater(after.hits, before.hits)
+
+    def test_warmup_flow_schemas_with_explicit_structures_subset(self) -> None:
+        _get_compiled_schema.cache_clear()
+
+        warmed = warmup_flow_schemas("wds", structures=["ADT_A05", "UNKNOWN_STRUCT"])
+
+        self.assertEqual(warmed, ["ADT_A05"])
+        self.assertEqual(_get_compiled_schema.cache_info().currsize, 1)
+
+    def test_warmup_flow_schemas_alias_and_unknown_flow(self) -> None:
+        self.assertEqual(warmup_flow_schemas("mpi"), ["ADT_A05", "ADT_A39"])
+        self.assertEqual(warmup_flow_schemas("nonexistent_flow"), [])
+
+    def test_warmup_xsd_schema_arbitrary_file(self) -> None:
+        _get_compiled_schema.cache_clear()
+        with tempfile.TemporaryDirectory() as tmp:
+            xsd_path = os.path.join(tmp, "patient.xsd")
+            with open(xsd_path, "w", encoding="utf-8") as fh:
+                fh.write(TestSchemaValidationErrorRedaction._XSD)
+
+            warmup_xsd_schema(xsd_path)
+            before = _get_compiled_schema.cache_info()
+            validate_xml("<patient><sex>M</sex></patient>", xsd_path)
+            after = _get_compiled_schema.cache_info()
+            self.assertEqual(after.misses, before.misses)
+            self.assertGreater(after.hits, before.hits)

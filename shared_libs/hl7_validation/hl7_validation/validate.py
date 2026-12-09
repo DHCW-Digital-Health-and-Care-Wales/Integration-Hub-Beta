@@ -1,13 +1,23 @@
+import logging
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Optional, Tuple
+from typing import Iterable, Optional, Tuple
 
 import xmlschema
 from hl7apy.core import Message
 
 from .constants import PARSE_ERROR_MSG
-from .convert import er7_to_hl7v2xml
-from .schemas import get_schema_xsd_path_for, get_schema_xsd_path_for_structure
+from .convert import (
+    HL7_XML_NAMESPACE,
+    _compute_structure_requirements,
+    _load_schema_maps,
+    er7_to_hl7v2xml,
+)
+from .schemas import (
+    get_schema_xsd_path_for,
+    get_schema_xsd_path_for_structure,
+    list_structure_schemas_for_group,
+)
 from .utils.message_utils import (
     extract_message_structure,
     extract_message_trigger,
@@ -16,6 +26,8 @@ from .utils.message_utils import (
     parse_er7_message,
 )
 from .validation_result import ValidationResult
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_TRIGGER_MAPPING: dict[tuple[str, str], str] = {
     ("ADT", "A28"): "ADT_A05",
@@ -35,6 +47,77 @@ class XmlValidationError(Exception):
 @lru_cache(maxsize=16)
 def _get_compiled_schema(xsd_path: str) -> xmlschema.XMLSchema:
     return xmlschema.XMLSchema(xsd_path)
+
+
+def warmup_xsd_schema(xsd_path: str, structure_id: Optional[str] = None) -> None:
+    """Eagerly compile and prime a single XSD schema (and optional HL7 ER7->XML caches).
+
+    ``xmlschema.XMLSchema`` performs two lazy initialization steps: compiling the schema itself,
+    and priming per-schema validation state on the first ``iter_errors()`` call. Running a
+    throwaway ``iter_errors()`` pass against a minimal root element ensures the first real
+    message does not pay either cold-start penalty.
+    """
+    if structure_id:
+        _load_schema_maps(xsd_path)
+        _compute_structure_requirements(xsd_path, structure_id)
+
+    schema = _get_compiled_schema(xsd_path)
+
+    probe_xml: Optional[str] = None
+    if structure_id:
+        probe_xml = f'<{structure_id} xmlns="{HL7_XML_NAMESPACE}"/>'
+    elif schema.elements:
+        root_name = next(iter(schema.elements))
+        target_ns = getattr(schema, "target_namespace", "") or ""
+        probe_xml = f'<{root_name} xmlns="{target_ns}"/>' if target_ns else f"<{root_name}/>"
+
+    if probe_xml is not None:
+        try:
+            list(schema.iter_errors(probe_xml))
+        except Exception as exc:
+            logger.debug("Schema warm-up probe raised while priming '%s': %s", xsd_path, exc)
+
+
+def warmup_flow_schemas(flow_name: str, structures: Optional[Iterable[str]] = None) -> list[str]:
+    """Eagerly compile and prime bundled message-structure XSD schemas for ``flow_name``.
+
+    Args:
+        flow_name: Flow identifier (e.g. ``"wds"``, ``"phw"``, ``"mpi"``). Flows with no
+            bundled schema directory are a safe no-op returning ``[]``.
+        structures: Optional subset of structure IDs (e.g. ``["ADT_A05"]``) to warm up.
+            When omitted, every message-structure schema in the flow directory is warmed up.
+
+    Returns:
+        Sorted list of structure IDs that were warmed up.
+    """
+    available = list_structure_schemas_for_group(flow_name)
+    if not available:
+        logger.debug("No bundled structure schemas found for flow '%s' — skipping schema warm-up.", flow_name)
+        return []
+
+    if structures is not None:
+        requested = sorted({s.strip() for s in structures if s and s.strip()})
+        target_structures: list[str] = []
+        for structure_id in requested:
+            if structure_id in available:
+                target_structures.append(structure_id)
+            else:
+                logger.warning(
+                    "Requested structure '%s' not found in schema group '%s' during warm-up (available: %s).",
+                    structure_id,
+                    flow_name,
+                    ", ".join(sorted(available.keys())),
+                )
+    else:
+        target_structures = sorted(available.keys())
+
+    warmed: list[str] = []
+    for structure_id in target_structures:
+        xsd_path = get_schema_xsd_path_for(flow_name, structure_id)
+        warmup_xsd_schema(xsd_path, structure_id=structure_id)
+        warmed.append(structure_id)
+
+    return warmed
 
 
 def _format_schema_validation_error(

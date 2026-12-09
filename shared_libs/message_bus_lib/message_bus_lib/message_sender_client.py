@@ -1,6 +1,6 @@
 import logging
 import time
-from threading import Lock
+from threading import Lock, Thread
 from types import TracebackType
 from typing import Any, Callable, Dict, Optional, Sequence
 
@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 MAX_SERVICE_BUS_RETRIES = 3
 RETRY_BACKOFF_BASE_SECONDS = 0.25
+DEFAULT_WARMUP_TIMEOUT_SECONDS = 10.0
 
 
 class MessageSenderClient:
@@ -58,6 +59,56 @@ class MessageSenderClient:
         except Exception as recreate_exc:
             logger.warning("Failed to recreate Service Bus sender for '%s': %s", self.message_destination, recreate_exc)
             return False
+
+    def warmup(self, timeout: float = DEFAULT_WARMUP_TIMEOUT_SECONDS) -> bool:
+        """Eagerly open the underlying Service Bus sender link and start AMQP keep-alive.
+
+        Best-effort and non-fatal: if Service Bus is unreachable or takes longer than
+        ``timeout`` seconds, logs a warning and returns ``False`` so container startup
+        is never blocked indefinitely or crash-looped by a transient downstream outage.
+        """
+        if timeout <= 0:
+            raise ValueError(f"warmup timeout must be positive; got {timeout}")
+        if not self.sender:
+            return False
+
+        error: list[Exception] = []
+        started = time.monotonic()
+
+        def _open_sender() -> None:
+            try:
+                with self._lock:
+                    self.sender.create_message_batch()
+            except Exception as exc:
+                error.append(exc)
+
+        thread = Thread(target=_open_sender, name=f"sb-warmup-{self.message_destination}", daemon=True)
+        thread.start()
+        thread.join(timeout=timeout)
+
+        if thread.is_alive():
+            logger.warning(
+                "Service Bus sender warm-up for '%s' timed out after %.1fs; "
+                "continuing startup (connection will finish opening lazily).",
+                self.message_destination,
+                timeout,
+            )
+            return False
+
+        if error:
+            logger.warning(
+                "Service Bus sender warm-up failed for '%s' (will retry on first send): %s",
+                self.message_destination,
+                error[0],
+            )
+            return False
+
+        logger.info(
+            "Service Bus sender warmed up for '%s' in %.2fs",
+            self.message_destination,
+            time.monotonic() - started,
+        )
+        return True
 
     def send_message(
         self,

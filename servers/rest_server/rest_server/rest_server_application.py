@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import FastAPI
+from hl7_validation import warmup_flow_schemas, warmup_xsd_schema
 from message_bus_lib.message_sender_client import MessageSenderClient
 
 from .app_config import AppConfig
@@ -121,7 +123,7 @@ class RestServerApplication:
 
         @asynccontextmanager
         async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-            self._start_resources()
+            self._start_resources(app_config)
             logger.info(
                 "REST server ready on endpoint %s (adapter=%s, validator=%s, output=%s, "
                 "max request size: %s bytes)",
@@ -150,7 +152,7 @@ class RestServerApplication:
 
         @asynccontextmanager
         async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-            self._start_resources()
+            self._start_resources(app_config)
             logger.info(
                 "HL7 REST pipeline ready (flow=%s, max request size: %s bytes)",
                 app_config.hl7_validation_flow or "none",
@@ -177,9 +179,56 @@ class RestServerApplication:
             health_check_port=app_config.health_check_port,
         )
 
-    def _start_resources(self) -> None:
+    def _start_resources(self, app_config: AppConfig | None = None) -> None:
         assert self.resources is not None  # nosec B101 - always set by build_app before lifespan runs
+        self._warmup_resources(app_config)
         self.resources.start()
+
+    def _warmup_resources(self, app_config: AppConfig | None) -> None:
+        """Pre-compile configured XSD schemas and eagerly open Service Bus senders before serving traffic."""
+        if app_config is not None:
+            self._warmup_schemas(app_config)
+
+        if self.resources is not None:
+            self.resources.warmup()
+        if self.extra_sender_client is not None:
+            self.extra_sender_client.warmup()
+
+    def _warmup_schemas(self, app_config: AppConfig) -> None:
+        started = time.monotonic()
+        try:
+            if app_config.pipeline == "hl7":
+                flow = app_config.hl7_validation_flow
+                if flow and flow not in ("mpi", "risp"):
+                    warmed = warmup_flow_schemas(flow)
+                    if warmed:
+                        logger.info(
+                            "Warmed up HL7 XSD schemas for flow '%s' (%s) in %.2fs",
+                            flow,
+                            ", ".join(warmed),
+                            time.monotonic() - started,
+                        )
+            elif app_config.validator_type == "hl7-xsd" and app_config.validation_schema:
+                warmed = warmup_flow_schemas(
+                    app_config.validation_schema,
+                    structures=app_config.allowed_hl7_structures or None,
+                )
+                if warmed:
+                    logger.info(
+                        "Warmed up HL7 XSD schemas for group '%s' (%s) in %.2fs",
+                        app_config.validation_schema,
+                        ", ".join(warmed),
+                        time.monotonic() - started,
+                    )
+            elif app_config.validator_type == "xsd" and app_config.validation_schema:
+                warmup_xsd_schema(app_config.validation_schema)
+                logger.info(
+                    "Warmed up XSD schema '%s' in %.2fs",
+                    app_config.validation_schema,
+                    time.monotonic() - started,
+                )
+        except Exception as exc:
+            logger.warning("XSD schema warm-up failed (will load lazily): %s", exc)
 
     def _stop_resources(self) -> None:
         logger.info("Shutting down REST server resources...")
