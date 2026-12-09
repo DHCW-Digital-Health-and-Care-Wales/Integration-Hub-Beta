@@ -13,6 +13,8 @@ from .validate import (
     validate_er7_with_flow_schema,
     validate_parsed_message_with_flow_schema,
     validate_xml,
+    warmup_flow_schemas,
+    warmup_xsd_schema,
 )
 from .validation_result import ValidationResult
 
@@ -30,5 +32,7 @@ __all__ = [
     "validate_parsed_message_with_standard",
     "validate_xml",
     "validate_xml_with_hl7apy",
+    "warmup_flow_schemas",
+    "warmup_xsd_schema",
     "xml_to_er7",
 ]

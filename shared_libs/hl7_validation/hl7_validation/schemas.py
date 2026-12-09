@@ -9,6 +9,9 @@ _FLOW_ALIASES: Dict[str, str] = {
     "mpi": "wds",
 }
 
+# Shared XSD include files bundled alongside message-structure schemas (e.g. 2_5_fields.xsd).
+_SUPPORTING_SCHEMA_SUFFIXES: tuple[str, ...] = ("_fields", "_segments", "_types")
+
 
 def _resolve_flow_name(flow_name: str) -> str:
     return _FLOW_ALIASES.get(flow_name, flow_name)
@@ -40,6 +43,15 @@ def list_schemas_for_group(flow_name: str) -> Dict[str, str]:
     except (FileNotFoundError, NotADirectoryError, PermissionError, OSError):
         return {}
     return mapping
+
+
+def list_structure_schemas_for_group(flow_name: str) -> Dict[str, str]:
+    """Return only message-structure schemas for ``flow_name``, excluding shared include XSDs."""
+    return {
+        name: rel_path
+        for name, rel_path in list_schemas_for_group(flow_name).items()
+        if not name.endswith(_SUPPORTING_SCHEMA_SUFFIXES)
+    }
 
 
 def get_schema_xsd_path_for(flow_name: str, trigger_event_or_structure: str) -> str:
