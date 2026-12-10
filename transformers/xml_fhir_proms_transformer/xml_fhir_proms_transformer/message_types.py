@@ -6,9 +6,8 @@ PROMS Scenarios spreadsheet. The actual WPAS payload always has root element
 tag.
 
     eventCode values -> bundle shape
-    REFERRAL     -> Referral bundle    (MH, Patient, ServiceRequest, PractitionerRole, Practitioner, Org, Location)
-    SURGERY-PROC -> Procedure bundle   (MH, Patient, Procedure, Practitioner, Org, Location)
-    SURGERY-PERF -> Surgery bundle     (same shape as SURGERY-PROC)
+    REFERRAL     -> Referral bundle    (MH, Patient, ServiceRequest, PractitionerRole, Practitioner, Org)
+    SURGERY      -> Surgery bundle     (MH, Patient, Procedure, Practitioner)
     SURGERY-DN   -> Discharge bundle   (MH, Patient, Encounter, Practitioner, Org, Location)
     PREOP-AS     -> Appointment bundle (MH, Patient, Appointment, Practitioner, Org, Location)
     PREOP-VIS    -> Outpatient bundle  (MH, Patient, Encounter, Practitioner, Org, Location)
@@ -17,12 +16,15 @@ tag.
     CANCELLED    -> Appointment Cancellation bundle (same shape as PREOP-AS, status=cancelled)
     PREREAD      -> Encounter Pre-admission bundle (same shape as INPATIENT)
 
-TEMP: SURGERY-PROC/PERF/DN and PREOP-AS/VIS/AR are placeholder eventCode values
-(PROMS Scenarios.xlsx "PROMS Message-TEMP" column) pending confirmation from
-WPAS/the spec owner that WPAS will actually emit distinct codes per scenario.
-The plain "SURGERY" and "PREOP" codes are kept as a legacy fallback, routed to
-the original Procedure Performed / Appointment Scheduled scenarios, in case
-WPAS has not yet switched to the new codes.
+REFERRAL and SURGERY follow the Promptly WPAS IG (wpas_ig=True). WPAS sends
+SURGERY for both the Procedure Performed and Surgery Performed use cases
+(WPAS PROMS Mapping - Amy_Questions 2, Use Cases sheet); both build the same
+bundle.
+
+TEMP: SURGERY-DN and PREOP-AS/VIS/AR are placeholder eventCode values
+(PROMS Scenarios.xlsx "PROMS Message-TEMP" column) still to be replaced with
+the real WPAS codes. The plain "PREOP" code is kept as a legacy fallback,
+routed to the original Appointment Scheduled scenario.
 
 Each MessageType fixes the bundle entry order and carries the metadata needed by
 the MessageHeader mapper (eventCoding code/display/definition).
@@ -47,12 +49,10 @@ from .fhir_constants import (
     OUTPATIENT_DISPLAY,
     PREADMISSION_CODE,
     PREADMISSION_DISPLAY,
-    PROCEDURE_CODE,
-    PROCEDURE_DISPLAY,
+    PROCEDURE_EVENT_CODE,
+    PROCEDURE_EVENT_DISPLAY,
     REFERRAL_EVENT_CODE,
     REFERRAL_EVENT_DISPLAY,
-    SURGERY_PERFORMED_CODE,
-    SURGERY_PERFORMED_DISPLAY,
     WPAS_EVENT_DEFINITION_BASE,
 )
 
@@ -91,6 +91,9 @@ class MessageType:
     has_practitioner_role: bool = False
     # The WPAS appointment status to set on Appointment.status (if applicable).
     appointment_status: str = ""
+    # Whether the bundle follows the Promptly WPAS IG: IG MessageHeader profile and
+    # lowercase IG event code, and no MessageHeader.definition.
+    wpas_ig: bool = False
 
 
 REFERRAL = MessageType(
@@ -98,18 +101,19 @@ REFERRAL = MessageType(
     name="REFERRAL",
     event_code=REFERRAL_EVENT_CODE,
     event_display=REFERRAL_EVENT_DISPLAY,
-    entry_order=(MESSAGE_HEADER, PATIENT, SERVICE_REQUEST, PRACTITIONER_ROLE) + _COMMON_TAIL,
-    definition=f"{WPAS_EVENT_DEFINITION_BASE}/referral",
+    entry_order=(MESSAGE_HEADER, PATIENT, SERVICE_REQUEST, PRACTITIONER, PRACTITIONER_ROLE, PRACTITIONER, ORGANIZATION),
     has_practitioner_role=True,
+    wpas_ig=True,
 )
 
-PROCEDURE_PERFORMED = MessageType(
-    code="SURGERY-PROC",
-    name="PROCEDURE_PERFORMED",
-    event_code=PROCEDURE_CODE,
-    event_display=PROCEDURE_DISPLAY,
-    entry_order=(MESSAGE_HEADER, PATIENT, PROCEDURE) + _COMMON_TAIL,
-    definition=f"{WPAS_EVENT_DEFINITION_BASE}/procedure",
+# Procedure Performed and Surgery Performed: WPAS sends SURGERY for both.
+SURGERY_PERFORMED = MessageType(
+    code="SURGERY",
+    name="SURGERY_PERFORMED",
+    event_code=PROCEDURE_EVENT_CODE,
+    event_display=PROCEDURE_EVENT_DISPLAY,
+    entry_order=(MESSAGE_HEADER, PATIENT, PROCEDURE, PRACTITIONER),
+    wpas_ig=True,
 )
 
 APPOINTMENT_SCHEDULED = MessageType(
@@ -150,16 +154,6 @@ PREADMISSION = MessageType(
     definition=f"{WPAS_EVENT_DEFINITION_BASE}/preadmission",
 )
 
-# Surgery performed maps to the same shape as Procedure.
-SURGERY_PERFORMED = MessageType(
-    code="SURGERY-PERF",
-    name="SURGERY_PERFORMED",
-    event_code=SURGERY_PERFORMED_CODE,
-    event_display=SURGERY_PERFORMED_DISPLAY,
-    entry_order=(MESSAGE_HEADER, PATIENT, PROCEDURE) + _COMMON_TAIL,
-    definition=f"{WPAS_EVENT_DEFINITION_BASE}/surgery",
-)
-
 # Outpatient visit uses Encounter shape.
 OUTPATIENT_VISIT = MessageType(
     code="PREOP-VIS",
@@ -193,15 +187,12 @@ APPOINTMENT_RESCHEDULE = MessageType(
 )
 
 # Primary routing table: one MessageType per distinct eventCode.
-# TEMP: the SURGERY-*/PREOP-* codes are placeholders (see module docstring).
-# The bare "SURGERY"/"PREOP" codes are kept as a legacy fallback, routed to
-# the original Procedure Performed / Appointment Scheduled scenarios, for
-# payloads that have not yet switched to the new disambiguated codes.
+# TEMP: SURGERY-DN and the PREOP-* codes are placeholders (see module docstring).
+# The bare "PREOP" code is kept as a legacy fallback, routed to the original
+# Appointment Scheduled scenario.
 MESSAGE_TYPES_BY_CODE: dict[str, MessageType] = {
     "REFERRAL": REFERRAL,
-    "SURGERY": PROCEDURE_PERFORMED,  # legacy fallback
-    "SURGERY-PROC": PROCEDURE_PERFORMED,
-    "SURGERY-PERF": SURGERY_PERFORMED,
+    "SURGERY": SURGERY_PERFORMED,
     "SURGERY-DN": DISCHARGE,
     "PREOP": APPOINTMENT_SCHEDULED,  # legacy fallback
     "PREOP-AS": APPOINTMENT_SCHEDULED,

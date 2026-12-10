@@ -49,15 +49,15 @@ was replaced.
 ## Message type routing
 
 `message_types.py` encodes the whole routing table; `resolve_message_type()` is the
-single decision point. Ten scenarios are supported, covering the original six
-plus the four added by the "Include the additional WPAS PROMS event scenarios"
-user story:
+single decision point. `REFERRAL` and `SURGERY` follow the Promptly WPAS
+Implementation Guide (IG profiles, lowercase IG event codes, no
+`MessageHeader.definition`); the remaining scenarios still use the earlier
+UK Core shape and are being migrated one bundle at a time:
 
 | `eventCode` | `MessageType.name` | Bundle entries | Notes |
 |---|---|---|---|
-| `REFERRAL` | `REFERRAL` | MessageHeader, Patient, ServiceRequest, PractitionerRole, Practitioner, Organization, Location | |
-| `SURGERY` *(legacy fallback)*, `SURGERY-PROC` | `PROCEDURE_PERFORMED` | MessageHeader, Patient, Procedure, Practitioner, Organization, Location | `Procedure.status = "completed"` |
-| `SURGERY-PERF` | `SURGERY_PERFORMED` | MessageHeader, Patient, Procedure, Practitioner, Organization, Location | Same shape as Procedure Performed |
+| `REFERRAL` | `REFERRAL` | MessageHeader, Patient, ServiceRequest, Practitioner (referrer), PractitionerRole, Practitioner (consultant), Organization | IG event `referral` |
+| `SURGERY` | `SURGERY_PERFORMED` | MessageHeader, Patient, Procedure, Practitioner (consultant) | IG event `procedure`; `Procedure.status = "completed"`, `identifier` = `activityNotekey` (required — the transform fails without it), `code` = `eventPathway`, `performer` = consultant; no `performedDateTime` until WPAS supplies a surgery date |
 | `SURGERY-DN` | `DISCHARGE` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents a discharge event |
 | `PREOP` *(legacy fallback)*, `PREOP-AS` | `APPOINTMENT_SCHEDULED` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | `Appointment.status = "booked"` |
 | `PREOP-VIS` | `OUTPATIENT_VISIT` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents an outpatient visit |
@@ -68,13 +68,14 @@ user story:
 
 **TEMP / placeholder values — pending WPAS/spec owner confirmation:**
 
-- `SURGERY-PROC`, `SURGERY-PERF`, `SURGERY-DN`, `PREOP-AS`, `PREOP-VIS`,
+- `SURGERY-DN`, `PREOP-AS`, `PREOP-VIS`,
   `PREOP-AR` are placeholder `eventCode` values, taken from the `PROMS
   Message-TEMP` column the user added to `PROMS Scenarios.xlsx` to
   disambiguate `SURGERY` (previously shared by 3 scenarios) and `PREOP`
-  (previously shared by 2 scenarios). Whether WPAS will actually emit these
-  literal values is unconfirmed. Bare `SURGERY`/`PREOP` are kept as a legacy
-  fallback so unmigrated payloads still route somewhere sensible.
+  (previously shared by 2 scenarios). WPAS has since confirmed the real codes
+  (Use Cases sheet of the mapping spreadsheet); these placeholders are replaced
+  as each bundle is migrated. Bare `PREOP` is kept as a legacy fallback so
+  unmigrated payloads still route somewhere sensible.
 - The Discharge `Encounter.status`/`Encounter.class` values are a placeholder
   red/bold addition the user made to the Encounter sheet of the "Final"
   mapping spreadsheet; not yet formally confirmed. `status="finished"` is
@@ -222,10 +223,12 @@ Service Bus, health check and logging configuration is inherited from
 These are annotated inline with `SPEC GAP`/`TEMP` comments and need confirmation
 from the specification owner:
 
-- **Placeholder eventCode scheme.** `SURGERY-PROC`/`SURGERY-PERF`/`SURGERY-DN`
-  and `PREOP-AS`/`PREOP-VIS`/`PREOP-AR` are TEMP values pending confirmation
-  that WPAS will emit distinct `eventCode` values per scenario (see
+- **Placeholder eventCode scheme.** `SURGERY-DN` and `PREOP-AS`/`PREOP-VIS`/`PREOP-AR`
+  are TEMP values; the real WPAS codes (`TOCOMEIN`, `PREAD`, `DISCHARGE`, …) are
+  now confirmed and will replace them as each bundle is migrated to the IG (see
   [Message type routing](#message-type-routing)).
+- **No surgery date.** `Procedure.performedDateTime` is omitted until WPAS adds
+  a surgery date to the payload.
 - **Discharge Encounter values are placeholders.** `status="finished"` is a
   TEMP red/bold addition the user made to the Encounter sheet of the "Final"
   mapping spreadsheet; not yet formally confirmed by WPAS/the spec owner.

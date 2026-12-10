@@ -99,8 +99,6 @@ _VALID_BUNDLE_TYPES = frozenset({
 _VALID_WPAS_EVENT_CODES = frozenset({
     "REFERRAL",
     "SURGERY",
-    "SURGERY-PROC",
-    "SURGERY-PERF",
     "SURGERY-DN",
     "PREOP",
     "PREOP-AS",
@@ -2077,7 +2075,7 @@ def _validate_proms_xml(
                 severity="warning",
                 code="PROMS-EVENT-MISSING",
                 path=f"{root_local}/eventCode",
-                message="WPAS/PROMS payload is missing <eventCode> (e.g. REFERRAL, PREOP-AS, SURGERY-PROC).",
+                message="WPAS/PROMS payload is missing <eventCode> (e.g. REFERRAL, PREOP-AS, SURGERY).",
                 line=1,
                 source="proms",
             )

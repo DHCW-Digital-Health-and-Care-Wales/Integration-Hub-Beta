@@ -1,13 +1,12 @@
 """WPAS -> Promptly FHIR message Bundle transformer.
 
 Assembles the FHIR R4B message bundles defined by the WPAS PROMS Mapping
-spreadsheet (By Profile v1-0 - Final) and the PROMS Scenarios spreadsheet. The
-entry order is positional:
+spreadsheet (Amy_Questions 2) and the Promptly WPAS IG. The entry order is
+positional:
 
     REFERRAL:     MessageHeader, Patient, ServiceRequest, Practitioner(referrer),
                   PractitionerRole(consultant), Practitioner(consultant), Organization
-    SURGERY-PROC: MessageHeader, Patient, Procedure, Practitioner, Organization, Location
-    SURGERY-PERF: MessageHeader, Patient, Procedure, Practitioner, Organization, Location
+    SURGERY:      MessageHeader, Patient, Procedure, Practitioner(consultant)
     SURGERY-DN:   MessageHeader, Patient, Encounter(discharge), Practitioner, Organization, Location
     PREOP-AS:     MessageHeader, Patient, Appointment, Practitioner, Organization, Location
     PREOP-VIS:    MessageHeader, Patient, Encounter(outpatient), Practitioner, Organization, Location
@@ -16,9 +15,9 @@ entry order is positional:
     CANCELLED:    MessageHeader, Patient, Appointment(cancelled), Practitioner, Organization, Location
     PREREAD:      MessageHeader, Patient, Encounter(pre-admission), Practitioner, Organization, Location
 
-SURGERY/PREOP (without a suffix) are kept as a legacy fallback — see
-message_types.py. SURGERY-*/PREOP-* are TEMP placeholder codes pending
-WPAS/spec owner confirmation.
+PREOP (without a suffix) is kept as a legacy fallback — see message_types.py.
+SURGERY-DN/PREOP-* are TEMP placeholder codes still to be replaced with the real
+WPAS codes.
 
 Resource ids are UUIDs cross-referenced between entries as `urn:uuid:` fullUrls.
 Target FHIR version is R4B.
@@ -63,7 +62,6 @@ def _entry(resource_uuid: str, resource: Resource) -> BundleEntry:
 
 
 # Groups of MessageType.name values that share a clinical-resource mapper.
-_PROCEDURE_TYPES = ("PROCEDURE_PERFORMED", "SURGERY_PERFORMED")
 _APPOINTMENT_TYPES = ("APPOINTMENT_SCHEDULED", "APPOINTMENT_CANCELLED", "APPOINTMENT_RESCHEDULE")
 _ENCOUNTER_TYPES = ("INPATIENT_ADMISSION", "PREADMISSION", "OUTPATIENT_VISIT", "DISCHARGE")
 
@@ -151,13 +149,57 @@ def _build_referral_bundle(
     return Bundle(meta=profile_meta(WPAS_IG_MESSAGE_BUNDLE_PROFILE), type="message", entry=entries)
 
 
+def _build_surgery_bundle(
+    message: PromsMessage,
+    message_type: MessageType,
+    uuid_factory: UuidFactory,
+    resolver: ReferenceDataResolver,
+) -> Bundle:
+    """Assemble the Surgery bundle (WPAS eventCode SURGERY).
+
+    Entry order: MessageHeader, Patient, Procedure, Practitioner (consultant)
+    The spreadsheet adds the consultant Practitioner (Procedure.performer) to the
+    IG example's MessageHeader/Patient/Procedure; it is omitted when there is
+    nothing to put in it. MessageHeader.focus is Patient + Procedure, as in the IG.
+    """
+    mh_uuid = uuid_factory()
+    patient_uuid = uuid_factory()
+    procedure_uuid = uuid_factory()
+    consultant_uuid = uuid_factory()
+
+    consultant = map_consultant_practitioner(message, consultant_uuid)
+    performer_uuid = consultant_uuid if consultant is not None else None
+
+    entries = [
+        _entry(
+            mh_uuid,
+            map_message_header(
+                message=message,
+                message_type=message_type,
+                message_header_uuid=mh_uuid,
+                patient_uuid=patient_uuid,
+                procedure_uuid=procedure_uuid,
+            ),
+        ),
+        _entry(patient_uuid, map_patient(message, patient_uuid, resolver=resolver, profile=WPAS_IG_PATIENT_PROFILE)),
+        _entry(procedure_uuid, map_procedure(message, procedure_uuid, patient_uuid, performer_uuid)),
+    ]
+
+    if consultant is not None:
+        entries.append(_entry(consultant_uuid, consultant))
+    else:
+        logger.info("SURGERY message has no consultant details — Practitioner entry omitted")
+
+    return Bundle(meta=profile_meta(WPAS_IG_MESSAGE_BUNDLE_PROFILE), type="message", entry=entries)
+
+
 def _build_standard_bundle(
     message: PromsMessage,
     message_type: MessageType,
     uuid_factory: UuidFactory,
     resolver: ReferenceDataResolver,
 ) -> Bundle:
-    """Assemble the non-Referral bundles (Procedure, Surgery, Discharge, Appointment,
+    """Assemble the remaining non-Referral bundles (Discharge, Appointment,
     Outpatient, Reschedule, Inpatient, Cancelled, PreRead).
 
     Entry order: MessageHeader, Patient, <clinical resource>,
@@ -182,9 +224,7 @@ def _build_standard_bundle(
     # Build the clinical resource (entry[2]) based on bundle type
     type_name = message_type.name
     clinical_resource: Resource
-    if type_name in _PROCEDURE_TYPES:
-        clinical_resource = map_procedure(message, clinical_uuid, patient_uuid)
-    elif type_name in _APPOINTMENT_TYPES:
+    if type_name in _APPOINTMENT_TYPES:
         clinical_resource = map_appointment(
             message, clinical_uuid, patient_uuid, message_type, linked_practitioner_uuid
         )
@@ -204,7 +244,6 @@ def _build_standard_bundle(
                 message_header_uuid=mh_uuid,
                 patient_uuid=patient_uuid,
                 organization_uuid=linked_org_uuid,
-                procedure_uuid=clinical_uuid if type_name in _PROCEDURE_TYPES else None,
                 appointment_uuid=clinical_uuid if type_name in _APPOINTMENT_TYPES else None,
                 encounter_uuid=clinical_uuid if type_name in _ENCOUNTER_TYPES else None,
                 practitioner_uuid=linked_practitioner_uuid,
@@ -246,6 +285,8 @@ def build_fhir_bundle(
 
     if message_type.name == "REFERRAL":
         return _build_referral_bundle(message, message_type, uuid_factory, resolver)
+    if message_type.name == "SURGERY_PERFORMED":
+        return _build_surgery_bundle(message, message_type, uuid_factory, resolver)
     return _build_standard_bundle(message, message_type, uuid_factory, resolver)
 
 

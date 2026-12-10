@@ -56,7 +56,8 @@ REFERRAL_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 </PromsEventRequest>
 """
 
-# SURGERY (Procedure Performed) message
+# SURGERY (Procedure / Surgery Performed) message. There is no real WPAS sample
+# yet; fields follow the REFERRAL sample (no surgery date - WPAS still to add it).
 SURGERY_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 <PromsEventRequest>
   <system_id>149</system_id>
@@ -65,6 +66,7 @@ SURGERY_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
   <eventDate>2024-07-20</eventDate>
   <eventPathway>ORTHO</eventPathway>
   <pathway>7A22867971</pathway>
+  <activityNotekey>31689171</activityNotekey>
   <nhsNumber>9434765927</nhsNumber>
   <crn>CV0044221</crn>
   <patientFirstname>Megan</patientFirstname>
@@ -77,8 +79,6 @@ SURGERY_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
   <dhaCode>7A4</dhaCode>
   <consultant_code>JONMG</consultant_code>
   <clinicianName>Morgan, James</clinicianName>
-  <appointmentDate>2024-07-20</appointmentDate>
-  <appointmentTime>09:30</appointmentTime>
 </PromsEventRequest>
 """
 
@@ -182,63 +182,11 @@ PREREAD_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 # --- TEMP: placeholder fixtures for the additional WPAS PROMS event scenarios ---
-# No real WPAS sample payloads exist yet for these codes (SURGERY-PROC,
-# SURGERY-PERF, SURGERY-DN, PREOP-AS, PREOP-VIS, PREOP-AR are all placeholder
-# eventCode values — see PROMS Scenarios.xlsx "PROMS Message-TEMP" column).
+# No real WPAS sample payloads exist yet for these codes (SURGERY-DN, PREOP-AS,
+# PREOP-VIS, PREOP-AR are all placeholder eventCode values — see
+# PROMS Scenarios.xlsx "PROMS Message-TEMP" column).
 # Field values below are dummy/best-guess data, modelled on the existing
 # SURGERY/PREOP fixtures above, pending real samples from WPAS.
-
-# SURGERY-PROC (Procedure Performed, disambiguated code)
-SURGERY_PROC_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
-<PromsEventRequest>
-  <system_id>149</system_id>
-  <hbCode>X98</hbCode>
-  <eventCode>SURGERY-PROC</eventCode>
-  <eventDate>2024-07-20</eventDate>
-  <eventPathway>ORTHO</eventPathway>
-  <pathway>7A22867980</pathway>
-  <nhsNumber>9434766100</nhsNumber>
-  <crn>CV0044300</crn>
-  <patientFirstname>Megan</patientFirstname>
-  <patientSurname>Williams</patientSurname>
-  <gender>F</gender>
-  <dob>1975-06-30</dob>
-  <postCode>CF10 1EP</postCode>
-  <referrer_location>UNIVERSITY HOSPITAL OF WALES, HEATH PARK, CARDIFF, CF14 4XW</referrer_location>
-  <referrer_postcode>CF14 4XW</referrer_postcode>
-  <dhaCode>7A4</dhaCode>
-  <consultant_code>JONMG</consultant_code>
-  <clinicianName>Morgan, James</clinicianName>
-  <appointmentDate>2024-07-20</appointmentDate>
-  <appointmentTime>09:30</appointmentTime>
-</PromsEventRequest>
-"""
-
-# SURGERY-PERF (Surgery Performed)
-SURGERY_PERF_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
-<PromsEventRequest>
-  <system_id>149</system_id>
-  <hbCode>X98</hbCode>
-  <eventCode>SURGERY-PERF</eventCode>
-  <eventDate>2024-07-21</eventDate>
-  <eventPathway>ORTHO</eventPathway>
-  <pathway>7A22867981</pathway>
-  <nhsNumber>9434766118</nhsNumber>
-  <crn>CV0044318</crn>
-  <patientFirstname>Ifor</patientFirstname>
-  <patientSurname>Rees</patientSurname>
-  <gender>M</gender>
-  <dob>1968-02-11</dob>
-  <postCode>CF10 1EP</postCode>
-  <referrer_location>UNIVERSITY HOSPITAL OF WALES, HEATH PARK, CARDIFF, CF14 4XW</referrer_location>
-  <referrer_postcode>CF14 4XW</referrer_postcode>
-  <dhaCode>7A4</dhaCode>
-  <consultant_code>JONMG</consultant_code>
-  <clinicianName>Morgan, James</clinicianName>
-  <appointmentDate>2024-07-21</appointmentDate>
-  <appointmentTime>10:00</appointmentTime>
-</PromsEventRequest>
-"""
 
 # SURGERY-DN (Discharge Notification)
 DISCHARGE_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
@@ -359,6 +307,7 @@ EXPLICIT_EVENT_CODE_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 <WpasMessage>
   <eventCode>SURGERY</eventCode>
   <system_id>149</system_id>
+  <activityNotekey>31689180</activityNotekey>
   <nhsNumber>9434766001</nhsNumber>
   <patientSurname>Nested</patientSurname>
   <patientFirstname>Field</patientFirstname>
@@ -400,15 +349,16 @@ LEGACY_MESSAGE_TYPE_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 # Legacy SURGERY/PREOP payloads routed via the MESSAGE_TYPE alias (no
-# <eventCode> field at all) rather than the modern <eventCode> field. These
-# regression-test that eventCoding.code preserves the raw supplied routing
-# value ("SURGERY"/"PREOP") rather than being silently rewritten to the
-# canonical disambiguated MessageType code (SURGERY-PROC/PREOP-AS).
+# <eventCode> field at all) rather than the modern <eventCode> field. The
+# SURGERY one checks the alias still reaches the IG Surgery bundle; the PREOP
+# one regression-tests that a non-IG eventCoding.code preserves the raw
+# supplied routing value ("PREOP") rather than the canonical code (PREOP-AS).
 LEGACY_MESSAGE_TYPE_SURGERY_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 <PromsEventRequest>
   <MESSAGE_TYPE>SURGERY</MESSAGE_TYPE>
   <system_id>149</system_id>
   <hbCode>X98</hbCode>
+  <activityNotekey>31689181</activityNotekey>
   <nhsNumber>9434765927</nhsNumber>
   <patientFirstname>Megan</patientFirstname>
   <patientSurname>Williams</patientSurname>

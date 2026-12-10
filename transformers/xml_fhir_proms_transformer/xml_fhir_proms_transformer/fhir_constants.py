@@ -18,7 +18,6 @@ PRACTITIONER_PROFILE = "https://fhir.nhs.wales/StructureDefinition/DataStandards
 ORGANIZATION_PROFILE = "https://fhir.nhs.wales/StructureDefinition/DataStandardsWales-Organization"
 LOCATION_PROFILE = "https://fhir.nhs.wales/StructureDefinition/DataStandardsWales-Location"
 ENCOUNTER_PROFILE = "https://fhir.hl7.org.uk/StructureDefinition/UKCore-Encounter"
-PROCEDURE_PROFILE = "https://fhir.hl7.org.uk/StructureDefinition/UKCore-Procedure"
 APPOINTMENT_PROFILE = "https://fhir.hl7.org.uk/StructureDefinition/UKCore-Appointment"
 
 # --- Promptly WPAS Integration IG (REFERRAL bundles) ------------------------
@@ -30,12 +29,14 @@ WPAS_IG_SERVICE_REQUEST_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-serv
 WPAS_IG_PRACTITIONER_ROLE_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-practitionerrole"
 WPAS_IG_PRACTITIONER_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-practitioner"
 WPAS_IG_ORGANIZATION_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-organization"
+WPAS_IG_PROCEDURE_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-procedure"
 # Code system and identifier URLs use the published IG paths (/CodeSystem/..., /id/...).
 WPAS_IG_EVENT_SYSTEM = f"{WPAS_IG_BASE}/CodeSystem/wpas-event-codes"
 # Pathway, ethnicity and spoken-language URLs are the published paths confirmed by Promptly (28 Oct 2026).
 WPAS_IG_PATHWAY_SYSTEM = f"{WPAS_IG_BASE}/CodeSystem/wpas-proms-pathway"
 WPAS_IG_SERVICE_REQUEST_IDENTIFIER_SYSTEM = f"{WPAS_IG_BASE}/id/wpas-servicerequest"
 WPAS_IG_PRACTITIONER_ROLE_IDENTIFIER_SYSTEM = f"{WPAS_IG_BASE}/id/wpas-practitionerrole"
+WPAS_IG_PROCEDURE_IDENTIFIER_SYSTEM = f"{WPAS_IG_BASE}/id/wpas-procedure"
 
 # National specialty list; PractitionerRole.specialty is sent only for codes in it.
 PRACTICE_SETTING_SYSTEM = "https://fhir.hl7.org.uk/CodeSystem/UKCore-PracticeSettingCode"
@@ -53,16 +54,14 @@ WPAS_EVENT_DEFINITION_BASE = "https://fhir.promptly.health/wpas/MessageDefinitio
 REFERRAL_EVENT_CODE = "REFERRAL"
 REFERRAL_EVENT_DISPLAY = "Patient Referral"
 
-# TEMP: placeholder eventCode values pending WPAS/spec owner confirmation.
-# SURGERY and PREOP were previously ambiguous (each covered 2-3 distinct
-# scenarios per the PROMS Scenarios / WPAS PROMS Mapping spreadsheets). These
-# suffixed codes disambiguate them; see PROMS Scenarios.xlsx "PROMS
-# Message-TEMP" column.
-PROCEDURE_CODE = "SURGERY-PROC"
-PROCEDURE_DISPLAY = "Procedure Performed"
+# IG event code for Procedure Performed and Surgery Performed (both WPAS eventCode SURGERY).
+PROCEDURE_EVENT_CODE = "procedure"
+PROCEDURE_EVENT_DISPLAY = "Procedure"
 
-SURGERY_PERFORMED_CODE = "SURGERY-PERF"
-SURGERY_PERFORMED_DISPLAY = "Surgery Performed"
+# TEMP: placeholder eventCode values pending WPAS/spec owner confirmation.
+# PREOP was previously ambiguous (it covered several distinct scenarios per the
+# PROMS Scenarios / WPAS PROMS Mapping spreadsheets). These suffixed codes
+# disambiguate them; see PROMS Scenarios.xlsx "PROMS Message-TEMP" column.
 
 DISCHARGE_CODE = "SURGERY-DN"
 DISCHARGE_DISPLAY = "Discharge Notification"
