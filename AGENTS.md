@@ -243,6 +243,7 @@ The app degrades gracefully — all pages return data (or empty state) when Azur
 
 ## Development Conventions
 
+- **Design before building**: before planning or creating a new service, sender, server, transformer, or major feature, run the `feature-challenge` skill (`.agents/skills/feature-challenge/SKILL.md`) to check whether an existing component can be extended via configuration or whether a better approach/library exists
 - **Package manager**: `uv` — always use `uv add`, `uv run`, `uv sync`, never `pip`
 - **Python version**: 3.13 (except dashboard which uses 3.14 locally via `.python-version`)
 - **Imports**: absolute only — `from dashboard.services.flows import ...`, never relative

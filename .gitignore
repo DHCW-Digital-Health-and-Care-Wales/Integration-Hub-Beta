@@ -149,6 +149,7 @@ local/env/**/*.local.env
 # Local-only WRDS response fixture used for local testing without a real WRDS connection
 # (see transformers/hl7_core_reference_transformer/README.md) — never commit real/production-like data.
 wrds_local_fixture.xml
+*_wrds_local_fixture.xml
 
 # Spyder project settings
 .spyderproject

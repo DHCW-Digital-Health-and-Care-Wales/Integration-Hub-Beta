@@ -1,4 +1,4 @@
-# FHIR Sender Build Pipeline
+# REST Sender Build Pipeline
 trigger:
   branches:
     include:
@@ -6,7 +6,7 @@ trigger:
       - release-*
   paths:
     include:
-      - senders/fhir_sender/**
+      - senders/rest_sender/**
       - shared_libs/**
       - pipeline-ado/templates/**
       - ca-certs/**
@@ -30,22 +30,22 @@ stages:
     jobs:
       - template: templates/code-quality-template.yml
         parameters:
-          appName: 'senders/fhir_sender'
-          appDisplayName: 'FHIR Sender'
+          appName: 'senders/rest_sender'
+          appDisplayName: 'REST Sender'
           pythonVersion: '3.13'
           poolName: ${{ variables.POOL_NAME }}
 
-  - stage: BuildAndPushFhirSender
-    displayName: 'Build and Push FHIR Sender'
+  - stage: BuildAndPushRestSender
+    displayName: 'Build and Push REST Sender'
     dependsOn: CodeQuality
     jobs:
       - template: templates/docker-build-push-template.yml
         parameters:
-          jobName: 'BuildPushFhirSender'
-          displayName: 'Build and Push FHIR Sender'
-          appName: 'proms-fhirsender'
-          dockerfilePath: 'senders/fhir_sender/Dockerfile'
-          buildContext: 'senders/fhir_sender'
+          jobName: 'BuildPushRestSender'
+          displayName: 'Build and Push REST Sender'
+          appName: 'restsender'
+          dockerfilePath: 'senders/rest_sender/Dockerfile'
+          buildContext: 'senders/rest_sender'
           additionalContexts: 'shared_libs=shared_libs,ca-certs=ca-certs'
           acrName: $(acrName)
           azureServiceConnection: $(azureServiceConnection)

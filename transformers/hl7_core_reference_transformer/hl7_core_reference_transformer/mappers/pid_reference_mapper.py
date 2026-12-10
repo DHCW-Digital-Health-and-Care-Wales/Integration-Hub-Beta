@@ -26,7 +26,8 @@ from hl7apy.core import Group, Message, Segment
 from wrds_service import WRDSService
 
 logger = logging.getLogger(__name__)
-# field_path (on the PID segment) -> confirmed WRDS "type" attribute value
+# field_path (on the PID segment) -> WRDS "type" attribute value (matched case-insensitively by
+# WRDSService.get_to_code, so "Sex" also matches "SEX" returned by WDS WRDS tables).
 FIELD_TYPE_MAP: dict[str, str] = {
     "pid_8": "Sex",
     "pid_5.pid_5_5": "Title",
@@ -45,14 +46,26 @@ def apply_core_reference_mapping(
     hl7_msg: Message,
     wrds_service: WRDSService,
     lookup_table_name: str,
+    target_receiving_app: str | None = None,
+    target_receiving_facility: str | None = None,
+    override_from_system: str | None = None,
+    override_to_system: str | None = None,
 ) -> Message:
     """Translate the six coded PID fields on `hl7_msg` in place, and return the same object.
 
+    Optionally rewrites MSH.5.1 (Receiving Application) and MSH.6.1 (Receiving Facility) after WRDS
+    translation when `target_receiving_app` / `target_receiving_facility` are configured (e.g. "370"
+    for WDS -> CDR).
+
     Args:
-        hl7_msg: The parsed HL7 message. Only PID.8/5.5/15.1/16.1/17.1/22.1 are mutated; every other
-            segment/field is left untouched.
+        hl7_msg: The parsed HL7 message. Only PID.8/5.5/15.1/16.1/17.1/22.1 (and optionally
+            MSH.5.1/MSH.6.1) are mutated; every other segment/field is left untouched.
         wrds_service: WRDSService instance used to perform the bulk GetResultSet lookup.
         lookup_table_name: WRDS LookupTable name (e.g. "FioranoCodeTranslation").
+        target_receiving_app: Optional replacement value for MSH.5.1 after WRDS translation.
+        target_receiving_facility: Optional replacement value for MSH.6.1 after WRDS translation.
+        override_from_system: Optional explicit WRDS FromSystem (defaults to MSH.3.1).
+        override_to_system: Optional explicit WRDS ToSystem (defaults to MSH.5.1).
 
     Returns:
         The same `hl7_msg` object, mutated in place.
@@ -60,6 +73,7 @@ def apply_core_reference_mapping(
     pid = _find_pid_segment(hl7_msg)
     if pid is None:
         logger.warning("PID segment not found, skipping mapping")
+        _apply_target_msh_headers(hl7_msg, target_receiving_app, target_receiving_facility)
         return hl7_msg
 
     fields_needing_lookup = {
@@ -68,10 +82,11 @@ def apply_core_reference_mapping(
         if not _is_empty_or_hl7_null(get_hl7_field_value(pid, field_path))
     }
     if not fields_needing_lookup:
+        _apply_target_msh_headers(hl7_msg, target_receiving_app, target_receiving_facility)
         return hl7_msg  # nothing populated — skip the WRDS call entirely
 
-    from_system = get_hl7_field_value(hl7_msg.msh, "msh_3.hd_1")
-    to_system = get_hl7_field_value(hl7_msg.msh, "msh_5.hd_1")
+    from_system = override_from_system or get_hl7_field_value(hl7_msg.msh, "msh_3.hd_1")
+    to_system = override_to_system or get_hl7_field_value(hl7_msg.msh, "msh_5.hd_1")
 
     logger.info(
         "Requesting WRDS mappings: from_system='%s' to_system='%s' lookup_table='%s'",
@@ -95,7 +110,21 @@ def apply_core_reference_mapping(
         to_code = wrds_service.get_to_code(rows, from_code=raw_value, reference_type=reference_type)
         _set_field_value(pid, field_path, to_code)  # "" allowed — no match / empty ToCode
 
+    _apply_target_msh_headers(hl7_msg, target_receiving_app, target_receiving_facility)
+
     return hl7_msg
+
+
+def _apply_target_msh_headers(
+    hl7_msg: Message,
+    target_receiving_app: str | None,
+    target_receiving_facility: str | None,
+) -> None:
+    """Rewrite MSH.5.1 and/or MSH.6.1 when flow-level target overrides are configured."""
+    if target_receiving_app:
+        hl7_msg.msh.msh_5.hd_1 = target_receiving_app
+    if target_receiving_facility:
+        hl7_msg.msh.msh_6.hd_1 = target_receiving_facility
 
 
 def _find_pid_segment(element: Message | Group) -> Segment | None:

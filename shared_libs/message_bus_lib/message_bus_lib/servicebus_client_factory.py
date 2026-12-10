@@ -57,32 +57,36 @@ class ServiceBusClientFactory:
 
     def create_topic_sender_client(self, topic_name: str, session_id: Optional[str] = None) -> MessageSenderClient:
         self.logger.debug("Creating message sender client for topic '%s' with session_id '%s'", topic_name, session_id)
+
+        def sender_builder(client: ServiceBusClient) -> ServiceBusSender:
+            return client.get_topic_sender(topic_name=topic_name)
+
         with self._client_lock:
             initial_client = self.servicebus_client
-            sender: ServiceBusSender = initial_client.get_topic_sender(topic_name=topic_name)
+            sender: ServiceBusSender = sender_builder(initial_client)
         return MessageSenderClient(
             sender,
             topic_name,
             session_id,
-            recreate_sender=self._make_sender_recreator(
-                initial_client,
-                lambda client: client.get_topic_sender(topic_name=topic_name),
-            ),
+            recreate_sender=self._make_sender_recreator(initial_client, sender_builder),
+            create_fresh_sender=self._make_fresh_sender_builder(sender_builder),
         )
 
     def create_queue_sender_client(self, queue_name: str, session_id: Optional[str] = None) -> MessageSenderClient:
         self.logger.debug("Creating message sender client for queue '%s' with session_id '%s'", queue_name, session_id)
+
+        def sender_builder(client: ServiceBusClient) -> ServiceBusSender:
+            return client.get_queue_sender(queue_name=queue_name)
+
         with self._client_lock:
             initial_client = self.servicebus_client
-            sender: ServiceBusSender = initial_client.get_queue_sender(queue_name=queue_name)
+            sender: ServiceBusSender = sender_builder(initial_client)
         return MessageSenderClient(
             sender,
             queue_name,
             session_id,
-            recreate_sender=self._make_sender_recreator(
-                initial_client,
-                lambda client: client.get_queue_sender(queue_name=queue_name),
-            ),
+            recreate_sender=self._make_sender_recreator(initial_client, sender_builder),
+            create_fresh_sender=self._make_fresh_sender_builder(sender_builder),
         )
 
     def _create_isolated_receiver_client(self) -> tuple[ServiceBusClient, Callable[[], ServiceBusClient]]:
@@ -133,6 +137,19 @@ class ServiceBusClientFactory:
                 return sender_builder(rebuilt)
 
         return recreate
+
+    def _make_fresh_sender_builder(
+        self,
+        sender_builder: Callable[[ServiceBusClient], ServiceBusSender],
+    ) -> Callable[[], ServiceBusSender]:
+        """Return a callback that creates a fresh ServiceBusSender on the current client
+        without closing the shared ServiceBusClient or disrupting sibling senders."""
+
+        def build() -> ServiceBusSender:
+            with self._client_lock:
+                return sender_builder(self.servicebus_client)
+
+        return build
 
     def _rebuild_queue_sender(
         self, queue_name: str, expected_client: Optional[ServiceBusClient] = None

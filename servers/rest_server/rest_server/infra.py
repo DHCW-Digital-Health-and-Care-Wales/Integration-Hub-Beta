@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from event_logger_lib.event_logger import EventLogger
 from health_check_lib.health_check_server import TCPHealthCheckServer
 from message_bus_lib.connection_config import ConnectionConfig
-from message_bus_lib.message_sender_client import MessageSenderClient
+from message_bus_lib.message_sender_client import MessageSenderClient, warmup_senders
 from message_bus_lib.message_store_client import MessageStoreClient
 from message_bus_lib.servicebus_client_factory import ServiceBusClientFactory
 from metric_sender_lib.metric_sender import MetricSender
@@ -29,6 +29,10 @@ class SharedResources:
     event_logger: EventLogger
     metric_sender: MetricSender
     health_check_server: TCPHealthCheckServer | None
+
+    def warmup(self) -> None:
+        """Eagerly open the shared Service Bus sender and message store clients in parallel."""
+        warmup_senders([self.sender_client, self.message_store_client])
 
     def start(self) -> None:
         if self.health_check_server is not None:
