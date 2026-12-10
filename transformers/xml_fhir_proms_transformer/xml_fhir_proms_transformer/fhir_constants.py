@@ -31,6 +31,7 @@ WPAS_IG_PRACTITIONER_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-practit
 WPAS_IG_ORGANIZATION_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-organization"
 WPAS_IG_PROCEDURE_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-procedure"
 WPAS_IG_ENCOUNTER_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-encounter"
+WPAS_IG_APPOINTMENT_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-appointment"
 # Code system and identifier URLs use the published IG paths (/CodeSystem/..., /id/...).
 WPAS_IG_EVENT_SYSTEM = f"{WPAS_IG_BASE}/CodeSystem/wpas-event-codes"
 # Pathway, ethnicity and spoken-language URLs are the published paths confirmed by Promptly (28 Oct 2026).
@@ -64,6 +65,11 @@ PROCEDURE_EVENT_DISPLAY = "Procedure"
 ENCOUNTER_EVENT_CODE = "encounter"
 ENCOUNTER_EVENT_DISPLAY = "Encounter"
 
+# IG event code for Appointment Scheduled and Cancellation; Appointment.status
+# conveys which.
+APPOINTMENT_EVENT_CODE = "appointment"
+APPOINTMENT_EVENT_DISPLAY = "Appointment"
+
 # TEMP: placeholder eventCode values pending WPAS/spec owner confirmation.
 # PREOP was previously ambiguous (it covered several distinct scenarios per the
 # PROMS Scenarios / WPAS PROMS Mapping spreadsheets). These suffixed codes
@@ -77,9 +83,6 @@ OUTPATIENT_DISPLAY = "Outpatient Visit"
 
 APPOINTMENT_RESCHEDULE_CODE = "PREOP-AR"
 APPOINTMENT_RESCHEDULE_DISPLAY = "Appointment Reschedule"
-
-APPOINTMENT_CANCELLED_CODE = "CANCELLED"
-APPOINTMENT_CANCELLED_DISPLAY = "Appointment Cancellation"
 
 # --- MessageHeader destination (Promptly Collect) ---------------------------
 PROMPTLY_COLLECT_DESTINATION_NAME = "FHIR Promptly Collect"
@@ -103,6 +106,11 @@ ENCOUNTER_IDENTIFIER_SYSTEM = (
 APPOINTMENT_IDENTIFIER_SYSTEM = (
     "https://wpas-integration-ig.tools.labs.promptly.health/id/wpas-appointment"
 )
+# Appointment.appointmentType (UKCore-AppointmentReasonCode); hardcoded ROUTINE
+# in the Appointment sheet of WPAS PROMS Mapping - Amy_Questions 2.
+APPOINTMENT_TYPE_SYSTEM = "http://terminology.hl7.org/CodeSystem/v2-0276"
+APPOINTMENT_TYPE_ROUTINE_CODE = "ROUTINE"
+APPOINTMENT_TYPE_ROUTINE_DISPLAY = "Routine appointment - default if not valued"
 
 # --- NHS Number verification -------------------------------------------------
 NHS_NUMBER_VERIFICATION_EXTENSION = (

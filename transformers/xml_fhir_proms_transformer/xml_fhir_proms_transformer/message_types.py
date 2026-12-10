@@ -13,10 +13,10 @@ tag.
     PREOP-VIS    -> Outpatient bundle  (MH, Patient, Encounter, Practitioner, Org, Location)
     PREOP-AR     -> Appointment Reschedule bundle (same shape as PREOP-AS)
     INPATIENT    -> Encounter bundle   (MH, Patient, Encounter)
-    CANCELLED    -> Appointment Cancellation bundle (same shape as PREOP-AS, status=cancelled)
+    CANCELLED    -> Appointment Cancellation bundle (MH, Patient, Appointment, Practitioner; status=cancelled)
     TOCOMEIN     -> Encounter Pre-admission bundle (MH, Patient, Encounter)
 
-REFERRAL, SURGERY, INPATIENT, TOCOMEIN and DISCHARGE follow the Promptly WPAS IG (wpas_ig=True). WPAS sends
+REFERRAL, SURGERY, INPATIENT, TOCOMEIN, DISCHARGE and CANCELLED follow the Promptly WPAS IG (wpas_ig=True). WPAS sends
 SURGERY for both the Procedure Performed and Surgery Performed use cases
 (WPAS PROMS Mapping - Amy_Questions 2, Use Cases sheet); both build the same
 bundle.
@@ -35,8 +35,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .fhir_constants import (
-    APPOINTMENT_CANCELLED_CODE,
-    APPOINTMENT_CANCELLED_DISPLAY,
+    APPOINTMENT_EVENT_CODE,
+    APPOINTMENT_EVENT_DISPLAY,
     APPOINTMENT_RESCHEDULE_CODE,
     APPOINTMENT_RESCHEDULE_DISPLAY,
     APPOINTMENT_SCHEDULED_CODE,
@@ -134,11 +134,11 @@ INPATIENT_ADMISSION = MessageType(
 APPOINTMENT_CANCELLED = MessageType(
     code="CANCELLED",
     name="APPOINTMENT_CANCELLED",
-    event_code=APPOINTMENT_CANCELLED_CODE,
-    event_display=APPOINTMENT_CANCELLED_DISPLAY,
-    entry_order=(MESSAGE_HEADER, PATIENT, APPOINTMENT) + _COMMON_TAIL,
-    definition=f"{WPAS_EVENT_DEFINITION_BASE}/appointment-cancellation",
+    event_code=APPOINTMENT_EVENT_CODE,
+    event_display=APPOINTMENT_EVENT_DISPLAY,
+    entry_order=(MESSAGE_HEADER, PATIENT, APPOINTMENT, PRACTITIONER),
     appointment_status="cancelled",
+    wpas_ig=True,
 )
 
 PREADMISSION = MessageType(
