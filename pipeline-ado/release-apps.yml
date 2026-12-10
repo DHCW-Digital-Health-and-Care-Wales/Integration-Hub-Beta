@@ -28,14 +28,11 @@ parameters:
       - CAV PMS TRRR Merge Mapper
       - CAV TRRR IDUPD DB Sender
       - Mosaiq HL7Server
-      - HL7 REST Server
-      - REST Server
       - WPAS REST Server
       - RISP REST Server
       - HL7 Phw Transformer
       - HL7 Chemo Transformer
       - HL7 Pims Transformer
-      - HL7 Core Reference Transformer
       - RISP Core Reference Transformer
       - WDS CDR Core Reference Transformer
       - WRRS IDUPD DB Sender
@@ -53,7 +50,6 @@ parameters:
       - LIMS HL7 Sender
       - BCU Chemo HL7 Subscription Sender
       - PIMS HL7 Sender
-      - PIMS HL7 Subscription Sender
       - Chemocare HL7 Sender
       - LIMS HL7 SOAP Server
       - LIMS TO TRRR HL7 Sender
@@ -62,7 +58,6 @@ parameters:
       - HL7 WDS Transformer
       - WIS SOAP Sender
       - WRRS STMSG DB Sender
-      - Message Store Service
       - Lookup Service
       - HL7 Mock Receiver
       - HTTP Mock Receiver
@@ -106,9 +101,6 @@ resources:
     - pipeline: 'HL7 Server - Build'
       source: 'HL7 Server - Build'
       trigger: none
-    - pipeline: 'HL7 REST Server - Build'
-      source: 'HL7 REST Server - Build'
-      trigger: none
     - pipeline: 'REST Server - Build'
       source: 'REST Server - Build'
       trigger: none
@@ -135,12 +127,6 @@ resources:
       trigger: none
     - pipeline: 'HL7 Subscription Sender - Build'
       source: 'HL7 Subscription Sender - Build'
-      trigger: none
-    - pipeline: 'HL7 SOAP Server - Build'
-      source: 'HL7 SOAP Server - Build'
-      trigger: none
-    - pipeline: 'REST Server - Build'
-      source: 'REST Server - Build'
       trigger: none
     - pipeline: 'HL7 Mock Receiver - Build'
       source: 'HL7 Mock Receiver - Build'
@@ -201,9 +187,11 @@ stages:
           appFunctionMidfix: 'pims'
           buildPipeline: 'HL7 Server - Build'
           
+        # Container app uks-<env>-cav-paris-hl7server-ca (keeps image tag hl7server:paris-<env>)
         - name: 'Paris HL7Server'
           appImageName: 'hl7server'
           appFunctionMidfix: 'paris'
+          containerAppNameSuffix: 'cav-paris-hl7server'
           buildPipeline: 'HL7 Server - Build'
           
         - name: 'Chemocare HL7Server'
@@ -221,9 +209,11 @@ stages:
           appFunctionMidfix: 'wds'
           buildPipeline: 'HL7 Server - Build'
 
+        # Container app uks-<env>-wds-hl7subsndr-ca (migrated to hl7sender:wds-<env> without renaming the CA)
         - name: 'WDS To MPI HL7 Sender'
           appImageName: 'hl7sender'
           appFunctionMidfix: 'wds'
+          containerAppNameSuffix: 'wds-hl7subsndr'
           buildPipeline: 'HL7 Sender - Build'
 
         - name: 'WDS To PHW HL7 Sender'
@@ -235,18 +225,6 @@ stages:
           appImageName: 'hl7server'
           appFunctionMidfix: 'mosaiq'
           buildPipeline: 'HL7 Server - Build'
-
-        # HL7 REST Server
-        - name: 'HL7 REST Server'
-          appImageName: 'hl7restserver'
-          appFunctionMidfix: ''
-          buildPipeline: 'HL7 REST Server - Build'
-
-        # REST Server (generic rest_server image; replaces hl7_soap_server/hl7_rest_server per docs/rest_merge.md)
-        - name: 'REST Server'
-          appImageName: 'restserver'
-          appFunctionMidfix: ''
-          buildPipeline: 'REST Server - Build'
 
         # WPAS REST Server (rest_server image, WPAS flow instance; container app uks-<env>-wpas-restserver-ca)
         - name: 'WPAS REST Server'
@@ -281,14 +259,10 @@ stages:
           appFunctionMidfix: ''
           buildPipeline: 'HL7 Pims Transformer - Build'
 
-        - name: 'HL7 Core Reference Transformer'
-          appImageName: 'core-reference-hl7transformer'
-          appFunctionMidfix: ''
-          buildPipeline: 'HL7 Core Reference Transformer - Build'
-
         - name: 'RISP Core Reference Transformer'
           appImageName: 'core-reference-hl7transformer'
           appFunctionMidfix: 'risp'
+          containerAppNameSuffix: 'risp-coreref-tfmr'
           buildPipeline: 'HL7 Core Reference Transformer - Build'
 
         - name: 'WDS CDR Core Reference Transformer'
@@ -422,11 +396,6 @@ stages:
           appImageName: 'hl7sender'
           appFunctionMidfix: 'pims'
           buildPipeline: 'HL7 Sender - Build'
-
-        - name: 'PIMS HL7 Subscription Sender'
-          appImageName: 'hl7subsndr'
-          appFunctionMidfix: 'pims'
-          buildPipeline: 'HL7 Subscription Sender - Build'
           
         - name: 'Chemocare HL7 Sender'
           appImageName: 'hl7sender'
@@ -458,7 +427,7 @@ stages:
           appFunctionMidfix: 'lims'
           buildPipeline: 'HL7 Sender - Build'
 
-        # LIMS SOAP Server (rest_server image, LIMS flow instance; container app uks-<env>-lims-hl7soapserver-ca).
+        # LIMS SOAP Server (rest_server image, LIMS flow instance; container app uks-<env>-lims-restserver-ca).
         # Migrated from the legacy hl7_soap_server package (strict XSD-only validation) to rest_server's
         # generic pipeline with VALIDATOR_TYPE=hl7apy, matching local docker-compose's hl7-soap-server.
         - name: 'LIMS HL7 SOAP Server'
@@ -535,12 +504,6 @@ stages:
           appImageName: 'dashboard'
           appFunctionMidfix: ''
           buildPipeline: 'Dashboard - Build'
-
-        # Message Store Service
-        - name: 'Message Store Service'
-          appImageName: 'messagestoreservice'
-          appFunctionMidfix: ''
-          buildPipeline: 'Message Store Service - Build'
 
         # Lookup Service (DEV/TST only; container app uks-<env>-lookup-service-ca)
         - name: 'Lookup Service'
