@@ -186,7 +186,7 @@ class Ultra7App(tk.Tk):
         menubar.add_cascade(label="Theme", menu=theme_menu)
 
         help_menu = tk.Menu(menubar, tearoff=False)
-        help_menu.add_command(label="Ultra7 Help Guide", accelerator="F1", command=lambda: self._open_help())
+        help_menu.add_command(label="Ultra7 Help Guide", accelerator="F1", command=self._open_help)
         help_menu.add_command(label="Keyboard Shortcuts", command=lambda: self._open_help("shortcuts"))
         help_menu.add_command(label="HL7 v2.x Quick Reference", command=lambda: self._open_help("hl7-reference"))
         help_menu.add_command(label="FHIR R4 / R4B Quick Reference", command=lambda: self._open_help("fhir-reference"))
@@ -311,7 +311,7 @@ class Ultra7App(tk.Tk):
             on_new_project=self._new_project,
             on_quick_preset=self._create_quick_start_project,
             on_open_mock=self._open_mock_receiver,
-            on_open_help=lambda: self._open_help(),
+            on_open_help=self._open_help,
         )
 
         body = ttk.PanedWindow(right, orient=tk.VERTICAL)
