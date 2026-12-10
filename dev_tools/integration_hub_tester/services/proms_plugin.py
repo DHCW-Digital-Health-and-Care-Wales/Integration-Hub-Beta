@@ -153,14 +153,15 @@ _PROMS_CANCELLED = """\
   <CONFIRM_APPT>N</CONFIRM_APPT>
 </PromsEventRequest>"""
 
-_PROMS_PREREAD = """\
+_PROMS_TOCOMEIN = """\
 <?xml version="1.0" encoding="UTF-8"?>
 <PromsEventRequest>
   <system_id>149</system_id>
   <hbCode>X98</hbCode>
-  <eventCode>PREREAD</eventCode>
+  <eventCode>TOCOMEIN</eventCode>
   <eventDate>2024-11-05</eventDate>
   <pathway>7A22867975</pathway>
+  <activityNotekey>ANK-7A22867975</activityNotekey>
   <nhsNumber>9434765960</nhsNumber>
   <crn>CV0099001</crn>
   <patientFirstname>Owain</patientFirstname>
@@ -259,7 +260,7 @@ class PromsPlugin(ServicePlugin):
     description = (
         "WPAS XML (PromsEventRequest) → Promptly FHIR R4B message Bundle\n"
         "Supported eventCodes: REFERRAL · SURGERY · SURGERY-DN · PREOP(-AS/-VIS/-AR) · "
-        "INPATIENT · CANCELLED · PREREAD  (TEMP: suffixed codes are placeholders, see README)"
+        "INPATIENT · CANCELLED · TOCOMEIN  (TEMP: suffixed codes are placeholders, see README)"
     )
     input_label = "WPAS PromsEventRequest XML"
     output_label = "FHIR R4B JSON Bundle"
@@ -273,7 +274,7 @@ class PromsPlugin(ServicePlugin):
         "PREOP-AR (Appointment Reschedule) TEMP": _PROMS_RESCHEDULE,
         "INPATIENT (Encounter)": _PROMS_INPATIENT,
         "CANCELLED (Appointment Cancelled)": _PROMS_CANCELLED,
-        "PREREAD (Pre-admission)": _PROMS_PREREAD,
+        "TOCOMEIN (Pre-admission)": _PROMS_TOCOMEIN,
     }
 
     def __init__(self) -> None:

@@ -106,7 +106,7 @@ _VALID_WPAS_EVENT_CODES = frozenset({
     "PREOP-AR",
     "INPATIENT",
     "CANCELLED",
-    "PREREAD",
+    "TOCOMEIN",
 })
 _RISP_ADT_TRIGGERS = frozenset({"A28", "A31", "A40"})
 _RISP_ORU_OMG_STRUCTURES = frozenset({"ORU_R01", "OMG_O19"})

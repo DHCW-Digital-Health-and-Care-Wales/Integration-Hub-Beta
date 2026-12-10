@@ -84,9 +84,6 @@ APPOINTMENT_RESCHEDULE_DISPLAY = "Appointment Reschedule"
 APPOINTMENT_CANCELLED_CODE = "CANCELLED"
 APPOINTMENT_CANCELLED_DISPLAY = "Appointment Cancellation"
 
-PREADMISSION_CODE = "PREREAD"
-PREADMISSION_DISPLAY = "Pre-admission Notification"
-
 # --- MessageHeader destination (Promptly Collect) ---------------------------
 PROMPTLY_COLLECT_DESTINATION_NAME = "FHIR Promptly Collect"
 # The destination endpoint differs per environment, so it is overridable via the
