@@ -183,18 +183,18 @@ TOCOMEIN_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 # --- TEMP: placeholder fixtures for the additional WPAS PROMS event scenarios ---
-# No real WPAS sample payloads exist yet for these codes (SURGERY-DN, PREOP-AS,
+# No real WPAS sample payloads exist yet for these codes (PREOP-AS,
 # PREOP-VIS, PREOP-AR are all placeholder eventCode values — see
 # PROMS Scenarios.xlsx "PROMS Message-TEMP" column).
 # Field values below are dummy/best-guess data, modelled on the existing
 # SURGERY/PREOP fixtures above, pending real samples from WPAS.
 
-# SURGERY-DN (Discharge Notification)
+# DISCHARGE (Encounter discharge)
 DISCHARGE_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 <PromsEventRequest>
   <system_id>149</system_id>
   <hbCode>X98</hbCode>
-  <eventCode>SURGERY-DN</eventCode>
+  <eventCode>DISCHARGE</eventCode>
   <eventDate>2024-07-23</eventDate>
   <pathway>7A22867982</pathway>
   <activityNotekey>ANK-7A22867982</activityNotekey>

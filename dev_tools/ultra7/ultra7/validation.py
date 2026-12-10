@@ -99,7 +99,7 @@ _VALID_BUNDLE_TYPES = frozenset({
 _VALID_WPAS_EVENT_CODES = frozenset({
     "REFERRAL",
     "SURGERY",
-    "SURGERY-DN",
+    "DISCHARGE",
     "PREOP",
     "PREOP-AS",
     "PREOP-VIS",

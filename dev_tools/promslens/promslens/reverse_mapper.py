@@ -60,6 +60,7 @@ _IG_EVENT_TO_WPAS: dict[str, str] = {
 _IG_ENCOUNTER_TO_WPAS: dict[tuple[str, str], str] = {
     ("IMP", "in-progress"): "INPATIENT",
     ("PRENC", "planned"): "TOCOMEIN",
+    ("IMP", "finished"): "DISCHARGE",
 }
 
 

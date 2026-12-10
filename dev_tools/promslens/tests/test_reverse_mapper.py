@@ -150,6 +150,7 @@ class TestReverseMapper(unittest.TestCase):
         self.assertEqual(inpatient.summary.event_code, "INPATIENT")
         self.assertIn("<activityNotekey>ANK-1</activityNotekey>", inpatient.xml_text)
         self.assertEqual(reverse_map_fhir_bundle(bundle("PRENC", "planned")).summary.event_code, "TOCOMEIN")
+        self.assertEqual(reverse_map_fhir_bundle(bundle("IMP", "finished")).summary.event_code, "DISCHARGE")
         # Combinations not yet migrated to the IG fall back to the upper-cased IG code.
         self.assertEqual(reverse_map_fhir_bundle(bundle("AMB", "finished")).summary.event_code, "ENCOUNTER")
 

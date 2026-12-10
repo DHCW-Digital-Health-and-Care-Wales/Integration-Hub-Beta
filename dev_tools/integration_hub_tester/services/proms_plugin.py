@@ -177,8 +177,8 @@ _PROMS_TOCOMEIN = """\
 </PromsEventRequest>"""
 
 # --- TEMP: placeholder samples for the additional WPAS PROMS event scenarios ---
-# No real WPAS sample payloads exist yet for these codes (SURGERY-DN,
-# PREOP-VIS, PREOP-AR are all placeholder eventCode values — see
+# No real WPAS sample payloads exist yet for these codes (DISCHARGE,
+# PREOP-VIS, PREOP-AR; the PREOP-* codes are placeholder eventCode values — see
 # PROMS Scenarios.xlsx "PROMS Message-TEMP" column). Field values are dummy/
 # best-guess data pending real samples from WPAS.
 
@@ -187,7 +187,7 @@ _PROMS_DISCHARGE = """\
 <PromsEventRequest>
   <system_id>149</system_id>
   <hbCode>X98</hbCode>
-  <eventCode>SURGERY-DN</eventCode>
+  <eventCode>DISCHARGE</eventCode>
   <eventDate>2024-07-23</eventDate>
   <pathway>7A22867982</pathway>
   <activityNotekey>ANK-7A22867982</activityNotekey>
@@ -259,7 +259,7 @@ class PromsPlugin(ServicePlugin):
     tab_label = "PROMS Transformer"
     description = (
         "WPAS XML (PromsEventRequest) → Promptly FHIR R4B message Bundle\n"
-        "Supported eventCodes: REFERRAL · SURGERY · SURGERY-DN · PREOP(-AS/-VIS/-AR) · "
+        "Supported eventCodes: REFERRAL · SURGERY · DISCHARGE · PREOP(-AS/-VIS/-AR) · "
         "INPATIENT · CANCELLED · TOCOMEIN  (TEMP: suffixed codes are placeholders, see README)"
     )
     input_label = "WPAS PromsEventRequest XML"
@@ -268,7 +268,7 @@ class PromsPlugin(ServicePlugin):
     samples = {
         "REFERRAL (Referral)": _PROMS_REFERRAL,
         "SURGERY (Surgery Performed)": _PROMS_SURGERY,
-        "SURGERY-DN (Discharge) TEMP": _PROMS_DISCHARGE,
+        "DISCHARGE (Encounter discharge)": _PROMS_DISCHARGE,
         "PREOP (Appointment, legacy)": _PROMS_PREOP,
         "PREOP-VIS (Outpatient Visit) TEMP": _PROMS_OUTPATIENT,
         "PREOP-AR (Appointment Reschedule) TEMP": _PROMS_RESCHEDULE,
