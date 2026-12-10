@@ -726,9 +726,12 @@ class TestProcedure(unittest.TestCase):
         self.assertEqual(procedure.identifier[0].system, fc.WPAS_IG_PROCEDURE_IDENTIFIER_SYSTEM)
         self.assertEqual(procedure.identifier[0].value, "31689171")
 
-    def test_identifier_omitted_without_activity_note_key(self) -> None:
-        message = SURGERY_MESSAGE.replace("<activityNotekey>31689171</activityNotekey>", "")
-        self.assertIsNone(resource_at(build(message), 2).identifier)
+    def test_missing_or_blank_activity_note_key_is_rejected(self) -> None:
+        for replacement in ("", "<activityNotekey>   </activityNotekey>"):
+            with self.subTest(replacement=replacement):
+                message = SURGERY_MESSAGE.replace("<activityNotekey>31689171</activityNotekey>", replacement)
+                with self.assertRaisesRegex(ValueError, "activityNotekey"):
+                    build(message)
 
     def test_code_is_event_pathway_under_pathway_system(self) -> None:
         coding = resource_at(build(SURGERY_MESSAGE), 2).code.coding

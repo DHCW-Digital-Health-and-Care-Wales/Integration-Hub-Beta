@@ -57,7 +57,7 @@ UK Core shape and are being migrated one bundle at a time:
 | `eventCode` | `MessageType.name` | Bundle entries | Notes |
 |---|---|---|---|
 | `REFERRAL` | `REFERRAL` | MessageHeader, Patient, ServiceRequest, Practitioner (referrer), PractitionerRole, Practitioner (consultant), Organization | IG event `referral` |
-| `SURGERY` | `SURGERY_PERFORMED` | MessageHeader, Patient, Procedure, Practitioner (consultant) | IG event `procedure`; `Procedure.status = "completed"`, `identifier` = `activityNotekey`, `code` = `eventPathway`, `performer` = consultant; no `performedDateTime` until WPAS supplies a surgery date |
+| `SURGERY` | `SURGERY_PERFORMED` | MessageHeader, Patient, Procedure, Practitioner (consultant) | IG event `procedure`; `Procedure.status = "completed"`, `identifier` = `activityNotekey` (required — the transform fails without it), `code` = `eventPathway`, `performer` = consultant; no `performedDateTime` until WPAS supplies a surgery date |
 | `SURGERY-DN` | `DISCHARGE` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents a discharge event |
 | `PREOP` *(legacy fallback)*, `PREOP-AS` | `APPOINTMENT_SCHEDULED` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | `Appointment.status = "booked"` |
 | `PREOP-VIS` | `OUTPATIENT_VISIT` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents an outpatient visit |

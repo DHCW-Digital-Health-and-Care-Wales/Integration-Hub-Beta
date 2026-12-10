@@ -307,6 +307,7 @@ EXPLICIT_EVENT_CODE_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 <WpasMessage>
   <eventCode>SURGERY</eventCode>
   <system_id>149</system_id>
+  <activityNotekey>31689180</activityNotekey>
   <nhsNumber>9434766001</nhsNumber>
   <patientSurname>Nested</patientSurname>
   <patientFirstname>Field</patientFirstname>
@@ -357,6 +358,7 @@ LEGACY_MESSAGE_TYPE_SURGERY_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
   <MESSAGE_TYPE>SURGERY</MESSAGE_TYPE>
   <system_id>149</system_id>
   <hbCode>X98</hbCode>
+  <activityNotekey>31689181</activityNotekey>
   <nhsNumber>9434765927</nhsNumber>
   <patientFirstname>Megan</patientFirstname>
   <patientSurname>Williams</patientSurname>

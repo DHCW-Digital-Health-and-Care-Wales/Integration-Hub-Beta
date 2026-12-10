@@ -6,7 +6,6 @@ the WPAS Procedure profile of the Promptly WPAS IG.
 
 from __future__ import annotations
 
-import logging
 from typing import Optional
 
 from fhir.resources.R4B.codeableconcept import CodeableConcept
@@ -24,8 +23,6 @@ from ..fhir_constants import (
 from ..proms_parser import PromsMessage
 from .mapping_utils import profile_meta, urn_uuid
 
-logger = logging.getLogger(__name__)
-
 
 def map_procedure(
     message: PromsMessage,
@@ -37,6 +34,7 @@ def map_procedure(
 
     - identifier: activityNotekey under the IG procedure system. The spreadsheet
       names no WPAS field, so this follows the Encounter sheet (DHCW decision).
+      Required by the IG, so a missing/blank value raises ValueError.
     - status: always "completed" - the event is only sent once the surgery has
       taken place.
     - code: eventPathway under the PROMS pathway code system, as on the Referral
@@ -52,12 +50,12 @@ def map_procedure(
         subject=Reference(reference=urn_uuid(patient_uuid), type="Patient"),
     )
 
-    # The IG requires the identifier (1..1); without one Promptly rejects the bundle.
-    activity_note_key = message.get("activityNotekey", "activity_note_key")
-    if activity_note_key:
-        procedure.identifier = [Identifier(system=WPAS_IG_PROCEDURE_IDENTIFIER_SYSTEM, value=activity_note_key)]
-    else:
-        logger.warning("SURGERY message has no activityNotekey - Procedure.identifier omitted")
+    # The IG requires the identifier (1..1) and Promptly rejects a bundle without one,
+    # so fail the transform rather than forward a non-conformant bundle.
+    activity_note_key = message.get("activityNotekey", "activity_note_key").strip()
+    if not activity_note_key:
+        raise ValueError("SURGERY message has no activityNotekey - required for Procedure.identifier")
+    procedure.identifier = [Identifier(system=WPAS_IG_PROCEDURE_IDENTIFIER_SYSTEM, value=activity_note_key)]
 
     event_pathway = message.get("eventPathway", "event_pathway")
     if event_pathway:
