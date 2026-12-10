@@ -127,7 +127,7 @@ def get_message_type(message: PromsMessage) -> Optional[str]:
     """Extract the WPAS routing event code from a parsed message.
 
     Actual WPAS payloads always carry <eventCode> (e.g. REFERRAL, SURGERY,
-    PREOP, INPATIENT, CANCELLED, PREREAD). The MESSAGE_TYPE / messageType
+    PREOP, INPATIENT, CANCELLED, TOCOMEIN). The MESSAGE_TYPE / messageType
     aliases are retained as a fallback for legacy or alternative payload shapes.
     Returns None when no routing field is found; resolve_message_type() then
     falls back to the root tag.

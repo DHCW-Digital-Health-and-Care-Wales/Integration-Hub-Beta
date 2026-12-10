@@ -59,6 +59,7 @@ _IG_EVENT_TO_WPAS: dict[str, str] = {
 # Only migrated bundle types are listed (mirrors encounter_mapper._ENCOUNTER_CLASS for wpas_ig types).
 _IG_ENCOUNTER_TO_WPAS: dict[tuple[str, str], str] = {
     ("IMP", "in-progress"): "INPATIENT",
+    ("PRENC", "planned"): "TOCOMEIN",
 }
 
 

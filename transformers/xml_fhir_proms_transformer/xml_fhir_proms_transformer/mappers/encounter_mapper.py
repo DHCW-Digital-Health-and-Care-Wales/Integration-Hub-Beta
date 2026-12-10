@@ -1,4 +1,4 @@
-"""Encounter mapper — used for INPATIENT, PREREAD, PREOP-VIS (outpatient) and
+"""Encounter mapper — used for INPATIENT, TOCOMEIN (pre-admission), PREOP-VIS (outpatient) and
 SURGERY-DN (discharge) bundle types.
 
 IG bundle types (MessageType.wpas_ig) follow the Encounter sheet of WPAS PROMS
@@ -52,7 +52,7 @@ def map_encounter(
     patient_uuid: str,
     message_type: MessageType,
 ) -> Encounter:
-    """Build the Encounter resource for INPATIENT, PREREAD, outpatient-visit or discharge bundles.
+    """Build the Encounter resource for INPATIENT, TOCOMEIN, outpatient-visit or discharge bundles.
 
     - identifier: activityNotekey under the IG encounter system. Required by the IG
       (1..1), so for IG bundle types a missing/blank value raises ValueError.
