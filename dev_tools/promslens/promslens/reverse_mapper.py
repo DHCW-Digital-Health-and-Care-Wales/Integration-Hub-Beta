@@ -64,6 +64,29 @@ _IG_ENCOUNTER_TO_WPAS: dict[tuple[str, str], str] = {
 }
 
 
+# The IG "appointment" event covers several WPAS eventCodes; Appointment.status tells them apart.
+# Only migrated bundle types are listed (mirrors message_types.py appointment_status for wpas_ig types).
+_IG_APPOINTMENT_TO_WPAS: dict[str, str] = {
+    "cancelled": "CANCELLED",
+}
+
+_WPAS_IG_APPOINTMENT_PROFILE_SUFFIX = "/StructureDefinition/wpas-appointment"
+
+
+def _first_appointment(entries: list[Any]) -> dict[str, Any]:
+    """Return the first Appointment resource, or an empty dict if there is none."""
+    for raw_entry in entries:
+        res = _as_dict(_as_dict(raw_entry).get("resource"))
+        if _as_str(res.get("resourceType")) == "Appointment":
+            return res
+    return {}
+
+
+def _is_ig_appointment(res: dict[str, Any]) -> bool:
+    profiles = _as_list(_as_dict(res.get("meta")).get("profile"))
+    return any(_as_str(p).endswith(_WPAS_IG_APPOINTMENT_PROFILE_SUFFIX) for p in profiles)
+
+
 def _first_encounter_key(entries: list[Any]) -> tuple[str, str]:
     """Return (class code, status) of the first Encounter entry, or blanks if there is none."""
     for raw_entry in entries:
@@ -232,6 +255,8 @@ class _ReverseBuilder:
         self._role_practitioner_refs: set[str] = set()
         # (class code, status) of the first Encounter; resolves the IG "encounter" event code
         self._encounter_key: tuple[str, str] = ("", "")
+        # Status of the first Appointment; resolves the IG "appointment" event code
+        self._appointment_status = ""
 
     def _set_xml(self, tag: str, value: str) -> None:
         if tag and value and tag not in self.xml_fields:
@@ -312,6 +337,7 @@ class _ReverseBuilder:
 
         self._collect_reference_hints(entries)
         self._encounter_key = _first_encounter_key(entries)
+        self._appointment_status = _as_str(_first_appointment(entries).get("status"))
 
         # Detect whether this is a REFERRAL bundle
         is_referral = any(
@@ -434,6 +460,8 @@ class _ReverseBuilder:
             # IG bundles emit lowercase IG event codes (e.g. "procedure"); WPAS XML uses its own uppercase codes
             if raw_code == "encounter" and self._encounter_key in _IG_ENCOUNTER_TO_WPAS:
                 xml_event_code = _IG_ENCOUNTER_TO_WPAS[self._encounter_key]
+            elif raw_code == "appointment" and self._appointment_status in _IG_APPOINTMENT_TO_WPAS:
+                xml_event_code = _IG_APPOINTMENT_TO_WPAS[self._appointment_status]
             else:
                 xml_event_code = _IG_EVENT_TO_WPAS.get(raw_code, raw_code.upper())
             self.event_code = xml_event_code
@@ -1119,11 +1147,24 @@ class _ReverseBuilder:
                 "Set equal to Appointment.start (WPAS does not supply an end time).",
             )
 
+        is_ig = _is_ig_appointment(res)
         for p_idx, raw_p in enumerate(_as_list(res.get("participant"))):
             part = _as_dict(raw_p)
             actor_type = _as_str(_as_dict(part.get("actor")).get("type"))
             status = _as_str(part.get("status")).lower()
-            if actor_type == "Patient":
+            if is_ig:
+                # IG bundles hardcode "accepted"; it does not come from <CONFIRM_APPT>.
+                self._add_link(
+                    f"{base}.participant[{p_idx}].status",
+                    f"Appointment.participant ({actor_type or 'actor'} status)",
+                    "",
+                    "",
+                    status,
+                    "synthetic",
+                    "appointment_mapper.py",
+                    "Hardcoded 'accepted' for WPAS IG bundles (no WPAS source field).",
+                )
+            elif actor_type == "Patient":
                 confirm = _CONFIRM_APPT_REVERSE.get(status, "")
                 if confirm:
                     self._set_xml("CONFIRM_APPT", confirm)

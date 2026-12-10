@@ -154,6 +154,37 @@ class TestReverseMapper(unittest.TestCase):
         # Combinations not yet migrated to the IG fall back to the upper-cased IG code.
         self.assertEqual(reverse_map_fhir_bundle(bundle("AMB", "finished")).summary.event_code, "ENCOUNTER")
 
+    def test_ig_appointment_event_resolved_from_status_and_accepted_not_confirm_appt(self) -> None:
+        def bundle(status: str) -> str:
+            return json.dumps(
+                {
+                    "resourceType": "Bundle",
+                    "type": "message",
+                    "entry": [
+                        {"resource": {"resourceType": "MessageHeader", "eventCoding": {"code": "appointment"}}},
+                        {
+                            "resource": {
+                                "resourceType": "Appointment",
+                                "meta": {
+                                    "profile": [
+                                        "https://wpas-integration-ig.tools.labs.promptly.health"
+                                        "/StructureDefinition/wpas-appointment"
+                                    ]
+                                },
+                                "status": status,
+                                "participant": [{"actor": {"type": "Patient"}, "status": "accepted"}],
+                            }
+                        },
+                    ],
+                }
+            )
+
+        cancelled = reverse_map_fhir_bundle(bundle("cancelled"))
+        self.assertEqual(cancelled.summary.event_code, "CANCELLED")
+        # "accepted" is hardcoded for IG bundles, so it must not invent <CONFIRM_APPT>.
+        self.assertNotIn("CONFIRM_APPT", cancelled.xml_text)
+        self.assertEqual(reverse_map_fhir_bundle(bundle("booked")).summary.event_code, "APPOINTMENT")
+
     def test_invalid_json_raises_value_error(self) -> None:
         with self.assertRaises(ValueError):
             reverse_map_fhir_bundle("{not valid json")

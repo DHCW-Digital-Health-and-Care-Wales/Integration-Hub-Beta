@@ -141,6 +141,7 @@ CANCELLED_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
   <eventCode>CANCELLED</eventCode>
   <eventDate>2024-10-01</eventDate>
   <pathway>7A22867974</pathway>
+  <activityNotekey>ANK-7A22867974</activityNotekey>
   <nhsNumber>9434765951</nhsNumber>
   <crn>SB0077889</crn>
   <patientFirstname>Rhys</patientFirstname>

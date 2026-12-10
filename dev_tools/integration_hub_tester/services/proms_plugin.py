@@ -136,6 +136,7 @@ _PROMS_CANCELLED = """\
   <eventCode>CANCELLED</eventCode>
   <eventDate>2024-10-01</eventDate>
   <pathway>7A22867974</pathway>
+  <activityNotekey>ANK-7A22867974</activityNotekey>
   <nhsNumber>9434765951</nhsNumber>
   <crn>SB0077889</crn>
   <patientFirstname>Rhys</patientFirstname>
@@ -150,7 +151,6 @@ _PROMS_CANCELLED = """\
   <clinicianName>Jones, Hannah</clinicianName>
   <appointmentDate>2024-10-15</appointmentDate>
   <appointmentTime>11:00</appointmentTime>
-  <CONFIRM_APPT>N</CONFIRM_APPT>
 </PromsEventRequest>"""
 
 _PROMS_TOCOMEIN = """\

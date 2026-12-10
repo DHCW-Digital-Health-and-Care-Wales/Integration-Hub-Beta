@@ -98,7 +98,7 @@ PromsLens supports all bundle types emitted by `xml_fhir_proms_transformer`:
 - `PREOP-AR` -> `MessageHeader`, `Patient`, `Appointment` (rescheduled), `Practitioner`, `Organization`, `Location`
 - `PREOP-VIS` -> `MessageHeader`, `Patient`, `Encounter` (outpatient), `Practitioner`, `Organization`, `Location`
 - `INPATIENT` (IG event `encounter`, Encounter `IMP` / `in-progress`) -> `MessageHeader`, `Patient`, `Encounter`
-- `CANCELLED` -> `MessageHeader`, `Patient`, `Appointment` (cancelled), `Practitioner`, `Organization`, `Location`
+- `CANCELLED` (IG event `appointment`, Appointment `cancelled`) -> `MessageHeader`, `Patient`, `Appointment` (cancelled), `Practitioner` (Consultant)
 - `TOCOMEIN` (IG event `encounter`, Encounter `PRENC` / `planned`) -> `MessageHeader`, `Patient`, `Encounter` (pre-admission)
 - `DISCHARGE` (IG event `encounter`, Encounter `IMP` / `finished`) -> `MessageHeader`, `Patient`, `Encounter` (discharge)
 

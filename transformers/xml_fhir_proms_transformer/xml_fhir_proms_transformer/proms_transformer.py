@@ -13,7 +13,7 @@ positional:
     PREOP-AS:     MessageHeader, Patient, Appointment, Practitioner, Organization, Location
     PREOP-VIS:    MessageHeader, Patient, Encounter(outpatient), Practitioner, Organization, Location
     PREOP-AR:     MessageHeader, Patient, Appointment(rescheduled), Practitioner, Organization, Location
-    CANCELLED:    MessageHeader, Patient, Appointment(cancelled), Practitioner, Organization, Location
+    CANCELLED:    MessageHeader, Patient, Appointment(cancelled), Practitioner(consultant)
 
 PREOP (without a suffix) is kept as a legacy fallback — see message_types.py.
 PREOP-* are TEMP placeholder codes still to be replaced with the real
@@ -227,14 +227,61 @@ def _build_encounter_bundle(
     return Bundle(meta=profile_meta(WPAS_IG_MESSAGE_BUNDLE_PROFILE), type="message", entry=entries)
 
 
+def _build_appointment_bundle(
+    message: PromsMessage,
+    message_type: MessageType,
+    uuid_factory: UuidFactory,
+    resolver: ReferenceDataResolver,
+) -> Bundle:
+    """Assemble an IG Appointment bundle (WPAS eventCode CANCELLED).
+
+    Entry order: MessageHeader, Patient, Appointment, Practitioner (consultant)
+    The spreadsheet adds the consultant Practitioner (Appointment.participant) to the
+    IG example's MessageHeader/Patient/Appointment; it is omitted when there is
+    nothing to put in it. MessageHeader.focus is Patient + Appointment, as in the IG.
+    """
+    mh_uuid = uuid_factory()
+    patient_uuid = uuid_factory()
+    appointment_uuid = uuid_factory()
+    consultant_uuid = uuid_factory()
+
+    consultant = map_consultant_practitioner(message, consultant_uuid)
+    participant_uuid = consultant_uuid if consultant is not None else None
+
+    entries = [
+        _entry(
+            mh_uuid,
+            map_message_header(
+                message=message,
+                message_type=message_type,
+                message_header_uuid=mh_uuid,
+                patient_uuid=patient_uuid,
+                appointment_uuid=appointment_uuid,
+            ),
+        ),
+        _entry(patient_uuid, map_patient(message, patient_uuid, resolver=resolver, profile=WPAS_IG_PATIENT_PROFILE)),
+        _entry(
+            appointment_uuid,
+            map_appointment(message, appointment_uuid, patient_uuid, message_type, participant_uuid),
+        ),
+    ]
+
+    if consultant is not None:
+        entries.append(_entry(consultant_uuid, consultant))
+    else:
+        logger.info("%s message has no consultant details — Practitioner entry omitted", message_type.code)
+
+    return Bundle(meta=profile_meta(WPAS_IG_MESSAGE_BUNDLE_PROFILE), type="message", entry=entries)
+
+
 def _build_standard_bundle(
     message: PromsMessage,
     message_type: MessageType,
     uuid_factory: UuidFactory,
     resolver: ReferenceDataResolver,
 ) -> Bundle:
-    """Assemble the remaining non-Referral bundles (Discharge, Appointment,
-    Outpatient, Reschedule, Inpatient, Cancelled, PreRead).
+    """Assemble the non-IG bundles (Appointment Scheduled, Outpatient Visit,
+    Appointment Reschedule).
 
     Entry order: MessageHeader, Patient, <clinical resource>,
                  Practitioner, Organization, Location
@@ -323,6 +370,8 @@ def build_fhir_bundle(
         return _build_surgery_bundle(message, message_type, uuid_factory, resolver)
     if message_type.wpas_ig and message_type.name in _ENCOUNTER_TYPES:
         return _build_encounter_bundle(message, message_type, uuid_factory, resolver)
+    if message_type.wpas_ig and message_type.name in _APPOINTMENT_TYPES:
+        return _build_appointment_bundle(message, message_type, uuid_factory, resolver)
     return _build_standard_bundle(message, message_type, uuid_factory, resolver)
 
 

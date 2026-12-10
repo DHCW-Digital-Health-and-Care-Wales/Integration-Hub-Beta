@@ -196,10 +196,7 @@ class TestBundleEnvelope(unittest.TestCase):
 
     def test_cancelled_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(CANCELLED_MESSAGE).entry]
-        self.assertEqual(
-            types,
-            ["MessageHeader", "Patient", "Appointment", "Practitioner", "Organization", "Location"],
-        )
+        self.assertEqual(types, ["MessageHeader", "Patient", "Appointment", "Practitioner"])
 
     def test_tocomein_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(TOCOMEIN_MESSAGE).entry]
@@ -790,9 +787,59 @@ class TestAppointment(unittest.TestCase):
         self.assertEqual(appointment.identifier[0].system, fc.APPOINTMENT_IDENTIFIER_SYSTEM)
         self.assertEqual(appointment.identifier[0].value, "ANK-7A22867972")
 
-    def test_cancelled_status_is_cancelled(self) -> None:
-        appointment = resource_at(build(CANCELLED_MESSAGE), 2)
+    def test_cancelled_ig_appointment(self) -> None:
+        bundle = build(CANCELLED_MESSAGE)
+        appointment, practitioner = resource_at(bundle, 2), resource_at(bundle, 3)
+        self.assertEqual(appointment.meta.profile, [fc.WPAS_IG_APPOINTMENT_PROFILE])
         self.assertEqual(appointment.status, "cancelled")
+        self.assertEqual(appointment.identifier[0].system, fc.APPOINTMENT_IDENTIFIER_SYSTEM)
+        self.assertEqual(appointment.identifier[0].value, "ANK-7A22867974")
+        coding = appointment.appointmentType.coding[0]
+        self.assertEqual((coding.system, coding.code), (fc.APPOINTMENT_TYPE_SYSTEM, "ROUTINE"))
+        self.assertEqual(appointment.start, appointment.end)
+        self.assertEqual(
+            [(p.actor.type, p.status) for p in appointment.participant],
+            [("Patient", "accepted"), ("Practitioner", "accepted")],
+        )
+        self.assertEqual(appointment.participant[1].actor.reference, f"urn:uuid:{practitioner.id}")
+
+    def test_cancelled_ig_header(self) -> None:
+        bundle = build(CANCELLED_MESSAGE)
+        header = resource_at(bundle, 0)
+        self.assertEqual(bundle.meta.profile, [fc.WPAS_IG_MESSAGE_BUNDLE_PROFILE])
+        self.assertEqual(header.meta.profile, [fc.WPAS_IG_MESSAGE_HEADER_PROFILE])
+        self.assertEqual(header.eventCoding.system, fc.WPAS_IG_EVENT_SYSTEM)
+        self.assertEqual(header.eventCoding.code, "appointment")
+        self.assertIsNone(header.definition)
+        self.assertIsNone(header.sender)
+        focus = [ref.reference for ref in header.focus]
+        self.assertEqual(focus, [f"urn:uuid:{resource_at(bundle, i).id}" for i in (1, 2)])
+
+    def test_cancelled_participant_status_ignores_confirm_appt(self) -> None:
+        message = CANCELLED_MESSAGE.replace(
+            "</PromsEventRequest>", "<CONFIRM_APPT>N</CONFIRM_APPT></PromsEventRequest>"
+        )
+        self.assertEqual(resource_at(build(message), 2).participant[0].status, "accepted")
+
+    def test_cancelled_without_consultant_omits_practitioner(self) -> None:
+        message = CANCELLED_MESSAGE.replace("<consultant_code>HANJO</consultant_code>", "").replace(
+            "<clinicianName>Jones, Hannah</clinicianName>", ""
+        )
+        bundle = build(message)
+        self.assertEqual(
+            [e.resource.get_resource_type() for e in bundle.entry], ["MessageHeader", "Patient", "Appointment"]
+        )
+        self.assertEqual([p.actor.type for p in resource_at(bundle, 2).participant], ["Patient"])
+
+    def test_cancelled_without_activity_note_key_is_rejected(self) -> None:
+        for replacement in ("", "<activityNotekey>   </activityNotekey>"):
+            with self.subTest(replacement=replacement):
+                message = CANCELLED_MESSAGE.replace("<activityNotekey>ANK-7A22867974</activityNotekey>", replacement)
+                with self.assertRaisesRegex(ValueError, "activityNotekey"):
+                    build(message)
+
+    def test_non_ig_appointment_has_no_appointment_type(self) -> None:
+        self.assertIsNone(resource_at(build(PREOP_AS_MESSAGE), 2).appointmentType)
 
     def test_patient_is_a_participant(self) -> None:
         bundle = build(PREOP_MESSAGE)
