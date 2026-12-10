@@ -94,13 +94,13 @@ PromsLens supports all bundle types emitted by `xml_fhir_proms_transformer`:
 
 - `REFERRAL` -> `MessageHeader`, `Patient`, `ServiceRequest`, `Practitioner` (Referrer), `PractitionerRole` (Consultant), `Practitioner` (Consultant), `Organization`
 - `SURGERY` (IG event `procedure`) -> `MessageHeader`, `Patient`, `Procedure`, `Practitioner` (Consultant)
-- `SURGERY-DN` -> `MessageHeader`, `Patient`, `Encounter` (discharge), `Practitioner`, `Organization`, `Location`
 - `PREOP-AS` / `PREOP` -> `MessageHeader`, `Patient`, `Appointment` (booked), `Practitioner`, `Organization`, `Location`
 - `PREOP-AR` -> `MessageHeader`, `Patient`, `Appointment` (rescheduled), `Practitioner`, `Organization`, `Location`
 - `PREOP-VIS` -> `MessageHeader`, `Patient`, `Encounter` (outpatient), `Practitioner`, `Organization`, `Location`
 - `INPATIENT` (IG event `encounter`, Encounter `IMP` / `in-progress`) -> `MessageHeader`, `Patient`, `Encounter`
 - `CANCELLED` -> `MessageHeader`, `Patient`, `Appointment` (cancelled), `Practitioner`, `Organization`, `Location`
 - `TOCOMEIN` (IG event `encounter`, Encounter `PRENC` / `planned`) -> `MessageHeader`, `Patient`, `Encounter` (pre-admission)
+- `DISCHARGE` (IG event `encounter`, Encounter `IMP` / `finished`) -> `MessageHeader`, `Patient`, `Encounter` (discharge)
 
 **WPAS Health Boards (`system_id`)**
 `108` Swansea Bay (`7A3`) · `109` Betsi Cadwaladr (`7A1`) · `126` Cwm Taf Morgannwg (`7A5`) · `139` Aneurin Bevan (`7A6`) · `149` Hywel Dda (`7A2`) · `170` Powys (`7A7`) · `310` Velindre (`RQF`)

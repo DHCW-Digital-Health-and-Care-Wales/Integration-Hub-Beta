@@ -9,14 +9,14 @@ positional:
     SURGERY:      MessageHeader, Patient, Procedure, Practitioner(consultant)
     INPATIENT:    MessageHeader, Patient, Encounter
     TOCOMEIN:     MessageHeader, Patient, Encounter(pre-admission)
-    SURGERY-DN:   MessageHeader, Patient, Encounter(discharge), Practitioner, Organization, Location
+    DISCHARGE:    MessageHeader, Patient, Encounter(discharge)
     PREOP-AS:     MessageHeader, Patient, Appointment, Practitioner, Organization, Location
     PREOP-VIS:    MessageHeader, Patient, Encounter(outpatient), Practitioner, Organization, Location
     PREOP-AR:     MessageHeader, Patient, Appointment(rescheduled), Practitioner, Organization, Location
     CANCELLED:    MessageHeader, Patient, Appointment(cancelled), Practitioner, Organization, Location
 
 PREOP (without a suffix) is kept as a legacy fallback — see message_types.py.
-SURGERY-DN/PREOP-* are TEMP placeholder codes still to be replaced with the real
+PREOP-* are TEMP placeholder codes still to be replaced with the real
 WPAS codes.
 
 Resource ids are UUIDs cross-referenced between entries as `urn:uuid:` fullUrls.
@@ -199,7 +199,7 @@ def _build_encounter_bundle(
     uuid_factory: UuidFactory,
     resolver: ReferenceDataResolver,
 ) -> Bundle:
-    """Assemble an IG Encounter bundle (WPAS eventCode INPATIENT or TOCOMEIN).
+    """Assemble an IG Encounter bundle (WPAS eventCode INPATIENT, TOCOMEIN or DISCHARGE).
 
     Entry order: MessageHeader, Patient, Encounter
     The IG examples and the spreadsheet agree on these three entries only - no

@@ -49,7 +49,7 @@ was replaced.
 ## Message type routing
 
 `message_types.py` encodes the whole routing table; `resolve_message_type()` is the
-single decision point. `REFERRAL`, `SURGERY`, `INPATIENT` and `TOCOMEIN` follow the Promptly WPAS
+single decision point. `REFERRAL`, `SURGERY`, `INPATIENT`, `TOCOMEIN` and `DISCHARGE` follow the Promptly WPAS
 Implementation Guide (IG profiles, lowercase IG event codes, no
 `MessageHeader.definition`); the remaining scenarios still use the earlier
 UK Core shape and are being migrated one bundle at a time:
@@ -58,17 +58,17 @@ UK Core shape and are being migrated one bundle at a time:
 |---|---|---|---|
 | `REFERRAL` | `REFERRAL` | MessageHeader, Patient, ServiceRequest, Practitioner (referrer), PractitionerRole, Practitioner (consultant), Organization | IG event `referral` |
 | `SURGERY` | `SURGERY_PERFORMED` | MessageHeader, Patient, Procedure, Practitioner (consultant) | IG event `procedure`; `Procedure.status = "completed"`, `identifier` = `activityNotekey` (required — the transform fails without it), `code` = `eventPathway`, `performer` = consultant; no `performedDateTime` until WPAS supplies a surgery date |
-| `SURGERY-DN` | `DISCHARGE` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents a discharge event |
 | `PREOP` *(legacy fallback)*, `PREOP-AS` | `APPOINTMENT_SCHEDULED` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | `Appointment.status = "booked"` |
 | `PREOP-VIS` | `OUTPATIENT_VISIT` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents an outpatient visit |
 | `PREOP-AR` | `APPOINTMENT_RESCHEDULE` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | Appointment carries the updated date/time |
 | `INPATIENT` | `INPATIENT_ADMISSION` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "in-progress"`, `class` = v3 ActCode `IMP`, `identifier` = `activityNotekey` (required — the transform fails without it); no `period` (not mapped) |
 | `CANCELLED` | `APPOINTMENT_CANCELLED` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | `Appointment.status = "cancelled"` |
 | `TOCOMEIN` | `PREADMISSION` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "planned"`, `class` = v3 ActCode `PRENC`, `identifier` = `activityNotekey` (required); no `period`. Replaces the placeholder `PREREAD`, which is no longer routed |
+| `DISCHARGE` | `DISCHARGE` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "finished"`, `class` = v3 ActCode `IMP`, `identifier` = `activityNotekey` (required); no `period` or `hospitalization.dischargeDisposition` (not mapped from WPAS). Replaces the placeholder `SURGERY-DN`, which is no longer routed |
 
 **TEMP / placeholder values — pending WPAS/spec owner confirmation:**
 
-- `SURGERY-DN`, `PREOP-AS`, `PREOP-VIS`,
+- `PREOP-AS`, `PREOP-VIS`,
   `PREOP-AR` are placeholder `eventCode` values, taken from the `PROMS
   Message-TEMP` column the user added to `PROMS Scenarios.xlsx` to
   disambiguate `SURGERY` (previously shared by 3 scenarios) and `PREOP`
@@ -223,19 +223,12 @@ Service Bus, health check and logging configuration is inherited from
 These are annotated inline with `SPEC GAP`/`TEMP` comments and need confirmation
 from the specification owner:
 
-- **Placeholder eventCode scheme.** `SURGERY-DN` and `PREOP-AS`/`PREOP-VIS`/`PREOP-AR`
-  are TEMP values; the real WPAS codes (`PREAD`, `DISCHARGE`, …) are
+- **Placeholder eventCode scheme.** `PREOP-AS`/`PREOP-VIS`/`PREOP-AR`
+  are TEMP values; the real WPAS codes (`PREAD`, …) are
   now confirmed and will replace them as each bundle is migrated to the IG (see
   [Message type routing](#message-type-routing)).
 - **No surgery date.** `Procedure.performedDateTime` is omitted until WPAS adds
   a surgery date to the payload.
-- **Discharge Encounter values are placeholders.** `status="finished"` is a
-  TEMP red/bold addition the user made to the Encounter sheet of the "Final"
-  mapping spreadsheet; not yet formally confirmed by WPAS/the spec owner.
-  `class.code`/`class.display` reuse the valid v3 ActCode `IMP` / "Inpatient
-  encounter" (not the originally-suggested `DIS`, which is not a valid
-  `EncounterClass` code — flagged by a Copilot PR review) since discharge is
-  represented by encounter status, not a distinct class.
 - **No real WPAS sample data for the four new scenarios** (Surgery Performed,
   Outpatient Visit, Discharge Notification, Appointment Reschedule) — the test
   fixtures for these are dummy/best-guess values modelled on the existing

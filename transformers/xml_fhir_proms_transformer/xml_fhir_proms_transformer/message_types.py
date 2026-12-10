@@ -8,7 +8,7 @@ tag.
     eventCode values -> bundle shape
     REFERRAL     -> Referral bundle    (MH, Patient, ServiceRequest, PractitionerRole, Practitioner, Org)
     SURGERY      -> Surgery bundle     (MH, Patient, Procedure, Practitioner)
-    SURGERY-DN   -> Discharge bundle   (MH, Patient, Encounter, Practitioner, Org, Location)
+    DISCHARGE    -> Encounter Discharge bundle (MH, Patient, Encounter)
     PREOP-AS     -> Appointment bundle (MH, Patient, Appointment, Practitioner, Org, Location)
     PREOP-VIS    -> Outpatient bundle  (MH, Patient, Encounter, Practitioner, Org, Location)
     PREOP-AR     -> Appointment Reschedule bundle (same shape as PREOP-AS)
@@ -16,12 +16,12 @@ tag.
     CANCELLED    -> Appointment Cancellation bundle (same shape as PREOP-AS, status=cancelled)
     TOCOMEIN     -> Encounter Pre-admission bundle (MH, Patient, Encounter)
 
-REFERRAL, SURGERY, INPATIENT and TOCOMEIN follow the Promptly WPAS IG (wpas_ig=True). WPAS sends
+REFERRAL, SURGERY, INPATIENT, TOCOMEIN and DISCHARGE follow the Promptly WPAS IG (wpas_ig=True). WPAS sends
 SURGERY for both the Procedure Performed and Surgery Performed use cases
 (WPAS PROMS Mapping - Amy_Questions 2, Use Cases sheet); both build the same
 bundle.
 
-TEMP: SURGERY-DN and PREOP-AS/VIS/AR are placeholder eventCode values
+TEMP: PREOP-AS/VIS/AR are placeholder eventCode values
 (PROMS Scenarios.xlsx "PROMS Message-TEMP" column) still to be replaced with
 the real WPAS codes. The plain "PREOP" code is kept as a legacy fallback,
 routed to the original Appointment Scheduled scenario.
@@ -41,8 +41,6 @@ from .fhir_constants import (
     APPOINTMENT_RESCHEDULE_DISPLAY,
     APPOINTMENT_SCHEDULED_CODE,
     APPOINTMENT_SCHEDULED_DISPLAY,
-    DISCHARGE_CODE,
-    DISCHARGE_DISPLAY,
     ENCOUNTER_EVENT_CODE,
     ENCOUNTER_EVENT_DISPLAY,
     OUTPATIENT_CODE,
@@ -162,14 +160,14 @@ OUTPATIENT_VISIT = MessageType(
     definition=f"{WPAS_EVENT_DEFINITION_BASE}/outpatient",
 )
 
-# Discharge maps to Encounter.
+# Discharge is the inpatient Encounter reaching status "finished".
 DISCHARGE = MessageType(
-    code="SURGERY-DN",
+    code="DISCHARGE",
     name="DISCHARGE",
-    event_code=DISCHARGE_CODE,
-    event_display=DISCHARGE_DISPLAY,
-    entry_order=(MESSAGE_HEADER, PATIENT, ENCOUNTER) + _COMMON_TAIL,
-    definition=f"{WPAS_EVENT_DEFINITION_BASE}/discharge",
+    event_code=ENCOUNTER_EVENT_CODE,
+    event_display=ENCOUNTER_EVENT_DISPLAY,
+    entry_order=(MESSAGE_HEADER, PATIENT, ENCOUNTER),
+    wpas_ig=True,
 )
 
 # Appointment reschedule uses the same shape as Appointment Scheduled; the
@@ -185,13 +183,13 @@ APPOINTMENT_RESCHEDULE = MessageType(
 )
 
 # Primary routing table: one MessageType per distinct eventCode.
-# TEMP: SURGERY-DN and the PREOP-* codes are placeholders (see module docstring).
+# TEMP: the PREOP-* codes are placeholders (see module docstring).
 # The bare "PREOP" code is kept as a legacy fallback, routed to the original
 # Appointment Scheduled scenario.
 MESSAGE_TYPES_BY_CODE: dict[str, MessageType] = {
     "REFERRAL": REFERRAL,
     "SURGERY": SURGERY_PERFORMED,
-    "SURGERY-DN": DISCHARGE,
+    "DISCHARGE": DISCHARGE,
     "PREOP": APPOINTMENT_SCHEDULED,  # legacy fallback
     "PREOP-AS": APPOINTMENT_SCHEDULED,
     "PREOP-VIS": OUTPATIENT_VISIT,

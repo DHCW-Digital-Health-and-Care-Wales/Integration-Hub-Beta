@@ -128,7 +128,7 @@ inspect intermediate values at any point in the pipeline.
 | **Input** | WPAS XML (`PromsEventRequest`) |
 | **Output** | FHIR R4B JSON message Bundle |
 | **Underlying code** | `transformers/xml_fhir_proms_transformer/xml_fhir_proms_transformer/proms_transformer.py` · `transform_proms_xml_to_fhir_bundle()` |
-| **Supported eventCodes** | `REFERRAL` · `SURGERY` (Surgery Performed) / `SURGERY-DN` (Discharge) · `PREOP` (legacy Appointment) / `PREOP-VIS` (Outpatient Visit) / `PREOP-AR` (Appointment Reschedule) · `INPATIENT` · `CANCELLED` · `TOCOMEIN` (Pre-admission) |
+| **Supported eventCodes** | `REFERRAL` · `SURGERY` (Surgery Performed) / `DISCHARGE` (Discharge) · `PREOP` (legacy Appointment) / `PREOP-VIS` (Outpatient Visit) / `PREOP-AR` (Appointment Reschedule) · `INPATIENT` · `CANCELLED` · `TOCOMEIN` (Pre-admission) |
 | **Notes** | ⚠ `-PERF`/`-DN`/`-VIS`/`-AR` suffixed eventCodes are **TEMP placeholder values** (no confirmed WPAS codes yet for these scenarios) — see `transformers/xml_fhir_proms_transformer/README.md` for full detail and the `# TEMP` markers in the transformer source |
 | **Samples** | One per eventCode listed above (10 total) |
 
