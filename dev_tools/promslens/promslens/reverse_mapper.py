@@ -48,6 +48,13 @@ _BOARD_BY_ID: dict[str, _BoardInfo] = {b.system_id: b for b in _BOARDS}
 _BOARD_BY_ODS: dict[str, _BoardInfo] = {b.ods_code.upper(): b for b in _BOARDS}
 _BOARD_BY_DOMAIN: dict[str, _BoardInfo] = {b.domain.lower(): b for b in _BOARDS}
 
+# WPAS IG event codes (lowercase) -> WPAS <eventCode>; mirrors message_types.py.
+# Unlisted codes (pre-IG placeholders) are emitted verbatim and simply upper-cased.
+_IG_EVENT_TO_WPAS: dict[str, str] = {
+    "referral": "REFERRAL",
+    "procedure": "SURGERY",
+}
+
 # Canonical reverse map for FHIR AdministrativeGender -> WPAS gender code
 _GENDER_REVERSE: dict[str, str] = {
     "male": "M",
@@ -404,8 +411,8 @@ class _ReverseBuilder:
         raw_code = _as_str(ev.get("code"))
         ev_display = _as_str(ev.get("display"))
         if raw_code:
-            # REFERRAL bundles emit lowercase "referral" per WPAS IG; WPAS XML uses uppercase
-            xml_event_code = raw_code.upper()
+            # IG bundles emit lowercase IG event codes (e.g. "procedure"); WPAS XML uses its own uppercase codes
+            xml_event_code = _IG_EVENT_TO_WPAS.get(raw_code, raw_code.upper())
             self.event_code = xml_event_code
             self.event_display = ev_display
             self._set_xml("eventCode", xml_event_code)
@@ -413,7 +420,7 @@ class _ReverseBuilder:
             note = (
                 "Direct mapping from MessageHeader.eventCoding.code to <eventCode>."
                 if conf == "exact"
-                else "WPAS IG lowercases REFERRAL to 'referral'; restored to uppercase <eventCode>."
+                else f"WPAS IG event code '{raw_code}' restored to WPAS <eventCode> '{xml_event_code}'."
             )
             self._add_link(
                 f"{base}.eventCoding",
@@ -963,6 +970,22 @@ class _ReverseBuilder:
                 )
 
     def _map_procedure(self, res: dict[str, Any], base: str) -> None:
+        ids = _as_list(res.get("identifier"))
+        if ids:
+            val = _as_str(_as_dict(ids[0]).get("value"))
+            if val:
+                self._set_xml("activityNotekey", val)
+                self._add_link(
+                    f"{base}.identifier[0]",
+                    "Procedure.identifier",
+                    "activityNotekey",
+                    val,
+                    val,
+                    "exact",
+                    "procedure_mapper.py",
+                    "Direct 1:1 mapping from <activityNotekey>.",
+                )
+
         code = _as_dict(res.get("code"))
         codings = _as_list(code.get("coding"))
         if codings:
@@ -981,46 +1004,22 @@ class _ReverseBuilder:
                     "Direct 1:1 mapping from <eventPathway>.",
                 )
 
-        perf = _as_str(res.get("performedDateTime"))
-        if perf:
-            d, t = _split_iso_datetime(perf)
-            if d:
-                self.event_date = d
-                self._set_xml("appointmentDate", d)
+        for field_name, note in (
+            ("status", "Hardcoded to 'completed' by procedure_mapper.py (no XML source)."),
+            ("subject", "Internal urn:uuid reference to Patient entry."),
+            ("performer", "Internal urn:uuid reference to consultant Practitioner entry."),
+        ):
+            if field_name in res:
                 self._add_link(
-                    f"{base}.performedDateTime",
-                    "Procedure.performedDateTime (date)",
-                    "appointmentDate",
-                    d,
-                    perf,
-                    "inferred" if t else "exact",
+                    f"{base}.{field_name}",
+                    f"Procedure.{field_name}",
+                    "",
+                    "",
+                    _as_str(res.get(field_name)),
+                    "synthetic",
                     "procedure_mapper.py",
-                    "Combined from <appointmentDate> + <appointmentTime>.",
+                    note,
                 )
-            if t:
-                self._set_xml("appointmentTime", t)
-                self._add_link(
-                    f"{base}.performedDateTime",
-                    "Procedure.performedDateTime (time)",
-                    "appointmentTime",
-                    t,
-                    perf,
-                    "inferred",
-                    "procedure_mapper.py",
-                    "Time component extracted from Procedure.performedDateTime.",
-                )
-
-        if "status" in res:
-            self._add_link(
-                f"{base}.status",
-                "Procedure.status",
-                "",
-                "",
-                _as_str(res.get("status")),
-                "synthetic",
-                "procedure_mapper.py",
-                "Hardcoded to 'completed' by procedure_mapper.py (no XML source).",
-            )
 
     def _map_appointment(self, res: dict[str, Any], base: str) -> None:
         ids = _as_list(res.get("identifier"))

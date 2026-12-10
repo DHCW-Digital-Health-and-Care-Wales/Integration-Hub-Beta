@@ -1,56 +1,69 @@
-"""Procedure mapper — used for the SURGERY-PROC and SURGERY-PERF bundle types."""
+"""Procedure mapper - Bundle.entry[2] of a Surgery (WPAS eventCode SURGERY) bundle.
+
+Implements the Procedure sheet of WPAS PROMS Mapping - Amy_Questions 2 against
+the WPAS Procedure profile of the Promptly WPAS IG.
+"""
 
 from __future__ import annotations
 
+from typing import Optional
+
 from fhir.resources.R4B.codeableconcept import CodeableConcept
 from fhir.resources.R4B.coding import Coding
-from fhir.resources.R4B.procedure import Procedure
+from fhir.resources.R4B.identifier import Identifier
+from fhir.resources.R4B.procedure import Procedure, ProcedurePerformer
 from fhir.resources.R4B.reference import Reference
 
-from ..fhir_constants import PROCEDURE_PROFILE, PROCEDURE_STATUS_DEFAULT
+from ..fhir_constants import (
+    PROCEDURE_STATUS_DEFAULT,
+    WPAS_IG_PATHWAY_SYSTEM,
+    WPAS_IG_PROCEDURE_IDENTIFIER_SYSTEM,
+    WPAS_IG_PROCEDURE_PROFILE,
+)
 from ..proms_parser import PromsMessage
-from .mapping_utils import profile_meta, to_fhir_datetime
+from .mapping_utils import profile_meta, urn_uuid
 
 
 def map_procedure(
     message: PromsMessage,
     procedure_uuid: str,
     patient_uuid: str,
+    performer_uuid: Optional[str] = None,
 ) -> Procedure:
-    """Build the Procedure resource for a Procedure/Surgery bundle.
+    """Build the Procedure resource for a Surgery bundle.
 
-    Procedure.status is hardcoded to "completed" - confirmed by the WPAS PROMS
-    Mapping - FHIR Review (By Profile v1-0 - Final) spreadsheet: "Set it to
-    completed once the procedure/surgery has taken place". This supersedes the
-    earlier PROMS_FHIR_Mapping_Analysis_v2.md recommendation of "unknown",
-    which was based on a different, now-superseded spreadsheet.
+    - identifier: activityNotekey under the IG procedure system. The spreadsheet
+      names no WPAS field, so this follows the Encounter sheet (DHCW decision).
+      Required by the IG, so a missing/blank value raises ValueError.
+    - status: always "completed" - the event is only sent once the surgery has
+      taken place.
+    - code: eventPathway under the PROMS pathway code system, as on the Referral
+      ServiceRequest.
+    - performer.actor: the consultant Practitioner, when there is one.
+    - performedDateTime is not sent: WPAS has yet to add the surgery date to the
+      payload (it is optional in the IG).
     """
     procedure = Procedure(
         id=procedure_uuid,
-        meta=profile_meta(PROCEDURE_PROFILE),
+        meta=profile_meta(WPAS_IG_PROCEDURE_PROFILE),
         status=PROCEDURE_STATUS_DEFAULT,
-        subject=Reference(reference=f"urn:uuid:{patient_uuid}", type="Patient"),
+        subject=Reference(reference=urn_uuid(patient_uuid), type="Patient"),
     )
 
-    # code — from eventPathway
+    # The IG requires the identifier (1..1) and Promptly rejects a bundle without one,
+    # so fail the transform rather than forward a non-conformant bundle.
+    activity_note_key = message.get("activityNotekey", "activity_note_key").strip()
+    if not activity_note_key:
+        raise ValueError("SURGERY message has no activityNotekey - required for Procedure.identifier")
+    procedure.identifier = [Identifier(system=WPAS_IG_PROCEDURE_IDENTIFIER_SYSTEM, value=activity_note_key)]
+
     event_pathway = message.get("eventPathway", "event_pathway")
     if event_pathway:
-        procedure.code = CodeableConcept(
-            coding=[
-                Coding(
-                    code=event_pathway,
-                    display="Procedure performed",
-                )
-            ]
-        )
+        procedure.code = CodeableConcept(coding=[Coding(system=WPAS_IG_PATHWAY_SYSTEM, code=event_pathway)])
 
-    # performedDateTime — from appointmentDate + appointmentTime
-    date_raw = message.get("appointmentDate", "appointment_date")
-    time_raw = message.get("appointmentTime", "appointment_time")
-    combined = f"{date_raw} {time_raw}".strip() if (date_raw or time_raw) else None
-    if combined:
-        parsed = to_fhir_datetime(combined)
-        if parsed:
-            procedure.performedDateTime = parsed
+    if performer_uuid:
+        procedure.performer = [
+            ProcedurePerformer(actor=Reference(reference=urn_uuid(performer_uuid), type="Practitioner"))
+        ]
 
     return procedure

@@ -90,11 +90,10 @@ Hover over any `"reference": "urn:uuid:..."` line in the FHIR pane to see a quic
             "PROMS Event Types & Bundles",
             """**Supported WPAS PROMS Bundle Types**
 
-PromsLens supports all 10 bundle types emitted by `xml_fhir_proms_transformer`:
+PromsLens supports all bundle types emitted by `xml_fhir_proms_transformer`:
 
 - `REFERRAL` -> `MessageHeader`, `Patient`, `ServiceRequest`, `Practitioner` (Referrer), `PractitionerRole` (Consultant), `Practitioner` (Consultant), `Organization`
-- `SURGERY-PROC` / `SURGERY` -> `MessageHeader`, `Patient`, `Procedure`, `Practitioner`, `Organization`, `Location`
-- `SURGERY-PERF` -> Same shape as `SURGERY-PROC`
+- `SURGERY` (IG event `procedure`) -> `MessageHeader`, `Patient`, `Procedure`, `Practitioner` (Consultant)
 - `SURGERY-DN` -> `MessageHeader`, `Patient`, `Encounter` (discharge), `Practitioner`, `Organization`, `Location`
 - `PREOP-AS` / `PREOP` -> `MessageHeader`, `Patient`, `Appointment` (booked), `Practitioner`, `Organization`, `Location`
 - `PREOP-AR` -> `MessageHeader`, `Patient`, `Appointment` (rescheduled), `Practitioner`, `Organization`, `Location`
