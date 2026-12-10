@@ -1,5 +1,10 @@
 """Encounter mapper — used for INPATIENT, PREREAD, PREOP-VIS (outpatient) and
-SURGERY-DN (discharge) bundle types."""
+SURGERY-DN (discharge) bundle types.
+
+IG bundle types (MessageType.wpas_ig) follow the Encounter sheet of WPAS PROMS
+Mapping - Amy_Questions 2 against the WPAS Encounter profile of the Promptly
+WPAS IG; the rest keep the earlier UK Core shape until they are migrated.
+"""
 
 from __future__ import annotations
 
@@ -18,6 +23,7 @@ from ..fhir_constants import (
     ENCOUNTER_CLASS_SYSTEM,
     ENCOUNTER_IDENTIFIER_SYSTEM,
     ENCOUNTER_PROFILE,
+    WPAS_IG_ENCOUNTER_PROFILE,
 )
 from ..message_types import MessageType
 from ..proms_parser import PromsMessage
@@ -46,27 +52,37 @@ def map_encounter(
     patient_uuid: str,
     message_type: MessageType,
 ) -> Encounter:
-    """Build the Encounter resource for INPATIENT, PREREAD, outpatient-visit or discharge bundles."""
+    """Build the Encounter resource for INPATIENT, PREREAD, outpatient-visit or discharge bundles.
+
+    - identifier: activityNotekey under the IG encounter system. Required by the IG
+      (1..1), so for IG bundle types a missing/blank value raises ValueError.
+    - status/class: fixed per bundle type (see _ENCOUNTER_CLASS).
+    - subject: the Patient entry.
+    - period is not sent: the spreadsheet does not map it (0..1 in the IG).
+    """
     type_name = message_type.name
     class_code, class_display, status = _ENCOUNTER_CLASS.get(type_name, _DEFAULT_CLASS)
+    uses_ig = message_type.wpas_ig
 
     # `class` is a reserved Python keyword so we pass it by alias via **{}.
     # class_fhir is required at construction time — pydantic validates on __init__.
     class_coding = Coding(system=ENCOUNTER_CLASS_SYSTEM, code=class_code, display=class_display)
     encounter_kwargs: dict[str, Any] = {
         "id": encounter_uuid,
-        "meta": profile_meta(ENCOUNTER_PROFILE),
+        "meta": profile_meta(WPAS_IG_ENCOUNTER_PROFILE if uses_ig else ENCOUNTER_PROFILE),
         "status": status,
         "class": class_coding,
         "subject": Reference(reference=f"urn:uuid:{patient_uuid}", type="Patient"),
     }
     encounter = Encounter(**encounter_kwargs)
 
-    # identifier — from activityNotekey (confirmed in the v2 WelshPAS mapping spreadsheet)
-    activity_note_key = message.get("activityNotekey", "activity_note_key")
+    activity_note_key = message.get("activityNotekey", "activity_note_key").strip()
     if activity_note_key:
         encounter.identifier = [
             Identifier(system=ENCOUNTER_IDENTIFIER_SYSTEM, value=activity_note_key)
         ]
+    elif uses_ig:
+        # Promptly rejects a bundle without it, so fail rather than forward a non-conformant bundle.
+        raise ValueError(f"{message_type.code} message has no activityNotekey - required for Encounter.identifier")
 
     return encounter

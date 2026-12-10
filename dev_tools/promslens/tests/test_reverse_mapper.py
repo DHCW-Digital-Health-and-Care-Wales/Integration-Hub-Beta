@@ -126,6 +126,32 @@ class TestReverseMapper(unittest.TestCase):
         self.assertEqual(len(mid_links), 1)
         self.assertEqual(mid_links[0].confidence, "inferred")
 
+    def test_ig_encounter_event_resolved_from_encounter_class_and_status(self) -> None:
+        def bundle(class_code: str, status: str) -> str:
+            return json.dumps(
+                {
+                    "resourceType": "Bundle",
+                    "type": "message",
+                    "entry": [
+                        {"resource": {"resourceType": "MessageHeader", "eventCoding": {"code": "encounter"}}},
+                        {
+                            "resource": {
+                                "resourceType": "Encounter",
+                                "identifier": [{"value": "ANK-1"}],
+                                "status": status,
+                                "class": {"code": class_code},
+                            }
+                        },
+                    ],
+                }
+            )
+
+        inpatient = reverse_map_fhir_bundle(bundle("IMP", "in-progress"))
+        self.assertEqual(inpatient.summary.event_code, "INPATIENT")
+        self.assertIn("<activityNotekey>ANK-1</activityNotekey>", inpatient.xml_text)
+        # Combinations not yet migrated to the IG fall back to the upper-cased IG code.
+        self.assertEqual(reverse_map_fhir_bundle(bundle("PRENC", "planned")).summary.event_code, "ENCOUNTER")
+
     def test_invalid_json_raises_value_error(self) -> None:
         with self.assertRaises(ValueError):
             reverse_map_fhir_bundle("{not valid json")

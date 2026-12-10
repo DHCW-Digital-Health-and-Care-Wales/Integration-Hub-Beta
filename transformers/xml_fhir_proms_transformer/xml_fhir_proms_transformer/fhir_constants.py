@@ -30,6 +30,7 @@ WPAS_IG_PRACTITIONER_ROLE_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-pr
 WPAS_IG_PRACTITIONER_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-practitioner"
 WPAS_IG_ORGANIZATION_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-organization"
 WPAS_IG_PROCEDURE_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-procedure"
+WPAS_IG_ENCOUNTER_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-encounter"
 # Code system and identifier URLs use the published IG paths (/CodeSystem/..., /id/...).
 WPAS_IG_EVENT_SYSTEM = f"{WPAS_IG_BASE}/CodeSystem/wpas-event-codes"
 # Pathway, ethnicity and spoken-language URLs are the published paths confirmed by Promptly (28 Oct 2026).
@@ -58,6 +59,11 @@ REFERRAL_EVENT_DISPLAY = "Patient Referral"
 PROCEDURE_EVENT_CODE = "procedure"
 PROCEDURE_EVENT_DISPLAY = "Procedure"
 
+# IG event code for Pre-admission, Inpatient, Outpatient and Discharge; the
+# Encounter status and class convey which.
+ENCOUNTER_EVENT_CODE = "encounter"
+ENCOUNTER_EVENT_DISPLAY = "Encounter"
+
 # TEMP: placeholder eventCode values pending WPAS/spec owner confirmation.
 # PREOP was previously ambiguous (it covered several distinct scenarios per the
 # PROMS Scenarios / WPAS PROMS Mapping spreadsheets). These suffixed codes
@@ -74,9 +80,6 @@ OUTPATIENT_DISPLAY = "Outpatient Visit"
 
 APPOINTMENT_RESCHEDULE_CODE = "PREOP-AR"
 APPOINTMENT_RESCHEDULE_DISPLAY = "Appointment Reschedule"
-
-INPATIENT_CODE = "INPATIENT"
-INPATIENT_DISPLAY = "Inpatient Admission"
 
 APPOINTMENT_CANCELLED_CODE = "CANCELLED"
 APPOINTMENT_CANCELLED_DISPLAY = "Appointment Cancellation"

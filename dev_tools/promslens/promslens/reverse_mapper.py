@@ -55,6 +55,21 @@ _IG_EVENT_TO_WPAS: dict[str, str] = {
     "procedure": "SURGERY",
 }
 
+# The IG "encounter" event covers several WPAS eventCodes; Encounter (class, status) tells them apart.
+# Only migrated bundle types are listed (mirrors encounter_mapper._ENCOUNTER_CLASS for wpas_ig types).
+_IG_ENCOUNTER_TO_WPAS: dict[tuple[str, str], str] = {
+    ("IMP", "in-progress"): "INPATIENT",
+}
+
+
+def _first_encounter_key(entries: list[Any]) -> tuple[str, str]:
+    """Return (class code, status) of the first Encounter entry, or blanks if there is none."""
+    for raw_entry in entries:
+        res = _as_dict(_as_dict(raw_entry).get("resource"))
+        if _as_str(res.get("resourceType")) == "Encounter":
+            return _as_str(_as_dict(res.get("class")).get("code")), _as_str(res.get("status"))
+    return "", ""
+
 # Canonical reverse map for FHIR AdministrativeGender -> WPAS gender code
 _GENDER_REVERSE: dict[str, str] = {
     "male": "M",
@@ -213,6 +228,8 @@ class _ReverseBuilder:
         self._requester_ref = ""
         self._performer_refs: set[str] = set()
         self._role_practitioner_refs: set[str] = set()
+        # (class code, status) of the first Encounter; resolves the IG "encounter" event code
+        self._encounter_key: tuple[str, str] = ("", "")
 
     def _set_xml(self, tag: str, value: str) -> None:
         if tag and value and tag not in self.xml_fields:
@@ -292,6 +309,7 @@ class _ReverseBuilder:
             self.warnings.append("Bundle has no entries.")
 
         self._collect_reference_hints(entries)
+        self._encounter_key = _first_encounter_key(entries)
 
         # Detect whether this is a REFERRAL bundle
         is_referral = any(
@@ -412,7 +430,10 @@ class _ReverseBuilder:
         ev_display = _as_str(ev.get("display"))
         if raw_code:
             # IG bundles emit lowercase IG event codes (e.g. "procedure"); WPAS XML uses its own uppercase codes
-            xml_event_code = _IG_EVENT_TO_WPAS.get(raw_code, raw_code.upper())
+            if raw_code == "encounter" and self._encounter_key in _IG_ENCOUNTER_TO_WPAS:
+                xml_event_code = _IG_ENCOUNTER_TO_WPAS[self._encounter_key]
+            else:
+                xml_event_code = _IG_EVENT_TO_WPAS.get(raw_code, raw_code.upper())
             self.event_code = xml_event_code
             self.event_display = ev_display
             self._set_xml("eventCode", xml_event_code)

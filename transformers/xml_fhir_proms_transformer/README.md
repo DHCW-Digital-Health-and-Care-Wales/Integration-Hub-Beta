@@ -49,7 +49,7 @@ was replaced.
 ## Message type routing
 
 `message_types.py` encodes the whole routing table; `resolve_message_type()` is the
-single decision point. `REFERRAL` and `SURGERY` follow the Promptly WPAS
+single decision point. `REFERRAL`, `SURGERY` and `INPATIENT` follow the Promptly WPAS
 Implementation Guide (IG profiles, lowercase IG event codes, no
 `MessageHeader.definition`); the remaining scenarios still use the earlier
 UK Core shape and are being migrated one bundle at a time:
@@ -62,7 +62,7 @@ UK Core shape and are being migrated one bundle at a time:
 | `PREOP` *(legacy fallback)*, `PREOP-AS` | `APPOINTMENT_SCHEDULED` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | `Appointment.status = "booked"` |
 | `PREOP-VIS` | `OUTPATIENT_VISIT` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents an outpatient visit |
 | `PREOP-AR` | `APPOINTMENT_RESCHEDULE` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | Appointment carries the updated date/time |
-| `INPATIENT` | `INPATIENT_ADMISSION` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | |
+| `INPATIENT` | `INPATIENT_ADMISSION` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "in-progress"`, `class` = v3 ActCode `IMP`, `identifier` = `activityNotekey` (required — the transform fails without it); no `period` (not mapped) |
 | `CANCELLED` | `APPOINTMENT_CANCELLED` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | `Appointment.status = "cancelled"` |
 | `PREREAD` | `PREADMISSION` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents a pre-admission event |
 
