@@ -5,6 +5,9 @@ import difflib
 import json
 import re
 from typing import Any, Optional
+from xml.etree.ElementTree import ParseError  # nosec B405
+
+from defusedxml.ElementTree import fromstring
 
 from promslens.formats import parse_fhir_json
 from promslens.models import ForwardResult, RoundTripResult
@@ -65,12 +68,45 @@ def _run_transformer(xml_text: str) -> tuple[Optional[dict[str, Any]], Optional[
         return None, f"Transformer failed on XML: {exc}"
 
 
+_PROLOG_RE = re.compile(r"<\?xml[^>]*\?>|<!--.*?-->", re.DOTALL)
+
+
+def is_wpas_xml_empty(xml_text: str) -> bool:
+    """True when there's nothing to transform: blank, only a declaration/comments, or an empty root element."""
+    if not _PROLOG_RE.sub("", xml_text).strip():
+        return True
+    try:
+        return len(fromstring(xml_text)) == 0
+    except ParseError:
+        return False
+
+
+def check_wpas_xml(xml_text: str) -> Optional[str]:
+    """Return a user-facing reason why `xml_text` can't be transformed, or None if it is worth trying.
+
+    Catches the cheap cases (blank pane, the empty-state placeholder, malformed XML) before
+    the transformer is called, so users get guidance rather than a transformer stack message.
+    """
+    if not _PROLOG_RE.sub("", xml_text).strip():
+        return "No WPAS XML found. Paste or load a WPAS message into the left pane first."
+    try:
+        root = fromstring(xml_text)
+    except ParseError as exc:
+        return f"The left pane does not contain valid XML: {exc}"
+    if len(root) == 0:
+        return "The WPAS XML has no data. Paste or load a WPAS message into the left pane first."
+    return None
+
+
 def transform_xml_to_fhir(xml_text: str) -> ForwardResult:
     """Transform WPAS XML into a pretty-printed FHIR Bundle using the real transformer."""
-    if not xml_text.strip():
-        return ForwardResult(fhir_json="", error="No WPAS XML provided.")
+    problem = check_wpas_xml(xml_text)
+    if problem:
+        return ForwardResult(fhir_json="", error=problem)
     bundle, error = _run_transformer(xml_text)
     if bundle is None:
+        if error and "Cannot route WPAS message" in error:
+            error = "Not a recognised WPAS event type, so the transformer can't route it.\n\n" + error
         return ForwardResult(fhir_json="", error=error)
     return ForwardResult(fhir_json=json.dumps(bundle, indent=2, ensure_ascii=False))
 

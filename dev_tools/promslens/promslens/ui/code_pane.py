@@ -8,6 +8,7 @@ from tkinter import ttk
 from typing import Callable, Literal, Optional
 
 from promslens.models import LineSpan, MappingConfidence
+from promslens.ui.rounded_button import RoundedButton, WidgetTooltip
 from promslens.ui.themes import (
     Theme,
     blend_colors,
@@ -31,6 +32,20 @@ _XML_VALUE_RE = re.compile(r"(?<=>)([^<\n]+)(?=<)")
 
 _URN_UUID_RE = re.compile(r"urn:uuid:[0-9a-fA-F-]+")
 
+# Windows icon fonts (Fluent on Windows 11, MDL2 on Windows 10) share these code points.
+_ICON_FONT_CANDIDATES = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
+_ICON_GLYPHS = {"paste": "\uE77F", "copy": "\uE8C8", "open": "\uE8E5"}
+_ICON_FALLBACKS = {"paste": "📋", "copy": "⧉", "open": "📂"}
+_icon_family_cache: list[Optional[str]] = []
+
+
+def _icon_font_family(widget: tk.Misc) -> Optional[str]:
+    """Return the first installed Windows icon font, or None (looked up once per process)."""
+    if not _icon_family_cache:
+        installed = set(tkfont.families(widget))
+        _icon_family_cache.append(next((f for f in _ICON_FONT_CANDIDATES if f in installed), None))
+    return _icon_family_cache[0]
+
 
 class CodePane(ttk.Frame):
     """Scrollable, line-numbered XML or JSON text pane with interactive line highlighting."""
@@ -51,6 +66,8 @@ class CodePane(ttk.Frame):
         on_scroll: Callable[[], None] | None = None,
         on_hover_uuid: Callable[[Optional[str], int, int], None] | None = None,
         on_content_modified: Callable[[], None] | None = None,
+        on_content_cleared: Callable[[], None] | None = None,
+        on_user_edit: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._fmt = fmt
@@ -66,8 +83,13 @@ class CodePane(ttk.Frame):
         self._on_scroll = on_scroll
         self._on_hover_uuid = on_hover_uuid
         self._on_content_modified = on_content_modified
+        self._on_content_cleared = on_content_cleared
+        self._on_user_edit = on_user_edit
+        self._last_content = ""
+        self._was_empty = True
 
         self._last_hover_line: Optional[int] = None
+        self._emphasised = False
         self._last_hover_uuid: Optional[str] = None
         self._suppress_modify = False
         self._search_matches: list[tuple[str, str]] = []
@@ -78,6 +100,11 @@ class CodePane(ttk.Frame):
         self._header.pack(fill=tk.X, pady=(0, 4))
         self._title_label = ttk.Label(self._header, text=title, font=(ui_font[0], ui_font[1], "bold"))
         self._title_label.pack(side=tk.LEFT)
+        # Icon actions sit at the far right of the header, with the subtitle just to their left.
+        self._actions_frame = ttk.Frame(self._header)
+        self._actions_frame.pack(side=tk.RIGHT, padx=(8, 0))
+        self._header_actions: list[tuple[RoundedButton, WidgetTooltip]] = []
+        self._hidden_actions: set[RoundedButton] = set()
         self._subtitle_label = ttk.Label(self._header, text="")
         self._subtitle_label.pack(side=tk.RIGHT)
 
@@ -141,6 +168,12 @@ class CodePane(ttk.Frame):
         self.text.bind("<Configure>", lambda _e: self._after_scroll())
         self.text.bind("<KeyRelease>", self._handle_key_release)
         self.text.bind("<<Paste>>", self._handle_paste)
+        self.text.bind("<<Cut>>", lambda _e: self.after(10, self._check_cleared))
+        self.text.bind("<<Paste>>", lambda _e: self.after(70, self._check_cleared), add="+")
+        self.text.bind("<Button-3>", self._show_context_menu)
+        self.text.bind("<Shift-F10>", self._show_context_menu)
+        self.text.bind("<App>", self._show_context_menu)
+        self._context_menu = tk.Menu(self.text, tearoff=0)
 
         if readonly:
             self.text.configure(state="disabled")
@@ -148,9 +181,64 @@ class CodePane(ttk.Frame):
     def set_subtitle(self, text: str) -> None:
         self._subtitle_label.configure(text=text)
 
+    def _icon_font(self) -> tuple[str, int]:
+        return (_icon_font_family(self) or self._ui_font[0], self._ui_font[1])
+
+    def add_header_action(
+        self, icon: Literal["paste", "copy", "open"], command: Callable[[], None], tooltip: str
+    ) -> RoundedButton:
+        """Add an icon-only button to the right of the pane header."""
+        has_icon_font = _icon_font_family(self) is not None
+        btn = RoundedButton(
+            self._actions_frame,
+            text=_ICON_GLYPHS[icon] if has_icon_font else _ICON_FALLBACKS[icon],
+            command=command,
+            theme=self._theme,
+            font=self._icon_font(),
+            radius=8,
+            pad_x=6,
+            pad_y=4,
+        )
+        # Own tooltip so its text uses the UI font, not the icon font.
+        tip = WidgetTooltip(btn, tooltip, self._theme, (self._ui_font[0], max(8, self._ui_font[1] - 1)))
+        self._header_actions.append((btn, tip))
+        self._repack_header_actions()
+        return btn
+
+    def set_header_action_visible(self, btn: RoundedButton, visible: bool) -> None:
+        if visible:
+            self._hidden_actions.discard(btn)
+        else:
+            self._hidden_actions.add(btn)
+        self._repack_header_actions()
+
+    def _repack_header_actions(self) -> None:
+        for btn, _tip in self._header_actions:
+            btn.pack_forget()
+        for btn, _tip in self._header_actions:
+            if btn not in self._hidden_actions:
+                btn.pack(side=tk.LEFT, padx=(4, 0))
+
     def set_readonly(self, readonly: bool) -> None:
         self._readonly = readonly
         self.text.configure(state="disabled" if readonly else "normal")
+
+    def set_emphasis(self, emphasised: bool) -> None:
+        """Mark this pane as the input side with a thick accent border (kept regardless of focus)."""
+        self._emphasised = emphasised
+        self._apply_border()
+
+    def _apply_border(self) -> None:
+        if self._emphasised:
+            self.text.configure(
+                highlightthickness=3, highlightbackground=self._theme.accent, highlightcolor=self._theme.accent
+            )
+        else:
+            self.text.configure(
+                highlightthickness=1,
+                highlightbackground=get_border_color(self._theme),
+                highlightcolor=self._theme.accent,
+            )
 
     def get_text(self) -> str:
         return self.text.get("1.0", "end-1c")
@@ -163,6 +251,8 @@ class CodePane(ttk.Frame):
         self._apply_syntax_highlighting(content)
         self.text.configure(state="disabled" if self._readonly else "normal")
         self._suppress_modify = False
+        self._last_content = self.get_text()
+        self._was_empty = not content.strip()
         self._redraw_gutter()
 
     def apply_appearance(
@@ -193,6 +283,11 @@ class CodePane(ttk.Frame):
             highlightcolor=theme.accent,
         )
         self._gutter.configure(bg=theme.bg)
+        self._apply_border()
+        tip_font = (ui_font[0], max(8, ui_font[1] - 1))
+        for btn, tip in self._header_actions:
+            btn.apply_theme(theme, font=self._icon_font(), parent_bg=theme.bg)
+            tip.update_theme(theme, font=tip_font)
         if show_line_numbers:
             self._gutter.grid(row=0, column=0, sticky="ns")
         else:
@@ -431,6 +526,109 @@ class CodePane(ttk.Frame):
 
     def _handle_key_release(self, _event: tk.Event[tk.Text]) -> None:
         self._redraw_gutter()
+        self._check_cleared()
+
+    def _check_cleared(self) -> None:
+        """After a user edit: fire on_user_edit if the text changed, and on_content_cleared once when it empties."""
+        if self._readonly or self._suppress_modify:
+            return
+        content = self.get_text()
+        if content != self._last_content:
+            self._last_content = content
+            if self._on_user_edit is not None:
+                self._on_user_edit()
+        is_empty = not content.strip()
+        if is_empty and not self._was_empty and self._on_content_cleared is not None:
+            self._on_content_cleared()
+        self._was_empty = is_empty
+
+    def _show_context_menu(self, event: tk.Event[tk.Text]) -> str:
+        """Standard Windows edit menu; editing entries are disabled in read-only panes."""
+        keyboard = event.type == tk.EventType.KeyPress
+        if not keyboard:
+            # Like Windows: right-clicking outside the selection moves the caret there and drops the selection.
+            click_idx = self.text.index(f"@{event.x},{event.y}")
+            sel = self.text.tag_ranges("sel")
+            inside = bool(sel) and self.text.compare(sel[0], "<=", click_idx) and self.text.compare(
+                click_idx, "<", sel[1]
+            )
+            if not inside:
+                self.text.tag_remove("sel", "1.0", tk.END)
+                self.text.mark_set(tk.INSERT, click_idx)
+        self.text.focus_set()
+
+        has_sel = bool(self.text.tag_ranges("sel"))
+        editable = not self._readonly
+        try:
+            has_clip = bool(self.clipboard_get())
+        except tk.TclError:
+            has_clip = False
+
+        def state(enabled: bool) -> Literal["normal", "disabled"]:
+            return "normal" if enabled else "disabled"
+
+        menu = self._context_menu
+        menu.delete(0, tk.END)
+        # No custom colours/font: on Windows that makes Tk owner-draw the menu with fuzzy text.
+        # The native menu matches the menubar and every other Windows app.
+        menu.add_command(label="Undo", accelerator="Ctrl+Z", state=state(editable), command=self._menu_undo)
+        menu.add_command(label="Redo", accelerator="Ctrl+Y", state=state(editable), command=self._menu_redo)
+        menu.add_separator()
+        menu.add_command(
+            label="Cut", accelerator="Ctrl+X", state=state(editable and has_sel),
+            command=lambda: self._menu_edit("<<Cut>>"),
+        )
+        menu.add_command(
+            label="Copy", accelerator="Ctrl+C", state=state(has_sel),
+            command=lambda: self.text.event_generate("<<Copy>>"),
+        )
+        menu.add_command(
+            label="Paste", accelerator="Ctrl+V", state=state(editable and has_clip),
+            command=lambda: self.text.event_generate("<<Paste>>"),
+        )
+        menu.add_command(
+            label="Delete", accelerator="Del", state=state(editable and has_sel),
+            command=lambda: self._menu_edit("<<Clear>>"),
+        )
+        menu.add_separator()
+        menu.add_command(label="Select All", accelerator="Ctrl+A", command=self._menu_select_all)
+
+        if keyboard:
+            bbox = self.text.bbox(tk.INSERT)
+            x, y = (bbox[0], bbox[1] + bbox[3]) if bbox else (10, 10)
+            x_root, y_root = self.text.winfo_rootx() + x, self.text.winfo_rooty() + y
+        else:
+            x_root, y_root = event.x_root, event.y_root
+        try:
+            menu.tk_popup(x_root, y_root)
+        finally:
+            menu.grab_release()
+        return "break"
+
+    def _menu_edit(self, virtual_event: str) -> None:
+        self.text.event_generate(virtual_event)
+        self._redraw_gutter()
+        self._check_cleared()
+
+    def _menu_undo(self) -> None:
+        try:
+            self.text.edit_undo()
+        except tk.TclError:
+            return  # nothing to undo
+        self._redraw_gutter()
+        self._check_cleared()
+
+    def _menu_redo(self) -> None:
+        try:
+            self.text.edit_redo()
+        except tk.TclError:
+            return  # nothing to redo
+        self._redraw_gutter()
+        self._check_cleared()
+
+    def _menu_select_all(self) -> None:
+        self.text.tag_add("sel", "1.0", "end-1c")
+        self.text.mark_set(tk.INSERT, "1.0")
 
     def _handle_paste(self, _event: tk.Event[tk.Text]) -> None:
         if not self._readonly and not self._suppress_modify and self._on_content_modified is not None:

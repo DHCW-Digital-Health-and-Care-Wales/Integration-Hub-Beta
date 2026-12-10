@@ -21,11 +21,11 @@ def build_help_topics() -> tuple[HelpTopic, ...]:
             "Getting Started",
             """**Welcome to PromsLens**
 
-PromsLens helps developers and testers inspect **PROMS FHIR R4B message Bundles** produced by `xml_fhir_proms_transformer` and trace every FHIR field back to its originating **WPAS `<PromsEventRequest>` XML**.
+PromsLens helps developers and testers inspect **PROMS FHIR R4 message Bundles** produced by `xml_fhir_proms_transformer` and trace every FHIR field back to its originating **WPAS `<PromsEventRequest>` XML**.
 
 **Quick Start (30 seconds)**
 1. Copy a minified FHIR JSON message body from **Azure Service Bus Explorer** (Queue or Dead-letter).
-2. Click **Paste FHIR** in the toolbar (or press `Ctrl+Shift+V` / paste into the right-hand pane).
+2. Click the **paste icon** at the top of the FHIR pane (or press `Ctrl+Shift+V` / paste into the right-hand pane).
 3. PromsLens immediately:
    - Formats and syntax-highlights the FHIR JSON on the **right**
    - Reconstructs the originating `<PromsEventRequest>` XML on the **left**
@@ -41,8 +41,8 @@ PromsLens helps developers and testers inspect **PROMS FHIR R4B message Bundles*
 
 Azure Service Bus Explorer shows message bodies as a single minified line of JSON. PromsLens is built specifically for this workflow:
 
-- **Direct Paste:** Select the message in Service Bus Explorer, copy the Message Body text, and click **Paste FHIR** in PromsLens.
-- **Downloaded Files:** If you used *Download selected message body* in Azure Portal, click **Load FHIR…** to open the `.json` file directly.
+- **Direct Paste:** Select the message in Service Bus Explorer, copy the Message Body text, and click the **paste icon** on the FHIR pane.
+- **Downloaded Files:** If you used *Download selected message body* in Azure Portal, click the **open icon** on the FHIR pane to open the `.json` file directly.
 - **Escaped Log JSON:** If you copied a FHIR payload from Application Insights logs with escaped quotes (`\\"`), PromsLens automatically unescapes and formats it for you.
 - **Dead-Letter Triage:** Use the **Summary Banner** at the top to immediately identify the Event Type, Health Board (`system_id`), Patient Name / NHS Number / CRN, Pathway, and Event Date without reading raw JSON.
 """,
@@ -53,7 +53,8 @@ Azure Service Bus Explorer shows message bodies as a single minified line of JSO
             """**Reverse Mode (Default)**
 - Paste **FHIR JSON only** into the right pane.
 - PromsLens reconstructs the originating `<PromsEventRequest>` XML on the left (read-only) and links every mapped field.
-- Use **Copy XML** or **Save XML…** to grab the reconstructed XML for replay in `Ultra7` or `integration_hub_tester`.
+- Use the **copy icon** on the XML pane (or right-click → Copy) or **File → Save Reconstructed XML…** to grab the reconstructed XML for replay in `Ultra7` or `integration_hub_tester`.
+- Right-click either pane for Cut / Copy / Paste / Select All.
 
 **Compare Mode**
 - Switch the toolbar toggle to **Compare** when you already have the *real* originating WPAS XML (e.g. from a test fixture or ingress log).
@@ -111,11 +112,15 @@ PromsLens supports all 10 bundle types emitted by `xml_fhir_proms_transformer`:
             "XML → FHIR",
             """**Forward Transform (WPAS XML → FHIR)**
 
-Paste or load WPAS XML into the left pane and click **XML → FHIR** (or **Tools → Transform XML → FHIR**).
+Click the **direction button** at the top left of the toolbar to switch to **XML → FHIR** (or use **Tools → Transform XML → FHIR**). The XML pane gets a highlighted border to show it is the input.
 
+- Paste or load WPAS XML into the left pane and click **Run Transform** (or click **Sample** for a ready-made example).
 - The XML is run through the real `xml_fhir_proms_transformer`, so the output always matches the current transformer code.
-- PromsLens switches to **Compare** mode, puts the FHIR Bundle in the right pane and runs a compare so you can trace each field back to its XML tag.
-- If the transformer rejects the XML (e.g. an unknown event type), the error is shown in a message box.
+- The FHIR Bundle appears on the right and is compared against the XML so you can trace each field back to its XML tag. In this direction PromsLens stays in **Compare** mode, so the Reverse / Compare switch is disabled.
+- If the XML is empty, invalid, or the transformer rejects it (e.g. an unknown event type), a message explains why.
+- Clearing the XML pane also clears the FHIR pane.
+
+Click the direction button again to return to **FHIR → XML**, where the FHIR pane is highlighted as the input.
 """,
         ),
         HelpTopic(

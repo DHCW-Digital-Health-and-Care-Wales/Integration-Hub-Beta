@@ -1,4 +1,4 @@
-"""Compare Mode engine: align a real WPAS XML payload with a FHIR R4B Bundle."""
+"""Compare Mode engine: align a real WPAS XML payload with a FHIR R4 Bundle."""
 from __future__ import annotations
 
 from promslens.formats import normalise_xml_key, pretty_print_xml_with_spans
@@ -114,7 +114,7 @@ def _values_equivalent(xml_tag: str, real_val: str, derived_val: str) -> bool:
 
 
 def compare_xml_and_fhir(raw_fhir_json: str, raw_xml: str) -> ReverseResult:
-    """Compare a real pasted WPAS XML payload against a FHIR R4B Bundle.
+    """Compare a real pasted WPAS XML payload against a FHIR R4 Bundle.
 
     Aligns every FHIR field link to the actual XML line span, flags value mismatches,
     and records any unmapped/dropped XML leaf tags.

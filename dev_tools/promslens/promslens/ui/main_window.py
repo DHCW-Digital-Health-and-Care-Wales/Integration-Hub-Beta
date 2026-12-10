@@ -16,7 +16,7 @@ from promslens import __version__
 from promslens.compare_engine import compare_xml_and_fhir
 from promslens.models import FieldLink, LineSpan, MappingConfidence, ResourceEntryInfo, ReverseResult
 from promslens.reverse_mapper import reverse_map_fhir_bundle
-from promslens.round_trip import transform_xml_to_fhir, verify_round_trip
+from promslens.round_trip import check_wpas_xml, is_wpas_xml_empty, transform_xml_to_fhir, verify_round_trip
 from promslens.settings import (
     MAX_CODE_FONT_SIZE,
     MIN_CODE_FONT_SIZE,
@@ -40,6 +40,12 @@ from promslens.ui.themes import (
 )
 
 _ENTRY_PATH_RE = re.compile(r"^entry\[(\d+)\]")
+_LIVE_TRANSFORM_DELAY_MS = 500
+_EMPTY_STATE_XML = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    "<!-- Paste a FHIR R4 Bundle on the right (or click Sample) to reconstruct XML -->\n"
+    "<PromsEventRequest />\n"
+)
 
 # Built-in sample REFERRAL bundle (matching real Azure Service Bus Explorer output)
 SAMPLE_REFERRAL_JSON = json.dumps(
@@ -229,6 +235,8 @@ class PromsLensApp(tk.Tk):
         self._theme: Theme = get_theme(self._prefs.theme, self._prefs.color_overrides)
         self._mode: Literal["reverse", "compare"] = "reverse"
         self._result: Optional[ReverseResult] = None
+        self._direction: Literal["fhir_to_xml", "xml_to_fhir"] = "fhir_to_xml"
+        self._live_transform_job: Optional[str] = None
         self._active_links: list[FieldLink] = []
         self._locked_links: list[FieldLink] = []
         self._resource_pills: dict[int, RoundedButton] = {}
@@ -253,6 +261,7 @@ class PromsLensApp(tk.Tk):
 
         self._apply_preferences(self._prefs, save=False)
         self._show_empty_state()
+        self._set_direction("fhir_to_xml")
 
     def report_callback_exception(self, exc: type[BaseException], val: BaseException, tb: TracebackType | None) -> None:
         """Surface unexpected UI errors - the windowed exe has no console, so they'd otherwise vanish."""
@@ -293,6 +302,7 @@ class PromsLensApp(tk.Tk):
             command=self._on_mode_change,
         )
         menubar.add_cascade(label="Mode", menu=mode_menu)
+        self._mode_menu = mode_menu
 
         view_menu = tk.Menu(menubar, tearoff=0)
         view_menu.add_command(label="Toggle Light / Dark Theme", command=self.toggle_light_dark)
@@ -353,13 +363,21 @@ class PromsLensApp(tk.Tk):
                 btn.pack(side=pack_side, padx=padx)
             return btn
 
-        _tb_btn(
-            "Paste FHIR",
-            self.paste_fhir,
-            tooltip="Paste FHIR JSON from clipboard and inspect (Ctrl+Shift+V)",
+        self._direction_btn = _tb_btn(
+            "FHIR → XML  ⇄",
+            self.toggle_direction,
+            tooltip="Switch direction: FHIR → XML (reverse-map a FHIR bundle) or XML → FHIR (run the transformer)",
             accent=True,
+            padx=(0, 6),
         )
-        _tb_btn("Load FHIR…", self.load_fhir_file, tooltip="Open a FHIR JSON file from disk (Ctrl+O)")
+        self._transform_btn = _tb_btn(
+            "Run Transform",
+            self.run_forward_transform,
+            tooltip="Run the WPAS XML pane through the real PROMS transformer and show the FHIR output",
+            pack_side=None,
+        )
+        ttk.Separator(self._toolbar, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=6)
+
         _tb_btn("Sample", self.load_sample, tooltip="Load a built-in example REFERRAL bundle", padx=(0, 10))
 
         ttk.Separator(self._toolbar, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=6)
@@ -369,6 +387,7 @@ class PromsLensApp(tk.Tk):
             self._toolbar, text="Reverse", variable=self._mode_var, value="reverse", command=self._on_mode_change
         )
         rev_rb.pack(side=tk.LEFT, padx=(0, 4))
+        self._rev_rb = rev_rb
         self._tooltips.append(
             WidgetTooltip(rev_rb, "Reconstruct originating WPAS XML from pasted FHIR JSON", self._theme, tip_font)
         )
@@ -377,6 +396,7 @@ class PromsLensApp(tk.Tk):
             self._toolbar, text="Compare", variable=self._mode_var, value="compare", command=self._on_mode_change
         )
         cmp_rb.pack(side=tk.LEFT, padx=(0, 6))
+        self._cmp_rb = cmp_rb
         self._tooltips.append(
             WidgetTooltip(cmp_rb, "Diff real WPAS XML against pasted FHIR JSON", self._theme, tip_font)
         )
@@ -387,26 +407,14 @@ class PromsLensApp(tk.Tk):
             tooltip="Compare the left WPAS XML against the right FHIR JSON",
             pack_side=None,
         )
-        self._load_xml_btn = _tb_btn(
-            "Load XML…",
-            self.load_xml_file,
-            tooltip="Open a real WPAS XML file to compare",
-            pack_side=None,
-        )
 
         ttk.Separator(self._toolbar, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=6)
 
-        _tb_btn(
-            "XML → FHIR",
-            self.run_forward_transform,
-            tooltip="Run the WPAS XML pane through the real PROMS transformer and show the FHIR output",
-        )
         _tb_btn(
             "Round-Trip Verify",
             self.run_round_trip,
             tooltip="Re-run the XML through the transformer and check for differences",
         )
-        _tb_btn("Copy XML", self.copy_xml, tooltip="Copy the WPAS XML pane to clipboard")
 
         # Right-aligned controls
         _tb_btn(
@@ -525,8 +533,14 @@ class PromsLensApp(tk.Tk):
             on_hover_line=self._on_hover_xml_line,
             on_click_line=self._on_click_xml_line,
             on_scroll=self._redraw_connectors,
+            on_content_cleared=self._on_xml_cleared,
+            on_user_edit=self._on_xml_edited,
         )
         self._xml_pane.grid(row=0, column=0, sticky="nsew")
+        self._load_xml_icon = self._xml_pane.add_header_action(
+            "open", self.load_xml_file, "Open a WPAS XML file"
+        )
+        self._xml_pane.add_header_action("copy", self.copy_xml, "Copy all WPAS XML to the clipboard")
 
         self._connector = ConnectorCanvas(
             self._workspace,
@@ -539,7 +553,7 @@ class PromsLensApp(tk.Tk):
 
         self._fhir_pane = CodePane(
             self._workspace,
-            title="FHIR R4B Bundle JSON",
+            title="FHIR R4 Bundle JSON",
             fmt="json",
             theme=self._theme,
             ui_font=ui_font,
@@ -554,6 +568,10 @@ class PromsLensApp(tk.Tk):
             on_content_modified=self._on_fhir_pasted_in_pane,
         )
         self._fhir_pane.grid(row=0, column=2, sticky="nsew")
+        self._fhir_pane.add_header_action(
+            "paste", self.paste_fhir, "Paste FHIR JSON from the clipboard and inspect (Ctrl+Shift+V)"
+        )
+        self._fhir_pane.add_header_action("open", self.load_fhir_file, "Open a FHIR JSON file (Ctrl+O)")
 
     def _build_inspector_bar(self) -> None:
         self._inspector_frame = tk.Frame(self, bd=0, highlightthickness=1, padx=12, pady=8)
@@ -780,11 +798,7 @@ class PromsLensApp(tk.Tk):
     # --- Core actions --------------------------------------------------------
 
     def _show_empty_state(self) -> None:
-        self._xml_pane.set_text(
-            '<?xml version="1.0" encoding="UTF-8"?>\n'
-            "<!-- Paste a FHIR R4B Bundle on the right (or click Sample) to reconstruct XML -->\n"
-            "<PromsEventRequest />\n"
-        )
+        self._xml_pane.set_text(_EMPTY_STATE_XML)
         self._fhir_pane.set_text("")
         self._fhir_pane.set_subtitle("Paste minified or formatted FHIR JSON here")
         self._xml_pane.set_subtitle("Reconstructed (read-only)")
@@ -795,9 +809,56 @@ class PromsLensApp(tk.Tk):
         except tk.TclError:
             messagebox.showinfo("Clipboard Empty", "Nothing found on the clipboard.", parent=self)
             return
+        self._accept_fhir_input(raw)
+
+    def _accept_fhir_input(self, raw: str) -> None:
+        """Route FHIR from paste/file/history: reverse-map it, or in XML → FHIR compare it against the XML pane."""
+        if self._direction == "xml_to_fhir":
+            self._fhir_pane.set_text(raw)
+            if self._xml_pane.get_text().strip():
+                self._run_compare()
+            return
         self._inspect_fhir(raw)
 
+    # --- Direction (FHIR → XML / XML → FHIR) ---------------------------------
+
+    def toggle_direction(self) -> None:
+        self._set_direction("fhir_to_xml" if self._direction == "xml_to_fhir" else "xml_to_fhir")
+
+    def _set_direction(self, direction: Literal["fhir_to_xml", "xml_to_fhir"]) -> None:
+        """Switch input direction. XML → FHIR pins Compare mode; the input pane gets an accent border."""
+        self._direction = direction
+        xml_to_fhir = direction == "xml_to_fhir"
+        self._direction_btn.set_text("XML → FHIR  ⇄" if xml_to_fhir else "FHIR → XML  ⇄")
+        self._xml_pane.set_emphasis(xml_to_fhir)
+        self._fhir_pane.set_emphasis(not xml_to_fhir)
+
+        radio_state = ["disabled"] if xml_to_fhir else ["!disabled"]
+        self._rev_rb.state(radio_state)
+        self._cmp_rb.state(radio_state)
+        for idx in range((self._mode_menu.index("end") or 0) + 1):
+            self._mode_menu.entryconfigure(idx, state="disabled" if xml_to_fhir else "normal")
+
+        if xml_to_fhir:
+            self._transform_btn.pack(side=tk.LEFT, padx=(0, 6), after=self._direction_btn)
+            if self._xml_pane.get_text() == _EMPTY_STATE_XML:
+                self._xml_pane.set_text("")
+            self._mode_var.set("compare")
+            self._on_mode_change()
+            self._xml_pane.set_subtitle("Paste or load WPAS XML, then click Run Transform")
+        else:
+            self._transform_btn.pack_forget()
+            self._mode_var.set("reverse")
+            self._on_mode_change()  # re-runs the reverse mapping if a FHIR bundle is loaded
+            if not self._fhir_pane.get_text().strip():
+                self._on_xml_cleared()
+                self._show_empty_state()
+
     def load_sample(self) -> None:
+        if self._direction == "xml_to_fhir":
+            self._xml_pane.set_text(reverse_map_fhir_bundle(SAMPLE_REFERRAL_JSON).xml_text)
+            self.run_forward_transform()
+            return
         self._mode_var.set("reverse")
         self._on_mode_change()
         self._inspect_fhir(SAMPLE_REFERRAL_JSON)
@@ -815,7 +876,7 @@ class PromsLensApp(tk.Tk):
         except OSError as exc:
             messagebox.showerror("Read Error", f"Could not read file:\n{exc}", parent=self)
             return
-        self._inspect_fhir(raw)
+        self._accept_fhir_input(raw)
 
     def load_xml_file(self) -> None:
         path = filedialog.askopenfilename(
@@ -869,6 +930,72 @@ class PromsLensApp(tk.Tk):
         self.clipboard_clear()
         self.clipboard_append(content)
         self._insp_note_label.configure(text="Copied WPAS XML to clipboard.")
+
+    def _on_xml_cleared(self) -> None:
+        """User emptied the (editable, Compare-mode) XML pane: clear the FHIR side so nothing stale remains."""
+        self._locked_links = []
+        self._result = None
+        self._fhir_pane.set_text("")
+        self._fhir_pane.set_subtitle("Paste minified or formatted FHIR JSON here")
+        self._xml_pane.set_subtitle(
+            "Paste or load WPAS XML, then click Run Transform"
+            if self._direction == "xml_to_fhir"
+            else "Paste or load real WPAS XML, then click Run Compare"
+        )
+        self._event_pill.set_badge(text="NO BUNDLE")
+        self._summary_label.configure(
+            text=(
+                "Paste or load WPAS XML, then click Run Transform (or Sample)."
+                if self._direction == "xml_to_fhir"
+                else "Paste a PROMS FHIR JSON bundle (Ctrl+Shift+V) or click Sample to begin."
+            )
+        )
+        self._rebuild_resource_pills()
+        self._clear_active_highlights()
+
+    def _on_xml_edited(self) -> None:
+        """In XML → FHIR, re-run the transformer shortly after the user stops typing (debounced)."""
+        if self._direction != "xml_to_fhir":
+            return
+        if self._live_transform_job is not None:
+            self.after_cancel(self._live_transform_job)
+        self._live_transform_job = self.after(_LIVE_TRANSFORM_DELAY_MS, self._live_transform)
+
+    def _live_transform(self) -> None:
+        self._live_transform_job = None
+        if self._direction != "xml_to_fhir":
+            return
+        xml_text = self._xml_pane.get_text()
+        if is_wpas_xml_empty(xml_text):
+            self._on_xml_cleared()
+            return
+        problem = check_wpas_xml(xml_text)
+        result = transform_xml_to_fhir(xml_text) if problem is None else None
+        if problem is None and result is not None and result.error:
+            problem = result.error
+        if problem is not None or result is None:
+            self._mark_fhir_stale(problem or "Transformer produced no output.")
+            return
+
+        # _run_compare re-renders the XML pane; keep the user's cursor and scroll position while they edit.
+        cursor = self._xml_pane.text.index(tk.INSERT)
+        scroll = self._xml_pane.text.yview()[0]
+        self._fhir_pane.set_text(result.fhir_json)
+        self._run_compare()
+        self._xml_pane.text.mark_set(tk.INSERT, cursor)
+        self._xml_pane.text.yview_moveto(scroll)
+        self._fhir_pane.set_subtitle("Live transformer output")
+
+    def _mark_fhir_stale(self, reason: str) -> None:
+        """Keep the last good FHIR visible but flag it as out of date with the reason, without a popup."""
+        self._locked_links = []
+        self._result = None
+        self._rebuild_resource_pills()
+        self._clear_active_highlights()
+        first_line = reason.strip().splitlines()[0] if reason.strip() else reason
+        self._fhir_pane.set_subtitle("⚠ Out of date - XML can't be transformed")
+        self._event_pill.set_badge(text="⚠ OUT OF DATE")
+        self._summary_label.configure(text=f"FHIR no longer matches the XML: {first_line}")
 
     def _on_fhir_pasted_in_pane(self) -> None:
         raw = self._fhir_pane.get_text().strip()
@@ -939,12 +1066,16 @@ class PromsLensApp(tk.Tk):
         if self._mode == "compare":
             self._xml_pane.set_readonly(False)
             self._xml_pane.set_subtitle("Paste or load real WPAS XML, then click Run Compare")
-            self._load_xml_btn.pack(side=tk.LEFT, padx=(0, 6))
-            self._compare_btn.pack(side=tk.LEFT, padx=(0, 6))
+            self._xml_pane.set_header_action_visible(self._load_xml_icon, True)
+            if self._direction == "xml_to_fhir":
+                # Run Transform already compares, and the live update keeps it current.
+                self._compare_btn.pack_forget()
+            else:
+                self._compare_btn.pack(side=tk.LEFT, padx=(0, 6))
         else:
             self._xml_pane.set_readonly(True)
             self._xml_pane.set_subtitle("Reconstructed (read-only)")
-            self._load_xml_btn.pack_forget()
+            self._xml_pane.set_header_action_visible(self._load_xml_icon, False)
             self._compare_btn.pack_forget()
             if self._fhir_pane.get_text().strip():
                 self._inspect_fhir(self._fhir_pane.get_text())
@@ -952,20 +1083,16 @@ class PromsLensApp(tk.Tk):
     def run_forward_transform(self) -> None:
         """Transform the WPAS XML pane into FHIR with the real transformer, then show lineage via Compare."""
         xml_text = self._xml_pane.get_text().strip()
-        if not xml_text:
-            messagebox.showinfo(
-                "XML → FHIR",
-                "Switch to Compare mode and paste or load WPAS XML into the left pane first.",
-                parent=self,
-            )
+        problem = check_wpas_xml(xml_text)
+        if problem:
+            messagebox.showinfo("XML → FHIR", problem, parent=self)
             return
         result = transform_xml_to_fhir(xml_text)
         if result.error:
             messagebox.showerror("XML → FHIR", result.error, parent=self)
             return
-        if self._mode != "compare":
-            self._mode_var.set("compare")
-            self._on_mode_change()
+        if self._direction != "xml_to_fhir":
+            self._set_direction("xml_to_fhir")
         self._xml_pane.set_text(xml_text)
         self._fhir_pane.set_text(result.fhir_json)
         self._run_compare()
@@ -1312,7 +1439,7 @@ class PromsLensApp(tk.Tk):
         idx = self._history_combo.current()
         if 0 <= idx < len(self._history):
             _, raw_json = self._history[idx]
-            self._inspect_fhir(raw_json)
+            self._accept_fhir_input(raw_json)
 
     def toggle_find_bar(self) -> None:
         if self._find_visible:
@@ -1376,7 +1503,7 @@ class PromsLensApp(tk.Tk):
         messagebox.showinfo(
             "About PromsLens",
             f"PromsLens v{__version__}\n\n"
-            "Interactive PROMS FHIR R4B ↔ WPAS XML inspector\n"
+            "Interactive PROMS FHIR R4 ↔ WPAS XML inspector\n"
             "Built for NHS Wales Integration Hub (DHCW).",
             parent=self,
         )

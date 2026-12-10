@@ -1,4 +1,4 @@
-"""Reverse-mapper from a PROMS FHIR R4B message Bundle back to WPAS <PromsEventRequest> XML.
+"""Reverse-mapper from a PROMS FHIR R4 message Bundle back to WPAS <PromsEventRequest> XML.
 
 Mirrors the forward transformation logic in `transformers/xml_fhir_proms_transformer/`
 so every FHIR JSON block can be linked back to its originating WPAS XML element(s) with
@@ -1431,7 +1431,7 @@ class _ReverseBuilder:
 
 
 def reverse_map_fhir_bundle(raw_fhir_json: str) -> ReverseResult:
-    """Parse a PROMS FHIR R4B Bundle JSON string and reconstruct its originating WPAS XML."""
+    """Parse a PROMS FHIR R4 Bundle JSON string and reconstruct its originating WPAS XML."""
     bundle = parse_fhir_json(raw_fhir_json)
     if bundle.get("resourceType") != "Bundle":
         raise ValueError(

@@ -5,7 +5,7 @@ import sys
 import tkinter as tk
 
 
-def _monitor_work_area(anchor: tk.Misc) -> tuple[int, int, int, int]:
+def monitor_work_area(anchor: tk.Misc) -> tuple[int, int, int, int]:
     """Return (left, top, right, bottom) of the work area of the monitor containing `anchor`.
 
     Uses the Win32 MonitorFromWindow API so dialogs open on the same monitor as the main
@@ -48,7 +48,7 @@ def center_on_monitor(
     When width/height are omitted the window keeps its natural (requested) size and only its
     position is set, so self-sizing dialogs aren't clipped if fonts change later.
     """
-    left, top, right, bottom = _monitor_work_area(anchor)
+    left, top, right, bottom = monitor_work_area(anchor)
     if width is None or height is None:
         window.update_idletasks()
         w = min(window.winfo_reqwidth(), right - left)

@@ -8,7 +8,7 @@ from typing import Any
 from unittest import mock
 
 from promslens.reverse_mapper import reverse_map_fhir_bundle
-from promslens.round_trip import transform_xml_to_fhir, verify_round_trip
+from promslens.round_trip import is_wpas_xml_empty, transform_xml_to_fhir, verify_round_trip
 from promslens.ui.main_window import SAMPLE_REFERRAL_JSON
 
 
@@ -59,11 +59,30 @@ class TestRoundTrip(unittest.TestCase):
         self.assertIn("9434765919", result.fhir_json)
 
     def test_forward_transform_reports_empty_and_invalid_xml(self) -> None:
-        for xml_text in ("", "   ", "<notWpas/>"):
+        placeholder = '<?xml version="1.0" encoding="UTF-8"?>\n<!-- hint -->\n<PromsEventRequest />\n'
+        cases = {
+            "": "No WPAS XML found",
+            "   ": "No WPAS XML found",
+            '<?xml version="1.0" encoding="UTF-8"?>\n': "No WPAS XML found",
+            placeholder: "has no data",
+            "<PromsEventRequest><a>": "not contain valid XML",
+            "<PromsEventRequest><x>1</x></PromsEventRequest>": "Not a recognised WPAS event type",
+        }
+        for xml_text, expected in cases.items():
             with self.subTest(xml=xml_text):
                 result = transform_xml_to_fhir(xml_text)
                 self.assertEqual(result.fhir_json, "")
-                self.assertIsNotNone(result.error)
+                self.assertIn(expected, result.error or "")
+
+    def test_is_wpas_xml_empty(self) -> None:
+        empty = ["", '<?xml version="1.0"?>\n<!-- note -->\n', "<PromsEventRequest />"]
+        not_empty = ["<PromsEventRequest><a>", "<PromsEventRequest><x>1</x></PromsEventRequest>"]
+        for xml_text in empty:
+            with self.subTest(xml=xml_text):
+                self.assertTrue(is_wpas_xml_empty(xml_text))
+        for xml_text in not_empty:
+            with self.subTest(xml=xml_text):
+                self.assertFalse(is_wpas_xml_empty(xml_text))
 
 
 if __name__ == "__main__":

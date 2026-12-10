@@ -6,6 +6,7 @@ from tkinter import font as tkfont
 from typing import Callable, Optional
 
 from promslens.ui.themes import Theme, blend_colors, get_border_color, is_dark_theme
+from promslens.ui.window_utils import monitor_work_area
 
 
 class WidgetTooltip:
@@ -81,10 +82,15 @@ class WidgetTooltip:
 
         win.update_idletasks()
         tip_w = win.winfo_reqwidth()
-        screen_w = self._widget.winfo_screenwidth()
-        x = self._widget.winfo_rootx() + max(0, (self._widget.winfo_width() - tip_w) // 2)
-        x = max(6, min(x, screen_w - tip_w - 8))
+        tip_h = win.winfo_reqheight()
+        # Clamp to the monitor the app is on: winfo_screenwidth() is the primary monitor only, which
+        # pushed tooltips onto the wrong screen when PromsLens ran on a secondary monitor.
+        left, top, right, bottom = monitor_work_area(self._widget)
+        x = self._widget.winfo_rootx() + (self._widget.winfo_width() - tip_w) // 2
+        x = max(left + 6, min(x, right - tip_w - 8))
         y = self._widget.winfo_rooty() + self._widget.winfo_height() + 6
+        if y + tip_h > bottom:
+            y = max(top, self._widget.winfo_rooty() - tip_h - 6)
         win.wm_geometry(f"+{x}+{y}")
         self._tip_win = win
 

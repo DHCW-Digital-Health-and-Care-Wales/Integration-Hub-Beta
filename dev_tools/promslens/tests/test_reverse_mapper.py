@@ -10,7 +10,7 @@ from promslens.ui.main_window import SAMPLE_REFERRAL_JSON
 
 
 class TestReverseMapper(unittest.TestCase):
-    """Tests for FHIR R4B Bundle -> WPAS XML reverse mapping."""
+    """Tests for FHIR R4 Bundle -> WPAS XML reverse mapping."""
 
     def test_sample_referral_bundle(self) -> None:
         result = reverse_map_fhir_bundle(SAMPLE_REFERRAL_JSON)
