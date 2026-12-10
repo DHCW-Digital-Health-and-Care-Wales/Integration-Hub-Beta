@@ -149,8 +149,9 @@ class TestReverseMapper(unittest.TestCase):
         inpatient = reverse_map_fhir_bundle(bundle("IMP", "in-progress"))
         self.assertEqual(inpatient.summary.event_code, "INPATIENT")
         self.assertIn("<activityNotekey>ANK-1</activityNotekey>", inpatient.xml_text)
+        self.assertEqual(reverse_map_fhir_bundle(bundle("PRENC", "planned")).summary.event_code, "TOCOMEIN")
         # Combinations not yet migrated to the IG fall back to the upper-cased IG code.
-        self.assertEqual(reverse_map_fhir_bundle(bundle("PRENC", "planned")).summary.event_code, "ENCOUNTER")
+        self.assertEqual(reverse_map_fhir_bundle(bundle("AMB", "finished")).summary.event_code, "ENCOUNTER")
 
     def test_invalid_json_raises_value_error(self) -> None:
         with self.assertRaises(ValueError):

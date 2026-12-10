@@ -100,7 +100,7 @@ PromsLens supports all bundle types emitted by `xml_fhir_proms_transformer`:
 - `PREOP-VIS` -> `MessageHeader`, `Patient`, `Encounter` (outpatient), `Practitioner`, `Organization`, `Location`
 - `INPATIENT` (IG event `encounter`, Encounter `IMP` / `in-progress`) -> `MessageHeader`, `Patient`, `Encounter`
 - `CANCELLED` -> `MessageHeader`, `Patient`, `Appointment` (cancelled), `Practitioner`, `Organization`, `Location`
-- `PREREAD` -> `MessageHeader`, `Patient`, `Encounter` (pre-admission), `Practitioner`, `Organization`, `Location`
+- `TOCOMEIN` (IG event `encounter`, Encounter `PRENC` / `planned`) -> `MessageHeader`, `Patient`, `Encounter` (pre-admission)
 
 **WPAS Health Boards (`system_id`)**
 `108` Swansea Bay (`7A3`) · `109` Betsi Cadwaladr (`7A1`) · `126` Cwm Taf Morgannwg (`7A5`) · `139` Aneurin Bevan (`7A6`) · `149` Hywel Dda (`7A2`) · `170` Powys (`7A7`) · `310` Velindre (`RQF`)

@@ -14,9 +14,9 @@ tag.
     PREOP-AR     -> Appointment Reschedule bundle (same shape as PREOP-AS)
     INPATIENT    -> Encounter bundle   (MH, Patient, Encounter)
     CANCELLED    -> Appointment Cancellation bundle (same shape as PREOP-AS, status=cancelled)
-    PREREAD      -> Encounter Pre-admission bundle (MH, Patient, Encounter, Practitioner, Org, Location)
+    TOCOMEIN     -> Encounter Pre-admission bundle (MH, Patient, Encounter)
 
-REFERRAL, SURGERY and INPATIENT follow the Promptly WPAS IG (wpas_ig=True). WPAS sends
+REFERRAL, SURGERY, INPATIENT and TOCOMEIN follow the Promptly WPAS IG (wpas_ig=True). WPAS sends
 SURGERY for both the Procedure Performed and Surgery Performed use cases
 (WPAS PROMS Mapping - Amy_Questions 2, Use Cases sheet); both build the same
 bundle.
@@ -47,8 +47,6 @@ from .fhir_constants import (
     ENCOUNTER_EVENT_DISPLAY,
     OUTPATIENT_CODE,
     OUTPATIENT_DISPLAY,
-    PREADMISSION_CODE,
-    PREADMISSION_DISPLAY,
     PROCEDURE_EVENT_CODE,
     PROCEDURE_EVENT_DISPLAY,
     REFERRAL_EVENT_CODE,
@@ -146,12 +144,12 @@ APPOINTMENT_CANCELLED = MessageType(
 )
 
 PREADMISSION = MessageType(
-    code="PREREAD",
+    code="TOCOMEIN",
     name="PREADMISSION",
-    event_code=PREADMISSION_CODE,
-    event_display=PREADMISSION_DISPLAY,
-    entry_order=(MESSAGE_HEADER, PATIENT, ENCOUNTER) + _COMMON_TAIL,
-    definition=f"{WPAS_EVENT_DEFINITION_BASE}/preadmission",
+    event_code=ENCOUNTER_EVENT_CODE,
+    event_display=ENCOUNTER_EVENT_DISPLAY,
+    entry_order=(MESSAGE_HEADER, PATIENT, ENCOUNTER),
+    wpas_ig=True,
 )
 
 # Outpatient visit uses Encounter shape.
@@ -200,7 +198,7 @@ MESSAGE_TYPES_BY_CODE: dict[str, MessageType] = {
     "PREOP-AR": APPOINTMENT_RESCHEDULE,
     "INPATIENT": INPATIENT_ADMISSION,
     "CANCELLED": APPOINTMENT_CANCELLED,
-    "PREREAD": PREADMISSION,
+    "TOCOMEIN": PREADMISSION,
 }
 
 

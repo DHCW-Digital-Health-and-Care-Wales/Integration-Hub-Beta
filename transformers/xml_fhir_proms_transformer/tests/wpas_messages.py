@@ -158,14 +158,15 @@ CANCELLED_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 </PromsEventRequest>
 """
 
-# PREREAD (Pre-admission Notification) message
-PREREAD_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
+# TOCOMEIN (Pre-admission Notification) message
+TOCOMEIN_MESSAGE = """<?xml version="1.0" encoding="UTF-8"?>
 <PromsEventRequest>
   <system_id>149</system_id>
   <hbCode>X98</hbCode>
-  <eventCode>PREREAD</eventCode>
+  <eventCode>TOCOMEIN</eventCode>
   <eventDate>2024-11-05</eventDate>
   <pathway>7A22867975</pathway>
+  <activityNotekey>ANK-7A22867975</activityNotekey>
   <nhsNumber>9434765960</nhsNumber>
   <crn>CV0099001</crn>
   <patientFirstname>Owain</patientFirstname>

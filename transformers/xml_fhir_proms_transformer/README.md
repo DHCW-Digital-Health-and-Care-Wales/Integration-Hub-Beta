@@ -49,7 +49,7 @@ was replaced.
 ## Message type routing
 
 `message_types.py` encodes the whole routing table; `resolve_message_type()` is the
-single decision point. `REFERRAL`, `SURGERY` and `INPATIENT` follow the Promptly WPAS
+single decision point. `REFERRAL`, `SURGERY`, `INPATIENT` and `TOCOMEIN` follow the Promptly WPAS
 Implementation Guide (IG profiles, lowercase IG event codes, no
 `MessageHeader.definition`); the remaining scenarios still use the earlier
 UK Core shape and are being migrated one bundle at a time:
@@ -64,7 +64,7 @@ UK Core shape and are being migrated one bundle at a time:
 | `PREOP-AR` | `APPOINTMENT_RESCHEDULE` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | Appointment carries the updated date/time |
 | `INPATIENT` | `INPATIENT_ADMISSION` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "in-progress"`, `class` = v3 ActCode `IMP`, `identifier` = `activityNotekey` (required — the transform fails without it); no `period` (not mapped) |
 | `CANCELLED` | `APPOINTMENT_CANCELLED` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | `Appointment.status = "cancelled"` |
-| `PREREAD` | `PREADMISSION` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents a pre-admission event |
+| `TOCOMEIN` | `PREADMISSION` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "planned"`, `class` = v3 ActCode `PRENC`, `identifier` = `activityNotekey` (required); no `period`. Replaces the placeholder `PREREAD`, which is no longer routed |
 
 **TEMP / placeholder values — pending WPAS/spec owner confirmation:**
 
@@ -224,7 +224,7 @@ These are annotated inline with `SPEC GAP`/`TEMP` comments and need confirmation
 from the specification owner:
 
 - **Placeholder eventCode scheme.** `SURGERY-DN` and `PREOP-AS`/`PREOP-VIS`/`PREOP-AR`
-  are TEMP values; the real WPAS codes (`TOCOMEIN`, `PREAD`, `DISCHARGE`, …) are
+  are TEMP values; the real WPAS codes (`PREAD`, `DISCHARGE`, …) are
   now confirmed and will replace them as each bundle is migrated to the IG (see
   [Message type routing](#message-type-routing)).
 - **No surgery date.** `Procedure.performedDateTime` is omitted until WPAS adds
