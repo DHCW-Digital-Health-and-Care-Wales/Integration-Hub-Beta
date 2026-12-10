@@ -7,11 +7,11 @@ positional:
     REFERRAL:     MessageHeader, Patient, ServiceRequest, Practitioner(referrer),
                   PractitionerRole(consultant), Practitioner(consultant), Organization
     SURGERY:      MessageHeader, Patient, Procedure, Practitioner(consultant)
+    INPATIENT:    MessageHeader, Patient, Encounter
     SURGERY-DN:   MessageHeader, Patient, Encounter(discharge), Practitioner, Organization, Location
     PREOP-AS:     MessageHeader, Patient, Appointment, Practitioner, Organization, Location
     PREOP-VIS:    MessageHeader, Patient, Encounter(outpatient), Practitioner, Organization, Location
     PREOP-AR:     MessageHeader, Patient, Appointment(rescheduled), Practitioner, Organization, Location
-    INPATIENT:    MessageHeader, Patient, Encounter, Practitioner, Organization, Location
     CANCELLED:    MessageHeader, Patient, Appointment(cancelled), Practitioner, Organization, Location
     PREREAD:      MessageHeader, Patient, Encounter(pre-admission), Practitioner, Organization, Location
 
@@ -193,6 +193,40 @@ def _build_surgery_bundle(
     return Bundle(meta=profile_meta(WPAS_IG_MESSAGE_BUNDLE_PROFILE), type="message", entry=entries)
 
 
+def _build_encounter_bundle(
+    message: PromsMessage,
+    message_type: MessageType,
+    uuid_factory: UuidFactory,
+    resolver: ReferenceDataResolver,
+) -> Bundle:
+    """Assemble an IG Encounter bundle (WPAS eventCode INPATIENT).
+
+    Entry order: MessageHeader, Patient, Encounter
+    The IG examples and the spreadsheet agree on these three entries only - no
+    Practitioner, Organization or Location. MessageHeader.focus is Patient + Encounter.
+    """
+    mh_uuid = uuid_factory()
+    patient_uuid = uuid_factory()
+    encounter_uuid = uuid_factory()
+
+    entries = [
+        _entry(
+            mh_uuid,
+            map_message_header(
+                message=message,
+                message_type=message_type,
+                message_header_uuid=mh_uuid,
+                patient_uuid=patient_uuid,
+                encounter_uuid=encounter_uuid,
+            ),
+        ),
+        _entry(patient_uuid, map_patient(message, patient_uuid, resolver=resolver, profile=WPAS_IG_PATIENT_PROFILE)),
+        _entry(encounter_uuid, map_encounter(message, encounter_uuid, patient_uuid, message_type)),
+    ]
+
+    return Bundle(meta=profile_meta(WPAS_IG_MESSAGE_BUNDLE_PROFILE), type="message", entry=entries)
+
+
 def _build_standard_bundle(
     message: PromsMessage,
     message_type: MessageType,
@@ -287,6 +321,8 @@ def build_fhir_bundle(
         return _build_referral_bundle(message, message_type, uuid_factory, resolver)
     if message_type.name == "SURGERY_PERFORMED":
         return _build_surgery_bundle(message, message_type, uuid_factory, resolver)
+    if message_type.wpas_ig and message_type.name in _ENCOUNTER_TYPES:
+        return _build_encounter_bundle(message, message_type, uuid_factory, resolver)
     return _build_standard_bundle(message, message_type, uuid_factory, resolver)
 
 

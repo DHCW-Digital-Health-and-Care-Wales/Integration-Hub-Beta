@@ -157,8 +157,11 @@ class TestBundleEnvelope(unittest.TestCase):
     def test_surgery_bundle_declares_ig_message_bundle_profile(self) -> None:
         self.assertEqual(build(SURGERY_MESSAGE).meta.profile, [fc.WPAS_IG_MESSAGE_BUNDLE_PROFILE])
 
+    def test_inpatient_bundle_declares_ig_message_bundle_profile(self) -> None:
+        self.assertEqual(build(INPATIENT_MESSAGE).meta.profile, [fc.WPAS_IG_MESSAGE_BUNDLE_PROFILE])
+
     def test_non_ig_bundle_has_no_profile(self) -> None:
-        self.assertIsNone(build(INPATIENT_MESSAGE).meta)
+        self.assertIsNone(build(PREREAD_MESSAGE).meta)
 
     def test_surgery_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(SURGERY_MESSAGE).entry]
@@ -189,10 +192,7 @@ class TestBundleEnvelope(unittest.TestCase):
 
     def test_inpatient_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(INPATIENT_MESSAGE).entry]
-        self.assertEqual(
-            types,
-            ["MessageHeader", "Patient", "Encounter", "Practitioner", "Organization", "Location"],
-        )
+        self.assertEqual(types, ["MessageHeader", "Patient", "Encounter"])
 
     def test_cancelled_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(CANCELLED_MESSAGE).entry]
@@ -230,14 +230,22 @@ class TestBundleEnvelope(unittest.TestCase):
         )
 
     def test_every_entry_has_urn_uuid_full_url_matching_its_resource_id(self) -> None:
-        for name, xml in (("REFERRAL", REFERRAL_MESSAGE), ("SURGERY", SURGERY_MESSAGE)):
+        for name, xml in (
+            ("REFERRAL", REFERRAL_MESSAGE),
+            ("SURGERY", SURGERY_MESSAGE),
+            ("INPATIENT", INPATIENT_MESSAGE),
+        ):
             bundle = build(xml)
             for i, entry in enumerate(bundle.entry):
                 with self.subTest(message=name, index=i):
                     self.assertEqual(entry.fullUrl, f"urn:uuid:{entry.resource.id}")
 
     def test_every_resource_carries_a_profile(self) -> None:
-        for name, xml in (("REFERRAL", REFERRAL_MESSAGE), ("SURGERY", SURGERY_MESSAGE)):
+        for name, xml in (
+            ("REFERRAL", REFERRAL_MESSAGE),
+            ("SURGERY", SURGERY_MESSAGE),
+            ("INPATIENT", INPATIENT_MESSAGE),
+        ):
             bundle = build(xml)
             for i, entry in enumerate(bundle.entry):
                 with self.subTest(message=name, index=i):
@@ -258,9 +266,23 @@ class TestMessageHeader(unittest.TestCase):
         self.assertIsNone(header.definition)
 
     def test_non_ig_header_keeps_definition_and_legacy_system(self) -> None:
-        header = resource_at(build(INPATIENT_MESSAGE), 0)
+        header = resource_at(build(PREREAD_MESSAGE), 0)
         self.assertEqual(header.eventCoding.system, fc.WPAS_EVENT_SYSTEM)
         self.assertTrue(header.definition)
+
+    def test_inpatient_event_coding_uses_ig_encounter_code(self) -> None:
+        header = resource_at(build(INPATIENT_MESSAGE), 0)
+        self.assertEqual(header.meta.profile, [fc.WPAS_IG_MESSAGE_HEADER_PROFILE])
+        self.assertEqual(header.eventCoding.system, fc.WPAS_IG_EVENT_SYSTEM)
+        self.assertEqual(header.eventCoding.code, "encounter")
+        self.assertEqual(header.eventCoding.display, "Encounter")
+        self.assertIsNone(header.definition)
+        self.assertIsNone(header.sender)
+
+    def test_inpatient_focus_is_patient_and_encounter(self) -> None:
+        bundle = build(INPATIENT_MESSAGE)
+        focus = [ref.reference for ref in resource_at(bundle, 0).focus]
+        self.assertEqual(focus, [f"urn:uuid:{resource_at(bundle, i).id}" for i in (1, 2)])
 
     def test_surgery_event_coding_uses_ig_procedure_code(self) -> None:
         header = resource_at(build(SURGERY_MESSAGE), 0)
@@ -814,15 +836,35 @@ class TestAppointment(unittest.TestCase):
 
 
 class TestEncounter(unittest.TestCase):
-    def test_inpatient_class_is_imp(self) -> None:
+    def test_inpatient_profile_status_and_class(self) -> None:
         encounter = resource_at(build(INPATIENT_MESSAGE), 2)
-        self.assertEqual(encounter.meta.profile, [fc.ENCOUNTER_PROFILE])
+        self.assertEqual(encounter.meta.profile, [fc.WPAS_IG_ENCOUNTER_PROFILE])
         self.assertEqual(encounter.status, "in-progress")
+        self.assertEqual(encounter.class_fhir.system, fc.ENCOUNTER_CLASS_SYSTEM)
+        self.assertEqual(encounter.class_fhir.code, "IMP")
+
+    def test_inpatient_has_no_period(self) -> None:
+        self.assertIsNone(resource_at(build(INPATIENT_MESSAGE), 2).period)
+
+    def test_non_ig_encounter_keeps_uk_core_profile(self) -> None:
+        self.assertEqual(resource_at(build(PREREAD_MESSAGE), 2).meta.profile, [fc.ENCOUNTER_PROFILE])
 
     def test_identifier_from_activity_note_key(self) -> None:
         encounter = resource_at(build(INPATIENT_MESSAGE), 2)
+        self.assertEqual(len(encounter.identifier), 1)
         self.assertEqual(encounter.identifier[0].system, fc.ENCOUNTER_IDENTIFIER_SYSTEM)
         self.assertEqual(encounter.identifier[0].value, "ANK-7A22867973")
+
+    def test_inpatient_missing_or_blank_activity_note_key_is_rejected(self) -> None:
+        for replacement in ("", "<activityNotekey>   </activityNotekey>"):
+            with self.subTest(replacement=replacement):
+                message = INPATIENT_MESSAGE.replace("<activityNotekey>ANK-7A22867973</activityNotekey>", replacement)
+                with self.assertRaisesRegex(ValueError, "activityNotekey"):
+                    build(message)
+
+    def test_non_ig_encounter_without_activity_note_key_is_accepted(self) -> None:
+        message = PREREAD_MESSAGE.replace("<activityNotekey>", "<unused>").replace("</activityNotekey>", "</unused>")
+        self.assertIsNone(resource_at(build(message), 2).identifier)
 
     def test_preread_class_is_prenc(self) -> None:
         encounter = resource_at(build(PREREAD_MESSAGE), 2)
