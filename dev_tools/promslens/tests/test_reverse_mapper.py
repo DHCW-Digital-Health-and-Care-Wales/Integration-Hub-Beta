@@ -59,7 +59,7 @@ class TestReverseMapper(unittest.TestCase):
         parsed = parse_fhir_json(escaped)
         self.assertEqual(parsed["resourceType"], "Bundle")
 
-    def test_surgery_proc_bundle_with_location_and_inferred_fields(self) -> None:
+    def test_surgery_bundle_with_location_and_inferred_fields(self) -> None:
         bundle = {
             "resourceType": "Bundle",
             "type": "message",
@@ -68,7 +68,7 @@ class TestReverseMapper(unittest.TestCase):
                     "fullUrl": "urn:uuid:11111111-1111-1111-1111-111111111111",
                     "resource": {
                         "resourceType": "MessageHeader",
-                        "eventCoding": {"code": "SURGERY-PROC"},
+                        "eventCoding": {"code": "procedure"},
                         "source": {
                             "name": "Swansea Bay University Health Board",
                             "endpoint": "https://fhir.nhs.uk/source-system/wpas/108",
@@ -93,9 +93,8 @@ class TestReverseMapper(unittest.TestCase):
                     "fullUrl": "urn:uuid:33333333-3333-3333-3333-333333333333",
                     "resource": {
                         "resourceType": "Procedure",
-                        "identifier": [{"value": "PROC-001"}],
+                        "identifier": [{"value": "31689171"}],
                         "code": {"coding": [{"code": "KNEE"}]},
-                        "performedDateTime": "2025-02-01",
                     },
                 },
                 {
@@ -110,7 +109,10 @@ class TestReverseMapper(unittest.TestCase):
             ],
         }
         result = reverse_map_fhir_bundle(json.dumps(bundle))
-        self.assertEqual(result.summary.event_code, "SURGERY-PROC")
+        self.assertEqual(result.summary.event_code, "SURGERY")
+        self.assertIn("<eventCode>SURGERY</eventCode>", result.xml_text)
+        self.assertIn("<activityNotekey>31689171</activityNotekey>", result.xml_text)
+        self.assertIn("<eventPathway>KNEE</eventPathway>", result.xml_text)
         self.assertIn("<patientFirstname>Jane</patientFirstname>", result.xml_text)
         self.assertIn("<patientMiddlename>Marie</patientMiddlename>", result.xml_text)
         self.assertIn("<buildingName>Flat 4</buildingName>", result.xml_text)

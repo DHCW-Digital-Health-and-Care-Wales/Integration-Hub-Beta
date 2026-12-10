@@ -63,6 +63,7 @@ _PROMS_SURGERY = """\
   <eventDate>2024-07-20</eventDate>
   <eventPathway>ORTHO</eventPathway>
   <pathway>7A22867971</pathway>
+  <activityNotekey>31689171</activityNotekey>
   <nhsNumber>9434765927</nhsNumber>
   <crn>CV0044221</crn>
   <patientFirstname>Megan</patientFirstname>
@@ -75,8 +76,6 @@ _PROMS_SURGERY = """\
   <dhaCode>7A4</dhaCode>
   <consultant_code>JONMG</consultant_code>
   <clinicianName>Morgan, James</clinicianName>
-  <appointmentDate>2024-07-20</appointmentDate>
-  <appointmentTime>09:30</appointmentTime>
 </PromsEventRequest>"""
 
 _PROMS_PREOP = """\
@@ -177,35 +176,10 @@ _PROMS_PREREAD = """\
 </PromsEventRequest>"""
 
 # --- TEMP: placeholder samples for the additional WPAS PROMS event scenarios ---
-# No real WPAS sample payloads exist yet for these codes (SURGERY-PERF, SURGERY-DN,
+# No real WPAS sample payloads exist yet for these codes (SURGERY-DN,
 # PREOP-VIS, PREOP-AR are all placeholder eventCode values — see
 # PROMS Scenarios.xlsx "PROMS Message-TEMP" column). Field values are dummy/
 # best-guess data pending real samples from WPAS.
-
-_PROMS_SURGERY_PERF = """\
-<?xml version="1.0" encoding="UTF-8"?>
-<PromsEventRequest>
-  <system_id>149</system_id>
-  <hbCode>X98</hbCode>
-  <eventCode>SURGERY-PERF</eventCode>
-  <eventDate>2024-07-21</eventDate>
-  <eventPathway>ORTHO</eventPathway>
-  <pathway>7A22867981</pathway>
-  <nhsNumber>9434766118</nhsNumber>
-  <crn>CV0044318</crn>
-  <patientFirstname>Ifor</patientFirstname>
-  <patientSurname>Rees</patientSurname>
-  <gender>M</gender>
-  <dob>1968-02-11</dob>
-  <postCode>CF10 1EP</postCode>
-  <referrer_location>UNIVERSITY HOSPITAL OF WALES, HEATH PARK, CARDIFF, CF14 4XW</referrer_location>
-  <referrer_postcode>CF14 4XW</referrer_postcode>
-  <dhaCode>7A4</dhaCode>
-  <consultant_code>JONMG</consultant_code>
-  <clinicianName>Morgan, James</clinicianName>
-  <appointmentDate>2024-07-21</appointmentDate>
-  <appointmentTime>10:00</appointmentTime>
-</PromsEventRequest>"""
 
 _PROMS_DISCHARGE = """\
 <?xml version="1.0" encoding="UTF-8"?>
@@ -284,7 +258,7 @@ class PromsPlugin(ServicePlugin):
     tab_label = "PROMS Transformer"
     description = (
         "WPAS XML (PromsEventRequest) → Promptly FHIR R4B message Bundle\n"
-        "Supported eventCodes: REFERRAL · SURGERY(-PROC/-PERF/-DN) · PREOP(-AS/-VIS/-AR) · "
+        "Supported eventCodes: REFERRAL · SURGERY · SURGERY-DN · PREOP(-AS/-VIS/-AR) · "
         "INPATIENT · CANCELLED · PREREAD  (TEMP: suffixed codes are placeholders, see README)"
     )
     input_label = "WPAS PromsEventRequest XML"
@@ -292,8 +266,7 @@ class PromsPlugin(ServicePlugin):
     button_label = "▶  Transform"
     samples = {
         "REFERRAL (Referral)": _PROMS_REFERRAL,
-        "SURGERY (Procedure, legacy)": _PROMS_SURGERY,
-        "SURGERY-PERF (Surgery Performed) TEMP": _PROMS_SURGERY_PERF,
+        "SURGERY (Surgery Performed)": _PROMS_SURGERY,
         "SURGERY-DN (Discharge) TEMP": _PROMS_DISCHARGE,
         "PREOP (Appointment, legacy)": _PROMS_PREOP,
         "PREOP-VIS (Outpatient Visit) TEMP": _PROMS_OUTPATIENT,
