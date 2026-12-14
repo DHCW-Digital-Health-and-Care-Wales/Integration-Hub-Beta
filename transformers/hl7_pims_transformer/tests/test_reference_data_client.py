@@ -1,8 +1,11 @@
 import json
+import os
 import unittest
 from typing import Mapping, Optional
+from unittest.mock import patch
 
 import urllib3
+from azure.core.credentials import AccessToken
 
 from hl7_pims_transformer.clients.reference_data_client import (
     ReferenceDataLookupClient,
@@ -36,6 +39,16 @@ class _FakeHttp:
             raise self._error
         assert self._response is not None
         return self._response
+
+
+class _FakeCredential:
+    def __init__(self, token: str = "entra-token", expires_on: int = 9999999999) -> None:
+        self._token = AccessToken(token, expires_on)
+        self.requested_scopes: list[tuple[str, ...]] = []
+
+    def get_token(self, *scopes: str) -> AccessToken:
+        self.requested_scopes.append(scopes)
+        return self._token
 
 
 def _ok_body(target_code: str) -> bytes:
@@ -99,6 +112,47 @@ class TestReferenceDataLookupClient(unittest.TestCase):
         assert http.last_headers is not None
         self.assertEqual(http.last_headers.get("X-API-Key"), "secret")
 
+    def test_audience_sends_entra_bearer_token(self) -> None:
+        http = _FakeHttp(_FakeResponse(200, _ok_body("2")))
+        cred = _FakeCredential("mi-jwt-token")
+        client = ReferenceDataLookupClient(
+            "https://uks-dev-lookup-service-ca.internal",
+            audience="api://uks-dev-lookup-service-ca",
+            http=http,
+            credential=cred,
+        )
+
+        self.assertEqual(client.lookup(ReferenceDataset.GENDER, "F"), "2")
+        assert http.last_headers is not None
+        self.assertEqual(http.last_headers.get("Authorization"), "Bearer mi-jwt-token")
+        self.assertEqual(cred.requested_scopes, [("api://uks-dev-lookup-service-ca/.default",)])
+
+    def test_from_env_prefers_lookup_service_url_and_reads_audience(self) -> None:
+        env = {
+            "LOOKUP_SERVICE_URL": "https://lookup-primary",
+            "REFERENCE_DATA_API_BASE_URL": "https://lookup-legacy",
+            "LOOKUP_SERVICE_AUDIENCE": "api://uks-dev-lookup-service-ca",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            client = ReferenceDataLookupClient.from_env()
+
+        self.assertEqual(client._client.config.base_url, "https://lookup-primary")
+        self.assertEqual(client._client.config.audience, "api://uks-dev-lookup-service-ca")
+
+    def test_from_env_falls_back_to_legacy_reference_data_env_vars(self) -> None:
+        env = {
+            "REFERENCE_DATA_API_BASE_URL": "https://lookup-legacy",
+            "REFERENCE_DATA_API_TIMEOUT_SECONDS": "7.5",
+            "REFERENCE_DATA_API_MAX_RETRIES": "4",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            client = ReferenceDataLookupClient.from_env()
+
+        self.assertEqual(client._client.config.base_url, "https://lookup-legacy")
+        self.assertIsNone(client._client.config.audience)
+        self.assertEqual(client._client.config.timeout_seconds, 7.5)
+        self.assertEqual(client._client.config.max_retries, 4)
+
     def test_missing_base_url_raises(self) -> None:
         client = ReferenceDataLookupClient("", http=_FakeHttp(_FakeResponse(200, _ok_body("2"))))
 
@@ -116,6 +170,12 @@ class TestReferenceDataLookupClient(unittest.TestCase):
 
         with self.assertRaises(ReferenceDataLookupError):
             client.lookup(ReferenceDataset.GENDER, "F")
+
+    def test_auth_error_raises_reference_data_lookup_error(self) -> None:
+        for status in (401, 403):
+            client = ReferenceDataLookupClient("http://ref-api:8080", http=_FakeHttp(_FakeResponse(status, b"")))
+            with self.assertRaises(ReferenceDataLookupError):
+                client.lookup(ReferenceDataset.GENDER, "F")
 
     def test_server_error_raises(self) -> None:
         client = ReferenceDataLookupClient("http://ref-api:8080", http=_FakeHttp(_FakeResponse(500, b"")))

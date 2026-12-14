@@ -12,13 +12,14 @@ the code the eMPI expects:
     | NHS status | PID.32         | nhs-status    |
 
 The mapping data lives in the ``pims_to_mpi_codes`` table of ``lookup_service``, keyed on
-(``code_type``, ``pims_code``). This module is the client the transformer uses to resolve each source
-code to its target code. A mapping whose target is blank resolves to ``""`` (leave the field unset).
+(``code_type``, ``pims_code``). This module wraps the shared :class:`lookup_client_lib.LookupClient`
+with PIMS-specific dataset definitions and target-code format validation. A mapping whose target is
+blank resolves to ``""`` (leave the field unset).
 
 Failure handling (see the user story's "Scenario 2 - Format unexpected and invalid"): any failure
-to resolve a code - the API being unreachable, a non-2xx response, a missing mapping, or a target
-code returned in an unexpected format - raises :class:`ReferenceDataLookupError`, which is a
-``ValueError`` subclass. The transformer pipeline (``transformer_base_lib.message_processor``)
+to resolve a code - the API being unreachable, an auth failure, a non-2xx response, a missing
+mapping, or a target code returned in an unexpected format - raises :class:`ReferenceDataLookupError`,
+which is a ``ValueError`` subclass. The transformer pipeline (``transformer_base_lib.message_processor``)
 catches ``ValueError``, logs the failure *with the message content* to the monitoring solution, and
 does **not** acknowledge the message, so it (and every subsequent message on the FIFO session) stays
 queued until the problem is resolved.
@@ -26,28 +27,24 @@ queued until the problem is resolved.
 
 from __future__ import annotations
 
-import json
-import logging
 import os
 import re
 from enum import Enum
-from typing import Mapping, Optional, Protocol, cast, runtime_checkable
-from urllib.parse import urlencode
+from typing import Optional, Protocol, runtime_checkable
 
-import urllib3
-from urllib3.util.retry import Retry
-from urllib3.util.timeout import Timeout
-
-logger = logging.getLogger(__name__)
+from lookup_client_lib import (
+    HttpRequester,
+    LookupBackendError,
+    LookupClient,
+    LookupNotFoundError,
+    TokenCredential,
+)
 
 # Default client tuning. Kept small because the lookup is on the synchronous message-processing
 # path - a slow reference-data API must not stall the FIFO session indefinitely.
 _DEFAULT_TIMEOUT_SECONDS = 5.0
 _DEFAULT_MAX_RETRIES = 3
 _DEFAULT_RETRY_BACKOFF_SECONDS = 0.5
-
-# Transient HTTP statuses worth retrying (the API is briefly unavailable / rate limited).
-_RETRYABLE_STATUSES = frozenset({429, 502, 503, 504})
 
 # lookup_service table holding every PIMS -> eMPI translation, keyed on (code_type, pims_code).
 _LOOKUP_TABLE = "pims_to_mpi_codes"
@@ -97,33 +94,14 @@ class ReferenceDataLookup(Protocol):
     pass doubles that type-check under mypy without subclassing the real client.
     """
 
-    def lookup(self, dataset: "ReferenceDataset", source_code: str) -> str:
-        ...
-
-
-class _HttpResponse(Protocol):
-    """Structural type for the subset of an HTTP response the client reads."""
-
-    status: int
-    data: bytes
-
-
-class _HttpRequester(Protocol):
-    """Structural type for the ``urllib3.PoolManager``-style transport the client depends on.
-
-    Only the ``request`` call the client actually makes is captured, so an in-memory test double
-    can satisfy it without subclassing ``urllib3.PoolManager``.
-    """
-
-    def request(self, method: str, url: str, *, headers: Mapping[str, str], timeout: object) -> _HttpResponse:
-        ...
+    def lookup(self, dataset: "ReferenceDataset", source_code: str) -> str: ...
 
 
 class ReferenceDataLookupClient:
-    """Resolves PIMS source codes to eMPI target codes via the reference-data REST API.
+    """Resolves PIMS source codes to eMPI target codes via ``lookup_client_lib.LookupClient``.
 
-    The client is thread-safe (``urllib3.PoolManager`` is thread-safe) and is intended to be
-    created once per process and reused for every message.
+    The client is thread-safe and is intended to be created once per process and reused for every
+    message.
 
     REST contract (``lookup_service`` composite-key lookup):
 
@@ -137,57 +115,58 @@ class ReferenceDataLookupClient:
         self,
         base_url: Optional[str],
         *,
+        audience: Optional[str] = None,
         timeout_seconds: float = _DEFAULT_TIMEOUT_SECONDS,
         max_retries: int = _DEFAULT_MAX_RETRIES,
         retry_backoff_seconds: float = _DEFAULT_RETRY_BACKOFF_SECONDS,
         api_key: Optional[str] = None,
-        http: Optional[_HttpRequester] = None,
+        http: Optional[HttpRequester] = None,
+        credential: Optional[TokenCredential] = None,
+        lookup_client: Optional[LookupClient] = None,
     ) -> None:
-        # Normalise once; an empty base URL is permitted at construction (keeps the transformer
-        # import-safe and constructible in tests) but any actual lookup then fails fast.
-        self._base_url = (base_url or "").rstrip("/")
-        self._timeout = Timeout(total=timeout_seconds)
-        self._api_key = api_key or None
-
-        self._http: _HttpRequester
-        if http is not None:
-            self._http = http
+        if lookup_client is not None:
+            self._client = lookup_client
         else:
-            retry = Retry(
-                total=max_retries,
-                connect=max_retries,
-                read=max_retries,
-                status=max_retries,
-                backoff_factor=retry_backoff_seconds,
-                status_forcelist=sorted(_RETRYABLE_STATUSES),
-                allowed_methods=frozenset({"GET"}),
-                raise_on_status=False,
+            extra_headers = {"X-API-Key": api_key} if api_key else None
+            self._client = LookupClient(
+                base_url,
+                audience=audience,
+                timeout_seconds=timeout_seconds,
+                max_retries=max_retries,
+                retry_backoff_seconds=retry_backoff_seconds,
+                extra_headers=extra_headers,
+                http=http,
+                credential=credential,
             )
-            # urllib3.PoolManager satisfies the _HttpRequester contract at runtime; its typeshed
-            # signature (extra optional params, timeout via **urlopen_kw) does not match the
-            # Protocol structurally, so cast to keep the attribute type consistent.
-            self._http = cast(_HttpRequester, urllib3.PoolManager(retries=retry))
 
     @classmethod
     def from_env(cls) -> "ReferenceDataLookupClient":
         """Build a client from environment variables.
 
-        * ``REFERENCE_DATA_API_BASE_URL`` - base URL of the reference-data API (required for
-          lookups to succeed; empty is tolerated at construction but fails on first lookup).
-        * ``REFERENCE_DATA_API_TIMEOUT_SECONDS`` - per-request timeout (default ``5``).
-        * ``REFERENCE_DATA_API_MAX_RETRIES`` - retry attempts for transient failures (default ``3``).
-        * ``REFERENCE_DATA_API_RETRY_BACKOFF_SECONDS`` - backoff factor between retries (default ``0.5``).
-        * ``REFERENCE_DATA_API_KEY`` - optional API key sent as the ``X-API-Key`` header.
+        Prefers the standard ``LOOKUP_SERVICE_*`` variables and falls back to the legacy
+        ``REFERENCE_DATA_API_*`` names during transition:
+
+        * ``LOOKUP_SERVICE_URL`` (fallback ``REFERENCE_DATA_API_BASE_URL``) - base URL of
+          ``lookup_service`` (empty is tolerated at construction but fails fast on first lookup).
+        * ``LOOKUP_SERVICE_AUDIENCE`` - optional Entra App ID URI for Managed Identity bearer auth.
+        * ``LOOKUP_SERVICE_TIMEOUT_SECONDS`` (fallback ``REFERENCE_DATA_API_TIMEOUT_SECONDS``, default ``5``).
+        * ``LOOKUP_SERVICE_MAX_RETRIES`` (fallback ``REFERENCE_DATA_API_MAX_RETRIES``, default ``3``).
+        * ``LOOKUP_SERVICE_RETRY_BACKOFF_SECONDS`` (fallback ``REFERENCE_DATA_API_RETRY_BACKOFF_SECONDS``,
+          default ``0.5``).
+        * ``LOOKUP_CLIENT_CACHE_TTL_SECONDS`` / ``LOOKUP_CLIENT_CACHE_MAX_ENTRIES`` - optional micro-cache.
+        * ``REFERENCE_DATA_API_KEY`` - optional legacy API key sent as ``X-API-Key``.
         """
-        return cls(
-            os.getenv("REFERENCE_DATA_API_BASE_URL"),
-            timeout_seconds=_read_float_env("REFERENCE_DATA_API_TIMEOUT_SECONDS", _DEFAULT_TIMEOUT_SECONDS),
-            max_retries=_read_int_env("REFERENCE_DATA_API_MAX_RETRIES", _DEFAULT_MAX_RETRIES),
-            retry_backoff_seconds=_read_float_env(
-                "REFERENCE_DATA_API_RETRY_BACKOFF_SECONDS", _DEFAULT_RETRY_BACKOFF_SECONDS
-            ),
-            api_key=os.getenv("REFERENCE_DATA_API_KEY"),
+        api_key = os.getenv("REFERENCE_DATA_API_KEY")
+        extra_headers = {"X-API-Key": api_key} if api_key else None
+        client = LookupClient.from_env(
+            fallback_url_env="REFERENCE_DATA_API_BASE_URL",
+            default_timeout_seconds=_DEFAULT_TIMEOUT_SECONDS,
+            fallback_timeout_env="REFERENCE_DATA_API_TIMEOUT_SECONDS",
+            fallback_max_retries_env="REFERENCE_DATA_API_MAX_RETRIES",
+            fallback_retry_backoff_env="REFERENCE_DATA_API_RETRY_BACKOFF_SECONDS",
+            extra_headers=extra_headers,
         )
+        return cls(client.config.base_url, lookup_client=client)
 
     def lookup(self, dataset: ReferenceDataset, source_code: str) -> str:
         """Resolve ``source_code`` within ``dataset`` to the eMPI target code.
@@ -203,16 +182,21 @@ class ReferenceDataLookupClient:
                 f"Cannot look up an empty source code for dataset '{dataset.path}'."
             )
 
-        if not self._base_url:
-            raise ReferenceDataLookupError(
-                "Reference-data API is not configured (REFERENCE_DATA_API_BASE_URL is unset); "
-                f"cannot resolve '{code}' for dataset '{dataset.path}'."
+        try:
+            raw_target = self._client.get(
+                _LOOKUP_TABLE,
+                {"code_type": dataset.path, "pims_code": code},
             )
+        except LookupNotFoundError as exc:
+            raise ReferenceDataLookupError(
+                f"No reference-data mapping found for dataset '{dataset.path}' (source '{code}')."
+            ) from exc
+        except LookupBackendError as exc:
+            raise ReferenceDataLookupError(
+                f"Reference-data API lookup failed for dataset '{dataset.path}' (source '{code}'): {exc}"
+            ) from exc
 
-        query = urlencode({"key.code_type": dataset.path, "key.pims_code": code})
-        url = f"{self._base_url}/api/v1/lookup/{_LOOKUP_TABLE}?{query}"
-        target_code = self._request_target_code(dataset, code, url)
-
+        target_code = raw_target.strip()
         if target_code and not dataset.pattern.match(target_code):
             raise ReferenceDataLookupError(
                 f"Reference-data API returned target code '{target_code}' for dataset "
@@ -220,65 +204,3 @@ class ReferenceDataLookupClient:
             )
 
         return target_code
-
-    def _request_target_code(self, dataset: ReferenceDataset, code: str, url: str) -> str:
-        headers = {"Accept": "application/json"}
-        if self._api_key:
-            headers["X-API-Key"] = self._api_key
-
-        try:
-            response = self._http.request("GET", url, headers=headers, timeout=self._timeout)
-        except urllib3.exceptions.HTTPError as exc:
-            # Network error / retries exhausted.
-            raise ReferenceDataLookupError(
-                f"Reference-data API request failed for dataset '{dataset.path}' "
-                f"(source '{code}'): {exc}"
-            ) from exc
-
-        if response.status == 404:
-            raise ReferenceDataLookupError(
-                f"No reference-data mapping found for dataset '{dataset.path}' (source '{code}')."
-            )
-
-        if response.status != 200:
-            raise ReferenceDataLookupError(
-                f"Reference-data API returned HTTP {response.status} for dataset "
-                f"'{dataset.path}' (source '{code}')."
-            )
-
-        try:
-            payload = json.loads(response.data.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError) as exc:
-            raise ReferenceDataLookupError(
-                f"Reference-data API returned an unparseable body for dataset "
-                f"'{dataset.path}' (source '{code}'): {exc}"
-            ) from exc
-
-        target_code = payload.get("value") if isinstance(payload, dict) else None
-        if not isinstance(target_code, str):
-            raise ReferenceDataLookupError(
-                f"Reference-data API returned no target code for dataset "
-                f"'{dataset.path}' (source '{code}')."
-            )
-
-        return target_code.strip()
-
-
-def _read_int_env(name: str, default: int) -> int:
-    raw = os.getenv(name)
-    if raw is None or raw.strip() == "":
-        return default
-    try:
-        return int(raw)
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer; got '{raw}'.") from exc
-
-
-def _read_float_env(name: str, default: float) -> float:
-    raw = os.getenv(name)
-    if raw is None or raw.strip() == "":
-        return default
-    try:
-        return float(raw)
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be a number; got '{raw}'.") from exc

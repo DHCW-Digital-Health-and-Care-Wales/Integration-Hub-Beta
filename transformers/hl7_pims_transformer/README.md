@@ -110,11 +110,15 @@ uv run python -m unittest discover tests
 
 ### Reference-data lookup API
 
-- **REFERENCE_DATA_API_BASE_URL** - Base URL of the `lookup_service` (required for the gender / marital status / ethnic group / NHS status enrichment to succeed)
-- **REFERENCE_DATA_API_TIMEOUT_SECONDS** - Per-request timeout in seconds (optional, default: 5)
-- **REFERENCE_DATA_API_MAX_RETRIES** - Retry attempts for transient failures (optional, default: 3)
-- **REFERENCE_DATA_API_RETRY_BACKOFF_SECONDS** - Backoff factor between retries (optional, default: 0.5)
-- **REFERENCE_DATA_API_KEY** - Optional API key sent as the `X-API-Key` header (optional)
+Uses the shared `lookup_client_lib` (`LOOKUP_SERVICE_*`, falling back to legacy `REFERENCE_DATA_API_*` names during transition):
+
+- **LOOKUP_SERVICE_URL** (fallback `REFERENCE_DATA_API_BASE_URL`) - Base URL of the `lookup_service` (required for the gender / marital status / ethnic group / NHS status enrichment to succeed)
+- **LOOKUP_SERVICE_AUDIENCE** - Optional Entra ID App ID URI (e.g. `api://uks-dev-lookup-service-ca`). When set, authenticates with a Managed Identity bearer token via `DefaultAzureCredential`; when unset, calls `lookup_service` unauthenticated (local dev / DEV trial)
+- **LOOKUP_SERVICE_TIMEOUT_SECONDS** (fallback `REFERENCE_DATA_API_TIMEOUT_SECONDS`) - Per-request timeout in seconds (optional, default: 5)
+- **LOOKUP_SERVICE_MAX_RETRIES** (fallback `REFERENCE_DATA_API_MAX_RETRIES`) - Retry attempts for transient failures (optional, default: 3)
+- **LOOKUP_SERVICE_RETRY_BACKOFF_SECONDS** (fallback `REFERENCE_DATA_API_RETRY_BACKOFF_SECONDS`) - Backoff factor between retries (optional, default: 0.5)
+- **LOOKUP_CLIENT_CACHE_TTL_SECONDS** / **LOOKUP_CLIENT_CACHE_MAX_ENTRIES** - Optional client-side TTL micro-cache (disabled by default)
+- **REFERENCE_DATA_API_KEY** - Optional legacy API key sent as the `X-API-Key` header (optional)
 
 ## Running
 
