@@ -127,6 +127,7 @@ stages:
                 "shared_libs/processor_manager_lib|Processor Manager Library|processor_manager_lib|unittest"
                 "shared_libs/transformer_base_lib|Transformer Base Library|transformer_base_lib|unittest"
                 "shared_libs/field_utils_lib|Field Utils Library|field_utils_lib|unittest"
+                "shared_libs/lookup_client_lib|Lookup Client Library|lookup_client_lib|unittest"
               )
 
               OVERALL_RESULT=0

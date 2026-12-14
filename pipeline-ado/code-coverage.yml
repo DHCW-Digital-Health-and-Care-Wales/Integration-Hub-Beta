@@ -108,6 +108,7 @@ stages:
                 "shared_libs/field_utils_lib|Field Utils Library|unittest"
                 "shared_libs/hl7_message_processor|HL7 Message Processor Library|unittest"
                 "shared_libs/wrds_service|WRDS Service Library|unittest"
+                "shared_libs/lookup_client_lib|Lookup Client Library|unittest"
               )
 
               RAW_DIR="$(Build.ArtifactStagingDirectory)/coverage-raw"
