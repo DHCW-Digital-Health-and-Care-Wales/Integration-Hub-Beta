@@ -45,6 +45,10 @@ logger = logging.getLogger(__name__)
 FHIR_JSON = "application/fhir+json"
 APP_JSON = "application/json"
 MAX_DETAIL_LENGTH = 500
+# FHIR validation outcomes list one issue per failing element, and the useful one is often not the
+# first (a closed-slice failure is reported before the reason the slice did not match). Keep enough
+# to see every issue; App Insights accepts trace messages up to 32k characters.
+MAX_OUTCOME_DETAIL_LENGTH = 8000
 ERROR_SEVERITIES = {"error", "fatal"}
 COMPLETE_STAGE = "COMPLETE"
 # Promptly: passed validation and accepted for integration. Its onward integration may sit in the
@@ -382,7 +386,7 @@ def _summarise_outcome(response: requests.Response) -> str:
     try:
         body = response.json()
     except ValueError:
-        return (response.text or response.reason or "no body")[:MAX_DETAIL_LENGTH]
+        return (response.text or response.reason or "no body")[:MAX_OUTCOME_DETAIL_LENGTH]
     return _summarise_body(body)
 
 
@@ -393,9 +397,11 @@ def _summarise_body(body: Any) -> str:
         if not isinstance(issue, dict):
             continue
         text = (issue.get("details") or {}).get("text") or issue.get("diagnostics") or ""
-        parts.append(f"{issue.get('severity', '?')}/{issue.get('code', '?')}: {text}".strip())
-    summary = "; ".join(parts) if parts else json.dumps(body)
-    return summary[:MAX_DETAIL_LENGTH]
+        where = issue.get("expression") or issue.get("location") or []
+        at = f" @ {', '.join(str(w) for w in where)}" if isinstance(where, list) and where else ""
+        parts.append(f"{issue.get('severity', '?')}/{issue.get('code', '?')}{at}: {text}".strip())
+    summary = f"{len(parts)} issue(s): " + " | ".join(parts) if parts else json.dumps(body)
+    return summary[:MAX_OUTCOME_DETAIL_LENGTH]
 
 
 def _summarise_cdr_error(response: requests.Response) -> str:
