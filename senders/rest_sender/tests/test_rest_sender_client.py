@@ -162,6 +162,25 @@ class RestSenderClientFhirTests(unittest.TestCase):
         self.assertIn("traceId 12345", ctx.exception.detail)
         self.assertIn("Bad slice", ctx.exception.detail)
 
+    def test_validation_failure_keeps_every_issue_beyond_first_500_chars(self) -> None:
+        # Promptly reports the closed-slice failure first; the real cause comes in a later issue.
+        outcome = {
+            "resourceType": "OperationOutcome",
+            "issue": [
+                {"severity": "error", "code": "invalid", "details": {"text": "Does not match slice " + "x" * 600}},
+                {"severity": "error", "code": "invalid", "expression": ["Bundle.entry[0].resource.focus[2]"],
+                 "details": {"text": "the real cause"}},
+            ],
+        }
+        self.session.request.side_effect = [
+            _response(202, body={"statusUrl": STATUS}),
+            _response(200, body=_wrapper("VALIDATION_FAILED", "COMPLETE", outcome)),
+        ]
+        with self.assertRaises(PermanentDeliveryError) as ctx:
+            self._client().send_bundle(BUNDLE)
+        self.assertIn("2 issue(s)", ctx.exception.detail)
+        self.assertIn("@ Bundle.entry[0].resource.focus[2]: the real cause", ctx.exception.detail)
+
     def test_promptly_wrapper_failed_status_without_error_issues_is_permanent(self) -> None:
         self.session.request.side_effect = [
             _response(202, body={"statusUrl": STATUS}),
