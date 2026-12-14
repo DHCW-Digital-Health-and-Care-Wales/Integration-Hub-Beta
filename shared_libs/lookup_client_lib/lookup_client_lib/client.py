@@ -6,7 +6,8 @@ Supports single-key, positional composite-key, and named composite-key lookups a
 backoff on transient errors (``429``, ``502``, ``503``, ``504``), and an optional bounded TTL
 micro-cache (disabled by default).
 
-Tokens, lookup keys, and lookup values are never written to logs.
+Tokens, lookup keys, and lookup values are never written to logs (including ``urllib3`` retry
+warnings, whose ``/api/v1/lookup/...`` query strings are redacted by a targeted log filter).
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -40,6 +42,8 @@ DEFAULT_CACHE_MAX_ENTRIES = 1000
 DEFAULT_TOKEN_REFRESH_MARGIN_SECONDS = 60.0
 
 _RETRYABLE_STATUSES = frozenset({429, 502, 503, 504})
+_LOOKUP_QUERY_RE = re.compile(r"(/api/v1/lookup/[^?\s'\"\\]+)\?[^\s'\"\\]*")
+_FILTER_INSTALL_LOCK = threading.Lock()
 
 LookupKey = str | Sequence[str] | Mapping[str, str]
 
@@ -49,6 +53,56 @@ class _MissingSentinel:
 
 
 _MISSING = _MissingSentinel()
+
+
+def _redact_lookup_query(text: str) -> str:
+    return _LOOKUP_QUERY_RE.sub(r"\1?<redacted>", text)
+
+
+class _LookupUrlRedactionFilter(logging.Filter):
+    """Redact ``/api/v1/lookup/...`` query strings from ``urllib3.connectionpool`` logs.
+
+    ``urllib3`` emits ``WARNING`` retry logs containing the request path and query string, which
+    for ``lookup_service`` carries the lookup keys (``k`` / ``key.*``). This filter strips only
+    the query string on lookup paths while leaving all unrelated ``urllib3`` logs intact.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str) and "/api/v1/lookup/" in record.msg and "?" in record.msg:
+            record.msg = _redact_lookup_query(record.msg)
+        if isinstance(record.args, tuple):
+            redacted_args: list[object] = []
+            changed = False
+            for arg in record.args:
+                if isinstance(arg, str) and "/api/v1/lookup/" in arg and "?" in arg:
+                    redacted_args.append(_redact_lookup_query(arg))
+                    changed = True
+                elif isinstance(arg, BaseException) and "/api/v1/lookup/" in str(arg) and "?" in str(arg):
+                    redacted_args.append(_redact_lookup_query(str(arg)))
+                    changed = True
+                else:
+                    redacted_args.append(arg)
+            if changed:
+                record.args = tuple(redacted_args)
+        elif isinstance(record.args, dict):
+            redacted_dict: dict[str, object] = {}
+            dict_changed = False
+            for key, val in record.args.items():
+                if isinstance(val, str) and "/api/v1/lookup/" in val and "?" in val:
+                    redacted_dict[key] = _redact_lookup_query(val)
+                    dict_changed = True
+                else:
+                    redacted_dict[key] = val
+            if dict_changed:
+                record.args = redacted_dict
+        return True
+
+
+def _ensure_urllib3_log_filter() -> None:
+    cp_logger = logging.getLogger("urllib3.connectionpool")
+    with _FILTER_INSTALL_LOCK:
+        if not any(isinstance(f, _LookupUrlRedactionFilter) for f in cp_logger.filters):
+            cp_logger.addFilter(_LookupUrlRedactionFilter())
 
 
 @runtime_checkable
@@ -105,19 +159,33 @@ class _LookupPayload:
 
 
 class _BearerTokenProvider:
-    """Thread-safe cache for Entra ID bearer tokens targeting a single API scope."""
+    """Thread-safe cache for Entra ID bearer tokens targeting a single API scope.
+
+    When forcing a refresh (for example after a cached token receives HTTP 401), owned credentials
+    (or callers that pass ``credential_factory``) close and recreate the underlying credential
+    instance so any in-process MSAL/Managed Identity cache is cleared. Note that an externally
+    injected ``credential`` without a ``credential_factory`` — or Azure's external Managed Identity
+    endpoint cache — may still return the same unexpired JWT until it expires.
+    """
 
     def __init__(
         self,
         audience: str,
         *,
         credential: TokenCredential | None = None,
+        credential_factory: Callable[[], TokenCredential] | None = None,
         clock: Callable[[], float] = time.time,
         refresh_margin_seconds: float = DEFAULT_TOKEN_REFRESH_MARGIN_SECONDS,
     ) -> None:
         cleaned = audience.strip().rstrip("/")
         self._scope = cleaned if cleaned.endswith("/.default") else f"{cleaned}/.default"
         self._credential: TokenCredential | None = credential
+        self._owns_credential = credential is None
+        self._factory: Callable[[], TokenCredential] | None = (
+            credential_factory
+            if credential_factory is not None
+            else (DefaultAzureCredential if credential is None else None)
+        )
         self._clock = clock
         self._refresh_margin_seconds = refresh_margin_seconds
         self._lock = threading.Lock()
@@ -134,8 +202,18 @@ class _BearerTokenProvider:
             ):
                 return self._cached.token, True
 
+            if force_refresh:
+                self._cached = None
+                if self._factory is not None:
+                    self._close_current_credential()
+                    self._credential = self._factory()
+                    self._owns_credential = True
+
             if self._credential is None:
-                self._credential = DefaultAzureCredential()
+                if self._factory is None:
+                    raise LookupBackendError("No Entra credential or credential factory configured.")
+                self._credential = self._factory()
+                self._owns_credential = True
 
             try:
                 token = self._credential.get_token(self._scope)
@@ -154,6 +232,21 @@ class _BearerTokenProvider:
     def invalidate(self) -> None:
         with self._lock:
             self._cached = None
+
+    def close(self) -> None:
+        with self._lock:
+            self._cached = None
+            self._close_current_credential()
+
+    def _close_current_credential(self) -> None:
+        if self._owns_credential and self._credential is not None:
+            close_fn = getattr(self._credential, "close", None)
+            if callable(close_fn):
+                try:
+                    close_fn()
+                except Exception:
+                    logger.debug("Ignoring error while closing Entra credential", exc_info=False)
+            self._credential = None
 
 
 class LookupClient:
@@ -176,6 +269,7 @@ class LookupClient:
         extra_headers: Mapping[str, str] | None = None,
         http: HttpRequester | None = None,
         credential: TokenCredential | None = None,
+        credential_factory: Callable[[], TokenCredential] | None = None,
         clock: Callable[[], float] = time.time,
         monotonic_clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -200,6 +294,7 @@ class LookupClient:
         if http is not None:
             self._http = http
         else:
+            _ensure_urllib3_log_filter()
             retry = Retry(
                 total=self._config.max_retries,
                 connect=self._config.max_retries,
@@ -214,7 +309,12 @@ class LookupClient:
             self._http = cast(HttpRequester, self._pool)
 
         self._token_provider: _BearerTokenProvider | None = (
-            _BearerTokenProvider(normalised_audience, credential=credential, clock=clock)
+            _BearerTokenProvider(
+                normalised_audience,
+                credential=credential,
+                credential_factory=credential_factory,
+                clock=clock,
+            )
             if normalised_audience is not None
             else None
         )
@@ -239,14 +339,15 @@ class LookupClient:
         extra_headers: Mapping[str, str] | None = None,
         http: HttpRequester | None = None,
         credential: TokenCredential | None = None,
+        credential_factory: Callable[[], TokenCredential] | None = None,
     ) -> LookupClient:
         """Build a :class:`LookupClient` from environment variables.
 
         * ``LOOKUP_SERVICE_URL`` — base URL (falls back to ``fallback_url_env`` if provided).
           An empty URL is tolerated at construction so modules stay import-safe; lookups fail fast.
         * ``LOOKUP_SERVICE_AUDIENCE`` — optional Entra App ID URI (e.g.
-          ``api://uks-dev-lookup-service-ca``). When unset or blank, requests are sent without an
-          ``Authorization`` header (local dev / unauthenticated trial).
+          ``api://<client-id>`` or a verified tenant domain URI). When unset or blank, requests
+          are sent without an ``Authorization`` header (local dev / unauthenticated trial).
         * ``LOOKUP_SERVICE_TIMEOUT_SECONDS`` — per-request timeout (default ``2.0``).
         * ``LOOKUP_SERVICE_MAX_RETRIES`` — retries on transient errors (default ``3``).
         * ``LOOKUP_SERVICE_RETRY_BACKOFF_SECONDS`` — exponential backoff factor (default ``0.5``).
@@ -276,12 +377,15 @@ class LookupClient:
             extra_headers=extra_headers,
             http=http,
             credential=credential,
+            credential_factory=credential_factory,
         )
 
     def close(self) -> None:
-        """Release pooled HTTP connections owned by this client."""
+        """Release pooled HTTP connections and owned credentials."""
         if self._owns_pool and self._pool is not None:
             self._pool.clear()
+        if self._token_provider is not None:
+            self._token_provider.close()
 
     def clear_cache(self) -> None:
         """Evict all entries from the optional client-side micro-cache."""
@@ -371,6 +475,7 @@ class LookupClient:
 
     def _send_request(self, table_name: str, url: str) -> HttpResponse:
         headers = {"Accept": "application/json", **self._extra_headers}
+        token: str | None = None
         token_from_cache = False
         if self._token_provider is not None:
             token, token_from_cache = self._token_provider.get_token()
@@ -378,13 +483,16 @@ class LookupClient:
 
         response = self._execute_http(table_name, url, headers)
 
-        # If a cached token was rejected (e.g. clock skew or key rotation), refresh once and retry.
+        # If a cached token was rejected (e.g. clock skew or key rotation), clear the credential's
+        # in-process cache and retry once — but skip a duplicate request if the credential returns
+        # the exact same rejected token.
         if response.status == 401 and self._token_provider is not None:
             self._token_provider.invalidate()
             if token_from_cache:
                 fresh_token, _ = self._token_provider.get_token(force_refresh=True)
-                headers["Authorization"] = f"Bearer {fresh_token}"
-                response = self._execute_http(table_name, url, headers)
+                if fresh_token != token:
+                    headers["Authorization"] = f"Bearer {fresh_token}"
+                    response = self._execute_http(table_name, url, headers)
 
         return response
 

@@ -113,7 +113,7 @@ uv run python -m unittest discover tests
 Uses the shared `lookup_client_lib` (`LOOKUP_SERVICE_*`, falling back to legacy `REFERENCE_DATA_API_*` names during transition):
 
 - **LOOKUP_SERVICE_URL** (fallback `REFERENCE_DATA_API_BASE_URL`) - Base URL of the `lookup_service` (required for the gender / marital status / ethnic group / NHS status enrichment to succeed)
-- **LOOKUP_SERVICE_AUDIENCE** - Optional Entra ID App ID URI (e.g. `api://uks-dev-lookup-service-ca`). When set, authenticates with a Managed Identity bearer token via `DefaultAzureCredential`; when unset, calls `lookup_service` unauthenticated (local dev / DEV trial)
+- **LOOKUP_SERVICE_AUDIENCE** - Optional Entra ID App ID URI (e.g. `api://<client-id>` or a verified tenant domain URI). When set, authenticates with a Managed Identity bearer token via `DefaultAzureCredential`; when unset, calls `lookup_service` unauthenticated (local dev / DEV trial)
 - **LOOKUP_SERVICE_TIMEOUT_SECONDS** (fallback `REFERENCE_DATA_API_TIMEOUT_SECONDS`) - Per-request timeout in seconds (optional, default: 5)
 - **LOOKUP_SERVICE_MAX_RETRIES** (fallback `REFERENCE_DATA_API_MAX_RETRIES`) - Retry attempts for transient failures (optional, default: 3)
 - **LOOKUP_SERVICE_RETRY_BACKOFF_SECONDS** (fallback `REFERENCE_DATA_API_RETRY_BACKOFF_SECONDS`) - Backoff factor between retries (optional, default: 0.5)

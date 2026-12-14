@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import io
 import json
+import logging
 import os
 import threading
 import unittest
@@ -9,6 +11,7 @@ from unittest.mock import patch
 
 import urllib3
 from azure.core.credentials import AccessToken
+from urllib3.response import HTTPResponse
 
 from lookup_client_lib import (
     LookupBackendError,
@@ -296,6 +299,76 @@ class TestLookupClientEntraAuth(unittest.TestCase):
         self.assertEqual(http.calls[1][2]["Authorization"], "Bearer stale-tok")
         self.assertEqual(http.calls[2][2]["Authorization"], "Bearer fresh-tok")
 
+    def test_401_recreates_owned_caching_credential_to_bypass_internal_cache(self) -> None:
+        closed_instances: list[int] = []
+        created: list[int] = []
+
+        class _CachingCredential:
+            def __init__(self, instance_id: int, token_value: str) -> None:
+                self._id = instance_id
+                self._cached_token = AccessToken(token_value, 9000)
+
+            def get_token(self, *scopes: str) -> AccessToken:
+                # Simulates DefaultAzureCredential returning its own cached token forever.
+                return self._cached_token
+
+            def close(self) -> None:
+                closed_instances.append(self._id)
+
+        tokens = iter([(1, "cached-stale-tok"), (2, "brand-new-tok")])
+
+        def factory() -> _CachingCredential:
+            inst_id, tok = next(tokens)
+            created.append(inst_id)
+            return _CachingCredential(inst_id, tok)
+
+        http = _FakeHttp(
+            [
+                _FakeResponse(200, _ok_body("first")),
+                _FakeResponse(401, b""),
+                _FakeResponse(200, _ok_body("second")),
+            ]
+        )
+        with LookupClient(
+            "https://lookup.local",
+            audience="api://11111111-2222-3333-4444-555555555555",
+            http=http,
+            credential_factory=factory,
+            clock=lambda: 1000.0,
+        ) as client:
+            self.assertEqual(client.get("t", "1"), "first")
+            self.assertEqual(client.get("t", "2"), "second")
+
+        self.assertEqual(created, [1, 2])
+        self.assertEqual(closed_instances, [1, 2])
+        self.assertEqual(http.calls[1][2]["Authorization"], "Bearer cached-stale-tok")
+        self.assertEqual(http.calls[2][2]["Authorization"], "Bearer brand-new-tok")
+
+    def test_401_skips_duplicate_retry_when_injected_credential_returns_same_token(self) -> None:
+        cred = _FakeCredential([AccessToken("unchanged-tok", 5000)])
+        http = _FakeHttp(
+            [
+                _FakeResponse(200, _ok_body("first")),
+                _FakeResponse(401, b""),
+            ]
+        )
+        client = LookupClient(
+            "https://lookup.local",
+            audience="api://11111111-2222-3333-4444-555555555555",
+            http=http,
+            credential=cred,
+            clock=lambda: 1000.0,
+        )
+
+        self.assertEqual(client.get("t", "1"), "first")
+        with self.assertRaises(LookupBackendError) as ctx:
+            client.get("t", "2")
+
+        self.assertEqual(ctx.exception.status_code, 401)
+        # No redundant third HTTP request with the exact same rejected token.
+        self.assertEqual(len(http.calls), 2)
+        self.assertEqual(len(cred.requested_scopes), 2)
+
     def test_401_on_fresh_token_does_not_retry_loop(self) -> None:
         cred = _FakeCredential([AccessToken("bad-tok", 5000)])
         http = _FakeHttp([_FakeResponse(401, b"")])
@@ -488,6 +561,47 @@ class TestLookupClientEnvAndTransport(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(results, ["OK"] * 12)
         self.assertEqual(len(cred.requested_scopes), 1)
+
+    def test_urllib3_retry_warning_redacts_lookup_query_keys(self) -> None:
+        body = _ok_body("2")
+        attempts = 0
+
+        def fake_make_request(
+            self_pool: object, conn: object, method: str, url: str, **kwargs: object
+        ) -> HTTPResponse:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise urllib3.exceptions.ProtocolError("Connection aborted.")
+            return HTTPResponse(
+                body=io.BytesIO(body),
+                headers={"Content-Type": "application/json"},
+                status=200,
+                preload_content=True,
+            )
+
+        with LookupClient("http://lookup.local", max_retries=1, retry_backoff_seconds=0.0) as client:
+            with (
+                patch.object(urllib3.connectionpool.HTTPConnectionPool, "_make_request", fake_make_request),
+                self.assertLogs("urllib3.connectionpool", level="WARNING") as captured,
+            ):
+                result = client.get(
+                    "pims_to_mpi_codes",
+                    {"code_type": "gender", "pims_code": "SENSITIVE_KEY_123"},
+                )
+
+        self.assertEqual(result, "2")
+        self.assertEqual(attempts, 2)
+        combined_logs = "\n".join(captured.output)
+        self.assertIn("/api/v1/lookup/pims_to_mpi_codes?<redacted>", combined_logs)
+        self.assertNotIn("SENSITIVE_KEY_123", combined_logs)
+        self.assertNotIn("pims_code", combined_logs)
+
+        # Unrelated urllib3 log messages must pass through untouched.
+        cp_logger = logging.getLogger("urllib3.connectionpool")
+        with self.assertLogs("urllib3.connectionpool", level="WARNING") as other_logs:
+            cp_logger.warning("Retrying after error: %s", "/other/service?keep=visible")
+        self.assertIn("/other/service?keep=visible", "\n".join(other_logs.output))
 
 
 if __name__ == "__main__":

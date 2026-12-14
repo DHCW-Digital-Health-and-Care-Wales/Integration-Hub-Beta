@@ -2,7 +2,7 @@
 
 > **Companion PRs:**
 > - `Integration-Hub-Beta`: `shared_libs/lookup_client_lib` + `transformers/hl7_pims_transformer` migration
-> - `Integration-Hub-Terraform`: declarative Container Apps Easy Auth (`azapi_resource`) + Key Vault secret reference + PIMS `LOOKUP_SERVICE_AUDIENCE` wiring
+> - `Integration-Hub-Terraform`: declarative Container Apps Easy Auth (`azapi_resource`) + Key Vault secret reference + staged PIMS `LOOKUP_SERVICE_AUDIENCE` wiring
 >
 > **Applies to:** DEV, TST, and future environments (repeat once per environment — **never** share an Entra App Registration or client secret across environments).
 
@@ -12,21 +12,22 @@
 
 In Phase 1.25, `lookup_service` runs unauthenticated in DEV (`lookup_service_auth_disabled = true`) and `pims_hl7_transformer` calls `GET /api/v1/lookup/pims_to_mpi_codes` with no bearer token.
 
-Enabling Phase 1.5 turns on **two** authentication layers simultaneously via Terraform:
+Enabling Phase 1.5 turns on **two** authentication layers via Terraform:
 1. **Machine API (`/api/v1/lookup*`):** excluded from Easy Auth; `lookup_service` validates Entra ID RS256 JWT bearer tokens against JWKS and requires at least `Lookup.Reader`.
 2. **Human GUI & Admin API (`/`, `/upload`, `/api/v1/tables*`):** protected by Container Apps Easy Auth (`Microsoft.App/containerApps/authConfigs@2024-03-01`), backed by an Entra client secret stored in Key Vault and read by `lookup_service_mi`.
 
-Because `pims-to-mpi` is already live in DEV, follow this exact sequence so PIMS never hits `401 Unauthorized`:
+Because Container App revisions roll out asynchronously, flipping `lookup_service` auth and `pims_hl7_transformer`'s audience in a single apply can produce a brief `401` window if `lookup_service` activates first. Instead, follow this **two-apply staged sequence** so PIMS never hits `401 Unauthorized`:
 
 ```mermaid
 flowchart TD
-    A["1. Merge & deploy Integration-Hub-Beta PR<br/>(hl7_pims_transformer now supports LOOKUP_SERVICE_AUDIENCE,<br/>stays unauthenticated while env var is empty)"] --> B["2. Merge Integration-Hub-Terraform PR<br/>(non-breaking while lookup_service_auth_disabled = true)"]
-    B --> C["3. Create Entra App Registration & App Roles<br/>(Lookup.Reader, Lookup.Editor, Lookup.Admin)<br/>+ set Assignment required = Yes"]
-    C --> D["4. Create Easy Auth client secret & store in Key Vault<br/>(lookup-service-easy-auth-client-secret)"]
-    D --> E["5. Assign Lookup.Reader to pims_hl7_transformer MI<br/>& assign human operator Entra groups"]
+    A["1. Merge & deploy Integration-Hub-Beta PR<br/>(hl7_pims_transformer now supports LOOKUP_SERVICE_AUDIENCE,<br/>stays unauthenticated while env var is empty)"] --> B["2. Merge Integration-Hub-Terraform PR<br/>(non-breaking while lookup_service_auth_disabled = true<br/>and lookup_service_auth_client_id is unset)"]
+    B --> C["3. Create Entra App Registration & App Roles<br/>(App ID URI: api://&lt;CLIENT_ID&gt;,<br/>Lookup.Reader/Editor/Admin, Assignment required = Yes)"]
+    C --> D["4. Create Easy Auth client secret & store in Key Vault<br/>(hidden prompt + --output none)"]
+    D --> E["5. Assign Lookup.Reader to pims_hl7_transformer MI<br/>(POST .../appRoleAssignedTo) & assign operator groups"]
     E --> F["6. Add Web Redirect URI on App Registration<br/>(https://&lt;FQDN&gt;/.auth/login/aad/callback + ID tokens)"]
-    F --> G["7. Flip tfvars (lookup_service_auth_disabled = false<br/>+ lookup_service_auth_client_id) & terraform apply"]
-    G --> H["8. Run Verification Matrix & PIMS -> MPI E2E test"]
+    F --> G["7. Terraform Apply 1 (Stage Caller):<br/>Set lookup_service_auth_client_id while keeping<br/>lookup_service_auth_disabled = true;<br/>verify PIMS sends MI bearer tokens cleanly"]
+    G --> H["8. Terraform Apply 2 (Enforce Auth):<br/>Flip lookup_service_auth_disabled = false<br/>(Easy Auth + JWT verification enabled with zero 401 window)"]
+    H --> I["9. Run Verification Matrix & PIMS -> MPI E2E test"]
 ```
 
 ---
@@ -36,7 +37,7 @@ flowchart TD
 ### Required Permissions
 - **Microsoft Entra ID:** `Application Administrator` or `Cloud Application Administrator` (to create the App Registration, App Roles, client secret, and Enterprise App role assignments; raise an IAM request if you do not hold this role).
 - **Azure Key Vault:** `Key Vault Secrets Officer` (or `DHC-IntHub-<ENV>-Elevated`) on the environment's shared Key Vault.
-- **Terraform / ADO:** Ability to open a PR updating `environments/app-platform-<env>.tfvars` and run the `app-platform` Terraform pipeline.
+- **Terraform / ADO:** Ability to open PRs updating `environments/app-platform-<env>.tfvars` and run the `app-platform` Terraform pipeline.
 - **Network:** Access to the DHCW VNet (VPN or jump box) to test `https://<FQDN>` (the Container Apps Environment uses an internal load balancer).
 
 ### Environment Naming Reference
@@ -48,7 +49,7 @@ flowchart TD
 | `<KV_NAME>` | `UKS-DHCW-IH-DEV-KV` | `UKS-DHCW-IH-TST-KV` |
 | `<LOOKUP_APP>` | `uks-dev-lookup-service-ca` | `uks-tst-lookup-service-ca` |
 | `<PIMS_APP>` | `uks-dev-pims-hl7transformer-ca` | `uks-tst-pims-hl7transformer-ca` |
-| `<APP_ID_URI>` | `api://uks-dev-lookup-service-ca` | `api://uks-tst-lookup-service-ca` |
+| `<APP_ID_URI>` | `api://<DEV_CLIENT_ID>` *(or verified-domain URI)* | `api://<TST_CLIENT_ID>` *(or verified-domain URI)* |
 | `<KV_SECRET_NAME>` | `lookup-service-easy-auth-client-secret` | `lookup-service-easy-auth-client-secret` |
 
 ---
@@ -62,7 +63,7 @@ Before touching Entra or Terraform `tfvars`, deploy the migrated `hl7_pims_trans
 3. Release **`HL7 Pims Transformer`** to `<ENV>` via `pipeline-ado/release-apps.yml`.
 4. Verify in Container Apps logs / App Insights that `uks-<env>-pims-hl7transformer-ca` starts cleanly and continues resolving codes from `lookup_service` (still unauthenticated because `LOOKUP_SERVICE_AUDIENCE` is not set yet).
 
-*(You may also merge the `Integration-Hub-Terraform` PR at this point; while `lookup_service_auth_disabled = true` remains in `tfvars`, Terraform plans zero breaking changes to `lookup_service`.)*
+*(You may also merge the `Integration-Hub-Terraform` PR at this point; while `lookup_service_auth_disabled = true` and `lookup_service_auth_client_id` is unset in `tfvars`, Terraform plans zero breaking changes.)*
 
 ---
 
@@ -85,11 +86,11 @@ Create **one** App Registration per environment (`DEV`, `TST`, `PRD`).
 ### 4.2 Set the Application ID URI (Audience)
 
 1. Open **Expose an API → Add** next to *Application ID URI*.
-2. Set the URI to:
+2. Accept Entra's default URI:
    ```text
-   api://uks-<env>-lookup-service-ca
+   api://<CLIENT_ID>
    ```
-   *(Must match `lookup_service_auth_audience` in Terraform; `api://uks-<env>-lookup-service-ca` is the Terraform default.)*
+   *(Entra's default identifier-URI policy requires either `api://<CLIENT_ID>` or a verified tenant domain such as `api://<verified-domain>/uks-<env>-lookup-service-ca`. Terraform defaults `lookup_service_auth_audience` to `api://<CLIENT_ID>` so caller and verifier match automatically; if you prefer a verified-domain URI, set `lookup_service_auth_audience` explicitly in `tfvars`.)*
 3. Click **Save**.
 
 ### 4.3 Create the Three App Roles
@@ -122,15 +123,18 @@ Easy Auth needs a client secret from the App Registration to complete the browse
    - **Description:** `container-app-easy-auth-<env>`
    - **Expires:** per DHCW policy (e.g. 12 months). **Add a calendar reminder 30 days before expiry** for rotation (Section 10).
    - Copy the generated **Value** immediately (it is shown only once).
-2. Store the secret in the environment's shared Key Vault:
+2. Store the secret in the environment's shared Key Vault using a hidden prompt and `--output none` (so the secret value is never printed to terminal logs or saved in shell history):
    ```bash
+   read -r -s -p "Easy Auth client secret: " EASY_AUTH_SECRET && echo
    az keyvault secret set \
      --vault-name "<KV_NAME>" \
      --name "lookup-service-easy-auth-client-secret" \
-     --value "<CLIENT_SECRET_VALUE>"
+     --value "$EASY_AUTH_SECRET" \
+     --output none
+   unset EASY_AUTH_SECRET
    ```
    *(If you use a different secret name, set `lookup_service_easy_auth_kv_secret_name` in `tfvars` to match.)*
-3. Confirm the secret exists (without printing the value):
+3. Confirm the secret exists (metadata only — never prints the value):
    ```bash
    az keyvault secret show \
      --vault-name "<KV_NAME>" \
@@ -139,7 +143,7 @@ Easy Auth needs a client secret from the App Registration to complete the browse
      -o table
    ```
 
-> **Ordering requirement:** This Key Vault secret **must exist before** you run `terraform apply` with `lookup_service_auth_disabled = false`, otherwise Azure Container Apps cannot resolve the `key_vault_secret_id` when updating the revision.
+> **Ordering requirement:** This Key Vault secret **must exist before** Apply 2 (`lookup_service_auth_disabled = false`), otherwise Azure Container Apps cannot resolve the `key_vault_secret_id` when updating the `lookup_service` revision.
 
 ---
 
@@ -147,7 +151,7 @@ Easy Auth needs a client secret from the App Registration to complete the browse
 
 ### 6.1 Machine Caller: `pims_hl7_transformer` Managed Identity (`Lookup.Reader`)
 
-`pims_hl7_transformer` does not set `AZURE_CLIENT_ID`, so `DefaultAzureCredential()` acquires tokens using its **System-Assigned Managed Identity**. Assign `Lookup.Reader` to that identity via Microsoft Graph:
+`pims_hl7_transformer` does not set `AZURE_CLIENT_ID`, so `DefaultAzureCredential()` acquires tokens using its **System-Assigned Managed Identity**. Assign `Lookup.Reader` to that identity via Microsoft Graph's resource-side `appRoleAssignedTo` endpoint:
 
 ```bash
 APP_RG="<APP_RG>"
@@ -173,9 +177,9 @@ echo "PIMS MI:    $PIMS_MI_PRINCIPAL_ID"
 echo "Lookup SP:  $LOOKUP_SP_OBJECT_ID"
 echo "Role ID:    $READER_ROLE_ID"
 
-# 4. Create the appRoleAssignment
+# 4. Create the appRoleAssignment on the resource service principal (appRoleAssignedTo)
 az rest --method POST \
-  --uri "https://graph.microsoft.com/v1.0/servicePrincipals/${LOOKUP_SP_OBJECT_ID}/appRoleAssignments" \
+  --uri "https://graph.microsoft.com/v1.0/servicePrincipals/${LOOKUP_SP_OBJECT_ID}/appRoleAssignedTo" \
   --headers "Content-Type=application/json" \
   --body "{
     \"principalId\": \"${PIMS_MI_PRINCIPAL_ID}\",
@@ -223,26 +227,55 @@ Assign Entra security groups (preferred over individual users for auditability):
 
 ---
 
-## 8. Step 6 — Enable Phase 1.5 in Terraform (`tfvars` + Apply)
+## 8. Step 6 — Two-Step Zero-Downtime Terraform Cutover
+
+### 8.1 Apply 1 — Stage `pims_hl7_transformer` onto Entra Bearer Tokens (Zero `401` Risk)
+
+While `lookup_service` still accepts unauthenticated requests (`lookup_service_auth_disabled = true`), configure `lookup_service_auth_client_id` so Terraform injects `LOOKUP_SERVICE_AUDIENCE = "api://<CLIENT_ID>"` into `pims_hl7_transformer`:
 
 1. In `Integration-Hub-Terraform`, edit `environments/app-platform-<env>.tfvars`:
+   ```hcl
+   deploy_lookup_service         = true
+   lookup_service_auth_disabled  = true
+   lookup_service_auth_client_id = "<CLIENT_ID>"
+
+   # Optional overrides (defaults already match api://<CLIENT_ID> & current deployment tenant):
+   # lookup_service_auth_tenant_id            = "<TENANT_ID>"
+   # lookup_service_auth_audience             = "api://<verified-domain>/uks-<env>-lookup-service-ca"
+   # lookup_service_easy_auth_kv_secret_name  = "lookup-service-easy-auth-client-secret"
+   ```
+2. Run `terraform plan` and confirm:
+   - **Only** `pims_hl7_transformer` updates in place (receiving `LOOKUP_SERVICE_AUDIENCE = "api://<CLIENT_ID>"`).
+   - `lookup_service` stays unchanged in Phase 1.25 unauthenticated mode.
+3. Run `terraform apply`.
+4. **Verify before proceeding to Apply 2:**
+   - Wait for the new `pims_hl7_transformer` revision to reach `Running` / `100%` traffic and confirm older unauthenticated revisions are deactivated:
+     ```bash
+     az containerapp revision list \
+       -g "<APP_RG>" -n "uks-<env>-pims-hl7transformer-ca" \
+       --query "[].{name:name, active:properties.active, traffic:properties.trafficWeight, status:properties.runningState}" \
+       -o table
+     ```
+   - Send a PIMS test message (or confirm live traffic) and verify `pims_hl7_transformer` logs show **no** `Failed to acquire Entra bearer token` or `LookupBackendError` messages. This proves Managed Identity token acquisition for `api://<CLIENT_ID>/.default` works end-to-end before enforcing auth on `lookup_service`.
+
+### 8.2 Apply 2 — Enforce Entra Auth & Easy Auth on `lookup_service`
+
+Now that every active `pims_hl7_transformer` revision is already sending valid bearer tokens with `Lookup.Reader`:
+
+1. In `environments/app-platform-<env>.tfvars`, flip `lookup_service_auth_disabled` to `false`:
    ```hcl
    deploy_lookup_service         = true
    lookup_service_auth_disabled  = false
    lookup_service_auth_client_id = "<CLIENT_ID>"
 
-   # Optional — defaults already match standard naming & current deployment tenant:
-   # lookup_service_auth_tenant_id            = "<TENANT_ID>"
-   # lookup_service_auth_audience             = "api://uks-<env>-lookup-service-ca"
-   # lookup_service_easy_auth_kv_secret_name  = "lookup-service-easy-auth-client-secret"
    # Optional hardening for scripted admin bearer calls (App Registration + Azure CLI client ID):
    # lookup_service_auth_allowed_applications = ["<CLIENT_ID>", "04b07795-8ddb-461a-bbee-02f9e1bf7b46"]
    ```
-2. Run `terraform plan` (via PR / ADO pipeline) and verify the plan shows **only** the expected in-place changes:
+2. Run `terraform plan` and verify the plan shows **only** the expected changes:
    - **Create:** `azurerm_role_assignment.lookup_service_easy_auth_kv_secret_user[0]` (`Key Vault Secrets User` scoped only to `.../secrets/lookup-service-easy-auth-client-secret` for `lookup_service_mi`).
    - **Create:** `module.container_app_lookup_service.azapi_resource.auth_config[0]` (`Microsoft.App/containerApps/authConfigs@2024-03-01`, `name = "current"`, `excludedPaths = ["/api/v1/lookup*", "/health/*"]`).
    - **Update in place:** `module.container_app_lookup_service.azurerm_container_app.main[0]` — removes `LOOKUP_AUTH_DISABLED` / `LOOKUP_AUTH_DISABLED_ACK`, adds `LOOKUP_AUTH_TENANT_ID` & `LOOKUP_AUTH_AUDIENCE`, and attaches the Key Vault secret `microsoft-provider-authentication-secret`.
-   - **Update in place:** `module.container_apps_pims_to_mpi["pims_hl7_transformer"].azurerm_container_app.main[0]` — sets `LOOKUP_SERVICE_URL` and `LOOKUP_SERVICE_AUDIENCE = "api://uks-<env>-lookup-service-ca"`.
+   - **Unchanged:** `pims_hl7_transformer` (already sending bearer tokens from Apply 1).
    - **Confirm:** **0 destroys** on Container Apps or Cosmos DB.
 3. Run `terraform apply`.
 
@@ -266,7 +299,7 @@ Run these checks from inside the DHCW VNet (VPN / jump box). Use a private/incog
 | 8 | RBAC enforcement (Editor) | As `Lookup.Editor`, upload a test CSV | Upload succeeds; **Last upload** records your username (not `unauthenticated`) |
 | 9 | Sign-out | Open `https://<FQDN>/.auth/logout`, then revisit `/` | Session cleared; redirects back to Entra sign-in |
 | 10 | Machine bearer token (PIMS MI) | Send a PIMS ADT test message through `pims-to-mpi` in `<ENV>` | PID.8 / 16 / 22 / 32 enriched end-to-end; `pims_hl7_transformer` logs show **no** `401` / `403` / `LookupBackendError` |
-| 11 | Token hygiene in logs | Search Log Analytics / App Insights for `Bearer ` in `pims_hl7_transformer` and `lookup_service` | **0 matches** (tokens and keys are never logged) |
+| 11 | Token & key hygiene in logs | Search Log Analytics / App Insights for `Bearer ` or lookup key query strings in `pims_hl7_transformer` and `lookup_service` | **0 matches** (tokens and keys are never logged, including on `urllib3` retries) |
 | 12 | No Terraform drift | Re-run `terraform plan` after apply | `No changes. Your infrastructure matches the configuration.` |
 
 > **Important check on #4 (`excludedPaths` wildcard):** If `curl` to `/api/v1/lookup/...` returns `302` instead of `401` JSON, Azure's `authConfigs@2024-03-01` API version did not honour the trailing `*` wildcard on `/api/v1/lookup*`. Update `excluded_paths` in `components/app-platform/lookup_service.tf` (e.g. `["/api/v1/lookup/*", "/health/*"]`) and re-apply.
@@ -280,12 +313,15 @@ Run these checks from inside the DHCW VNet (VPN / jump box). Use a private/incog
 Because Terraform binds an **unversioned** Key Vault secret URI (`https://<KV_NAME>.vault.azure.net/secrets/lookup-service-easy-auth-client-secret`):
 
 1. Create a **new** client secret on `Integration Hub Lookup Service (<ENV>)` in Entra ID (keep the old secret active until verified).
-2. Write the new secret value as a new version in Key Vault:
+2. Write the new secret value as a new version in Key Vault without printing it or storing it in shell history:
    ```bash
+   read -r -s -p "New Easy Auth client secret: " EASY_AUTH_SECRET && echo
    az keyvault secret set \
      --vault-name "<KV_NAME>" \
      --name "lookup-service-easy-auth-client-secret" \
-     --value "<NEW_CLIENT_SECRET_VALUE>"
+     --value "$EASY_AUTH_SECRET" \
+     --output none
+   unset EASY_AUTH_SECRET
    ```
 3. Azure Container Apps automatically refreshes unversioned Key Vault secret references within ~30 minutes — or restart the active revision immediately to pick it up at once:
    ```bash
@@ -298,8 +334,8 @@ Because Terraform binds an **unversioned** Key Vault secret URI (`https://<KV_NA
 ### 10.2 Onboarding Additional Transformer Callers (Phase 2+)
 
 For every future transformer (`hl7_chemo_transformer`, `hl7_phw_transformer`, etc.):
-1. Repeat **Section 6.1** with the new transformer's Container App name to assign `Lookup.Reader` to its Managed Identity.
-2. Add `LOOKUP_SERVICE_URL` and `LOOKUP_SERVICE_AUDIENCE` (gated by `local.lookup_service_auth_enabled`) to its Container App definition in `Integration-Hub-Terraform`.
+1. Repeat **Section 6.1** with the new transformer's Container App name to assign `Lookup.Reader` to its Managed Identity via `POST .../appRoleAssignedTo`.
+2. Add `LOOKUP_SERVICE_URL` and `LOOKUP_SERVICE_AUDIENCE` (bound to `local.lookup_service_caller_audience`) to its Container App definition in `Integration-Hub-Terraform`.
 
 ---
 
@@ -314,17 +350,18 @@ For every future transformer (`hl7_chemo_transformer`, `hl7_phw_transformer`, et
 | `AADSTS50105` user not assigned | Expected when "Assignment required = Yes" and user has no role | Add user's Entra group to a `Lookup.*` role (Step 4.2) |
 | Infinite redirect loop on GUI login | `requireHttps` / `forwardProxy.convention` missing | Verify `auth_config` applied cleanly via Check #1 |
 | `/api/v1/lookup/...` returns `302` instead of `401` JSON | `excludedPaths` wildcard not matched | Check `az containerapp auth show` (Check #1) and see note under Check #4 |
-| `pims_hl7_transformer` gets `401` from `lookup_service` | Wrong `LOOKUP_SERVICE_AUDIENCE` or `LOOKUP_AUTH_TENANT_ID` mismatch | Confirm `LOOKUP_SERVICE_AUDIENCE` matches App ID URI (`api://uks-<env>-lookup-service-ca`) on both apps |
-| `pims_hl7_transformer` gets `403` from `lookup_service` | `pims_hl7_transformer` MI missing `Lookup.Reader` role assignment | Re-run Step 4.1; allow up to 5 minutes for Entra token refresh (or restart `pims_hl7_transformer` revision to clear cached token) |
+| `pims_hl7_transformer` gets `401` from `lookup_service` | Wrong `LOOKUP_SERVICE_AUDIENCE` or `LOOKUP_AUTH_TENANT_ID` mismatch | Confirm `LOOKUP_SERVICE_AUDIENCE` matches App ID URI (`api://<CLIENT_ID>`) on both apps |
+| `pims_hl7_transformer` gets `403` from `lookup_service` | `pims_hl7_transformer` MI missing `Lookup.Reader` role assignment | Re-run Step 4.1 (`POST .../appRoleAssignedTo`); allow up to 5 minutes for Entra token refresh (or restart `pims_hl7_transformer` revision to clear cached token) |
 
 ### Fast Rollback (DEV / TST Only)
 
-If cutover fails in DEV or TST and you need to restore Phase 1.25 unauthenticated mode immediately:
+If Apply 2 fails in DEV or TST and you need to restore Phase 1.25 unauthenticated mode immediately:
 
 1. In `Integration-Hub-Terraform/environments/app-platform-<env>.tfvars`, set:
    ```hcl
    lookup_service_auth_disabled = true
    ```
+   *(Optionally remove `lookup_service_auth_client_id` as well if you also want `pims_hl7_transformer` to stop requesting bearer tokens; leaving it set is also safe because unauthenticated `lookup_service` ignores incoming `Authorization` headers.)*
 2. Run `terraform apply`.
-   - Terraform automatically removes `azapi_resource.auth_config`, removes the Key Vault secret reference, restores `LOOKUP_AUTH_DISABLED=true` + `LOOKUP_AUTH_DISABLED_ACK` on `lookup_service`, and clears `LOOKUP_SERVICE_AUDIENCE` on `pims_hl7_transformer` in one step.
+   - Terraform automatically removes `azapi_resource.auth_config`, removes the Key Vault secret reference, and restores `LOOKUP_AUTH_DISABLED=true` + `LOOKUP_AUTH_DISABLED_ACK` on `lookup_service`.
 3. No Entra or Key Vault cleanup is required — leave the App Registration and Key Vault secret ready for the next cutover attempt.
