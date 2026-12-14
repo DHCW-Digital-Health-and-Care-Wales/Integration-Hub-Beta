@@ -19,6 +19,7 @@ from rest_sender.errors import (
     DeliveryError,
     PermanentDeliveryError,
     TransientDeliveryError,
+    UnconfirmedDeliveryError,
 )
 from rest_sender.rest_sender_client import RestSenderClient
 
@@ -109,10 +110,12 @@ class FhirSenderPlugin(ServicePlugin):
             outcome = f"✗  Rejected by Promptly → DEAD-LETTER ('PromptlyRejected')\n   {exc}"
         except AuthorizationDeliveryError as exc:
             outcome = f"✗  Authorisation failure → ALERT + ABANDON (message stays queued)\n   {exc}"
+        except UnconfirmedDeliveryError as exc:
+            outcome = f"✗  Accepted but not confirmed → DEAD-LETTER ('PromptlyUnconfirmed'), not resent\n   {exc}"
         except TransientDeliveryError as exc:
             if not traffic:
                 return self._not_reachable(url, exc)
-            outcome = f"✗  Not confirmed after retries → ABANDON (redelivered later)\n   {exc}"
+            outcome = f"✗  Not accepted after retries → ABANDON (redelivered later)\n   {exc}"
         except DeliveryError as exc:
             outcome = f"✗  {type(exc).__name__}: {exc}"
 

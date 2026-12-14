@@ -4,9 +4,12 @@ Profiles:
   - ``fhir_async``  : Promptly FHIR ``$process-message`` asynchronous pattern (POST -> 202 Accepted
                       with a status URL -> poll GET until processing completes). Supports both the
                       IG form (``Content-Location`` header + bare ``OperationOutcome``) and
-                      Promptly's staging deviations (``statusUrl`` in the 202 JSON body + status
-                      wrapper with ``status``, ``details.currentStage``, and
-                      ``details.operationOutcome``).
+                      Promptly's status wrapper (``statusUrl`` in the 202 JSON body + ``status``,
+                      ``details.currentStage``, and ``details.operationOutcome``). Status
+                      ``VALIDATED`` counts as delivered. After a 202 the bundle is never resent
+                      (Promptly treats each submission as a new message): if the outcome cannot be
+                      confirmed, ``UnconfirmedDeliveryError`` is raised. Polls are at least
+                      ``poll_interval_seconds`` apart (Promptly asks for no more than one per 10s).
   - ``cdr_hl7_b64`` : NHS Wales Apigee CDR HL7v2 ingestion (base64-encoded UTF-8 ER7 wrapped in
                       ``{"message": {"data": "..."}}`` -> synchronous 200/201 JSON response
                       containing a Google Cloud Healthcare ``Message`` resource ``name``).
@@ -34,6 +37,7 @@ from rest_sender.errors import (
     AuthorizationDeliveryError,
     PermanentDeliveryError,
     TransientDeliveryError,
+    UnconfirmedDeliveryError,
 )
 
 logger = logging.getLogger(__name__)
@@ -43,6 +47,10 @@ APP_JSON = "application/json"
 MAX_DETAIL_LENGTH = 500
 ERROR_SEVERITIES = {"error", "fatal"}
 COMPLETE_STAGE = "COMPLETE"
+# Promptly: passed validation and accepted for integration. Its onward integration may sit in the
+# INTEGRATION stage, so this (not COMPLETE) is our delivered point.
+VALIDATED_STATUS = "VALIDATED"
+DEFAULT_POLL_INTERVAL_SECONDS = 10.0
 
 
 class RestSenderClient:
@@ -55,7 +63,7 @@ class RestSenderClient:
         max_attempts: int = 3,
         backoff_seconds: float = 2.0,
         max_retry_after_seconds: float = 60.0,
-        poll_interval_seconds: float = 5.0,
+        poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS,
         poll_timeout_seconds: float = 120.0,
         allow_insecure_http: bool = False,
         session: requests.Session | None = None,
@@ -95,14 +103,22 @@ class RestSenderClient:
 
         Raises:
             PermanentDeliveryError: rejected by target; do not retry.
-            AuthorizationDeliveryError: credentials rejected.
-            TransientDeliveryError: delivery could not be confirmed.
+            AuthorizationDeliveryError: credentials rejected before the message was accepted.
+            TransientDeliveryError: the message was not accepted; safe to resend.
+            UnconfirmedDeliveryError: accepted (202) but the outcome is unknown; never resend.
         """
         response = self._request("POST", self.endpoint_url, data=bundle_json.encode("utf-8"), media_type=FHIR_JSON)
 
         if response.status_code == 202:
-            logger.info("Promptly accepted message — traceId: %s", _body_field(response, "traceId") or "n/a")
-            self._poll(self._resolve_status_url(response))
+            trace_id = _body_field(response, "traceId") or "n/a"
+            logger.info("Promptly accepted message — traceId: %s", trace_id)
+            status_url = ""
+            try:
+                status_url = self._resolve_status_url(response)
+                self._poll(status_url)
+            except (TransientDeliveryError, AuthorizationDeliveryError) as exc:
+                raise UnconfirmedDeliveryError(trace_id, status_url or "n/a", str(exc)) from exc
+            logger.info("Promptly confirmed message — traceId: %s", trace_id)
         elif response.status_code == 200:
             if not self._check_outcome(response):
                 raise TransientDeliveryError("200 response reported processing still in progress")
@@ -184,8 +200,9 @@ class RestSenderClient:
             elif response.status_code != 202:
                 self._raise_for_status(response)
 
-            delay = self._retry_after_seconds(response) or self._poll_interval_seconds
-            delay = min(delay, self._max_retry_after_seconds)
+            # Retry-After can lengthen the wait but never shorten it below the poll interval.
+            delay = max(self._retry_after_seconds(response) or 0.0, self._poll_interval_seconds)
+            delay = min(delay, max(self._max_retry_after_seconds, self._poll_interval_seconds))
             if self._monotonic() + delay > deadline:
                 raise TransientDeliveryError(
                     f"Processing not complete after {self._poll_timeout_seconds:.0f}s "
@@ -311,17 +328,21 @@ class RestSenderClient:
         details = body.get("details")
         if not isinstance(details, dict) or "currentStage" not in details:
             raise TransientDeliveryError("200 response did not contain an OperationOutcome")
-        if details.get("currentStage") != COMPLETE_STAGE:
-            logger.debug("Promptly status %s, stage %s", body.get("status"), details.get("currentStage"))
-            return False
 
         outcome = details.get("operationOutcome")
         status = str(body.get("status") or "")
+        stage = details.get("currentStage")
         trace = f"traceId {body.get('traceId', 'n/a')}"
         if isinstance(outcome, dict) and _has_error_issue(outcome):
             raise PermanentDeliveryError(response.status_code, f"{status} ({trace}): {_summarise_body(outcome)}")
         if "FAIL" in status.upper():
             raise PermanentDeliveryError(response.status_code, f"{status} ({trace}): {body.get('message', '')}")
+        if status.upper() == VALIDATED_STATUS:
+            logger.info("Promptly validated message (%s, stage %s)", trace, stage)
+            return True
+        if stage != COMPLETE_STAGE:
+            logger.debug("Promptly status %s, stage %s", status, stage)
+            return False
         if not isinstance(outcome, dict):
             raise TransientDeliveryError(f"Processing completed with status {status!r} but no OperationOutcome")
         return True

@@ -141,7 +141,7 @@ class AppConfig:
                 ("REST_MAX_RETRY_AFTER_SECONDS", "FHIR_MAX_RETRY_AFTER_SECONDS"), 60.0, float
             ),
             poll_interval_seconds=_read_positive_number_any(
-                ("REST_POLL_INTERVAL_SECONDS", "FHIR_POLL_INTERVAL_SECONDS"), 5.0, float
+                ("REST_POLL_INTERVAL_SECONDS", "FHIR_POLL_INTERVAL_SECONDS"), 10.0, float
             ),
             poll_timeout_seconds=_read_positive_number_any(
                 ("REST_POLL_TIMEOUT_SECONDS", "FHIR_POLL_TIMEOUT_SECONDS"), 120.0, float
