@@ -4,6 +4,7 @@ The application maps each category to a Service Bus outcome:
   - PermanentDeliveryError      -> dead-letter (retrying cannot help)
   - AuthorizationDeliveryError  -> alert, abandon (fix credentials, then redrive)
   - TransientDeliveryError      -> abandon (retries already exhausted in the client)
+  - UnconfirmedDeliveryError    -> dead-letter (target accepted the message; resending would duplicate it)
 """
 from __future__ import annotations
 
@@ -31,4 +32,18 @@ class AuthorizationDeliveryError(DeliveryError):
 
 
 class TransientDeliveryError(DeliveryError):
-    """Delivery could not be confirmed (network, 429/5xx, or polling timeout) after all attempts."""
+    """Delivery failed before the target accepted the message (network, 429/5xx) after all attempts."""
+
+
+class UnconfirmedDeliveryError(DeliveryError):
+    """Target accepted the message (202) but its outcome could not be confirmed.
+
+    Promptly treats every submission as a new message, so this must never be retried by resending;
+    the traceId and status URL let an operator check the outcome before any deliberate redrive.
+    """
+
+    def __init__(self, trace_id: str, status_url: str, detail: str) -> None:
+        super().__init__(f"Accepted but unconfirmed (traceId {trace_id}, statusUrl {status_url}): {detail}")
+        self.trace_id = trace_id
+        self.status_url = status_url
+        self.detail = detail

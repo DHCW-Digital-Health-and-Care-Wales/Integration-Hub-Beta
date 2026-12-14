@@ -9,6 +9,8 @@ Outcome mapping per message:
   - permanent rejection / bad body -> dead-letter (400, 404, 409, 422, error OperationOutcome, invalid payload)
   - 401 / 403                      -> alert and abandon (no blind retry; redrive once credentials are fixed)
   - transient failure (retries exhausted in the client) -> abandon, so Service Bus redelivers later
+  - accepted (202) but outcome unconfirmed -> dead-letter with traceId + statusUrl (never resent:
+    Promptly treats each submission as a new message)
 """
 from __future__ import annotations
 
@@ -48,6 +50,7 @@ from rest_sender.errors import (
     AuthorizationDeliveryError,
     PermanentDeliveryError,
     TransientDeliveryError,
+    UnconfirmedDeliveryError,
 )
 from rest_sender.rest_sender_client import RestSenderClient
 
@@ -58,6 +61,7 @@ logging.getLogger("azure").setLevel(azure_log_level)
 logger = logging.getLogger(__name__)
 
 MAX_DEAD_LETTER_DESCRIPTION = 1000
+UNCONFIRMED_REASON = "PromptlyUnconfirmed"
 
 
 def _build_auth(app_config: AppConfig) -> AuthProvider:
@@ -247,6 +251,22 @@ def _process_message(
             correlation_id=correlation_id,
         )
         raise DeadLetterMessage(rejected_reason, str(exc)[:MAX_DEAD_LETTER_DESCRIPTION]) from exc
+    except UnconfirmedDeliveryError as exc:
+        logger.error(
+            "%s accepted message but outcome is unconfirmed — CorrelationId: %s, traceId: %s, statusUrl: %s: %s",
+            target_label,
+            meta["correlation_id"],
+            exc.trace_id,
+            exc.status_url,
+            exc.detail,
+        )
+        event_logger.log_message_failed(
+            message_body,
+            str(exc),
+            f"{target_label} accepted the message but the outcome is unconfirmed — dead-lettered, not resent",
+            correlation_id=correlation_id,
+        )
+        raise DeadLetterMessage(UNCONFIRMED_REASON, str(exc)[:MAX_DEAD_LETTER_DESCRIPTION]) from exc
     except AuthorizationDeliveryError as exc:
         logger.error("ALERT: %s credential/authorisation failure — %s", target_label, exc)
         event_logger.log_message_failed(
