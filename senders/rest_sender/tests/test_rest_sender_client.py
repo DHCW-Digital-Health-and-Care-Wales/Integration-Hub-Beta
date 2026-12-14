@@ -12,6 +12,7 @@ from rest_sender.errors import (
     AuthorizationDeliveryError,
     PermanentDeliveryError,
     TransientDeliveryError,
+    UnconfirmedDeliveryError,
 )
 from rest_sender.rest_sender_client import RestSenderClient
 from rest_sender.rest_sender_client import logger as client_logger
@@ -117,10 +118,12 @@ class RestSenderClientFhirTests(unittest.TestCase):
             self._client().send_bundle(BUNDLE)
         self.assertEqual(self.session.request.call_count, 1)
 
-    def test_missing_content_location_is_transient(self) -> None:
-        self.session.request.side_effect = [_response(202)]
-        with self.assertRaises(TransientDeliveryError):
+    def test_missing_status_url_after_202_is_unconfirmed(self) -> None:
+        self.session.request.side_effect = [_response(202, body={"traceId": "abc-123"})]
+        with self.assertRaises(UnconfirmedDeliveryError) as ctx:
             self._client().send_bundle(BUNDLE)
+        self.assertEqual(ctx.exception.trace_id, "abc-123")
+        self.assertEqual(self.session.request.call_count, 1)
 
     def test_status_url_from_body_is_used_when_header_missing(self) -> None:
         self.session.request.side_effect = [
@@ -167,13 +170,51 @@ class RestSenderClientFhirTests(unittest.TestCase):
         with self.assertRaises(PermanentDeliveryError):
             self._client().send_bundle(BUNDLE)
 
-    def test_promptly_wrapper_complete_without_outcome_is_transient(self) -> None:
+    def test_promptly_wrapper_complete_without_outcome_is_unconfirmed(self) -> None:
         self.session.request.side_effect = [
             _response(202, body={"statusUrl": STATUS}),
             _response(200, body=_wrapper("COMPLETED", "COMPLETE", None)),
         ]
-        with self.assertRaises(TransientDeliveryError):
+        with self.assertRaises(UnconfirmedDeliveryError):
             self._client().send_bundle(BUNDLE)
+
+    def test_validated_is_delivered_without_waiting_for_complete(self) -> None:
+        # Promptly: VALIDATED = accepted for integration; INTEGRATION may not reach COMPLETE for a long time.
+        self.session.request.side_effect = [
+            _response(202, body={"traceId": "abc-123", "statusUrl": STATUS}),
+            _response(200, body=_wrapper("PROCESSING", "VALIDATION", None)),
+            _response(200, body=_wrapper("VALIDATED", "INTEGRATION", None)),
+        ]
+        self._client().send_bundle(BUNDLE)
+        self.assertEqual(self.session.request.call_count, 3)
+
+    def test_validation_failed_before_complete_is_permanent(self) -> None:
+        self.session.request.side_effect = [
+            _response(202, body={"statusUrl": STATUS}),
+            _response(200, body=_wrapper("VALIDATION_FAILED", "VALIDATION", None)),
+        ]
+        with self.assertRaises(PermanentDeliveryError):
+            self._client().send_bundle(BUNDLE)
+
+    def test_server_errors_while_polling_are_unconfirmed_and_never_resend(self) -> None:
+        self.session.request.side_effect = [
+            _response(202, body={"traceId": "abc-123", "statusUrl": STATUS}),
+        ] + [_response(503) for _ in range(3)]
+        with self.assertRaises(UnconfirmedDeliveryError) as ctx:
+            self._client(max_attempts=3).send_bundle(BUNDLE)
+        self.assertEqual(ctx.exception.trace_id, "abc-123")
+        self.assertEqual(ctx.exception.status_url, STATUS)
+        posts = [c for c in self.session.request.call_args_list if c.args[0] == "POST"]
+        self.assertEqual(len(posts), 1)
+
+    def test_short_retry_after_cannot_poll_faster_than_interval(self) -> None:
+        self.session.request.side_effect = [
+            _response(202, body={"statusUrl": STATUS}),
+            _response(202, {"Retry-After": "2"}),
+            _response(200, body=_wrapper("VALIDATED", "INTEGRATION", None)),
+        ]
+        self._client().send_bundle(BUNDLE)
+        self.assertEqual(self.sleeps, [10.0])
 
     def test_error_outcome_on_200_is_permanent(self) -> None:
         self.session.request.side_effect = [
@@ -191,9 +232,9 @@ class RestSenderClientFhirTests(unittest.TestCase):
                 with self.assertRaises(TransientDeliveryError):
                     self._client().send_bundle(BUNDLE)
 
-    def test_polled_200_without_operation_outcome_is_transient(self) -> None:
+    def test_polled_200_without_operation_outcome_is_unconfirmed(self) -> None:
         self.session.request.side_effect = [_response(202, {"Content-Location": STATUS}), _response(200)]
-        with self.assertRaises(TransientDeliveryError):
+        with self.assertRaises(UnconfirmedDeliveryError):
             self._client().send_bundle(BUNDLE)
 
     def test_poll_retry_wait_cannot_outlast_polling_deadline(self) -> None:
@@ -201,7 +242,7 @@ class RestSenderClientFhirTests(unittest.TestCase):
             _response(202, {"Content-Location": STATUS}),
             _response(429, {"Retry-After": "60"}),
         ]
-        with self.assertRaises(TransientDeliveryError):
+        with self.assertRaises(UnconfirmedDeliveryError):
             self._client(poll_timeout_seconds=10).send_bundle(BUNDLE)
         self.assertEqual(self.sleeps, [])
 
@@ -217,8 +258,10 @@ class RestSenderClientFhirTests(unittest.TestCase):
         self.session.request.side_effect = [_response(202, {"Content-Location": STATUS})] + [
             _response(202, {"Retry-After": "30"}) for _ in range(10)
         ]
-        with self.assertRaises(TransientDeliveryError):
+        with self.assertRaises(UnconfirmedDeliveryError):
             self._client(poll_timeout_seconds=60).send_bundle(BUNDLE)
+        posts = [c for c in self.session.request.call_args_list if c.args[0] == "POST"]
+        self.assertEqual(len(posts), 1)
 
     def test_400_409_and_404_are_not_retried(self) -> None:
         for status in (400, 404, 409):

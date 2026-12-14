@@ -7,7 +7,9 @@ Outbound HTTP/REST sender for Integration Hub. Supports consuming from either a 
 - **`fhir_async`** (default) — Promptly FHIR R4 `$process-message` asynchronous pattern
   (`POST` -> `202 Accepted` + status URL via `Content-Location` header or `statusUrl` JSON body
   field -> poll `GET` until `200` with either a bare `OperationOutcome` or Promptly's status
-  wrapper `status` / `details.currentStage` / `details.operationOutcome`).
+  wrapper `status` / `details.currentStage` / `details.operationOutcome`). Wrapper `status` of
+  `VALIDATED` counts as delivered (Promptly has accepted it for integration). Once a `202` is
+  received the bundle is **never re-POSTed**: Promptly treats every submission as a new message.
 - **`cdr_hl7_b64`** — NHS Wales Apigee CDR HL7v2 ingestion (`POST` UTF-8 ER7 base64-encoded inside
   `{"message": {"data": "..."}}` -> synchronous `200 OK` Google Cloud Healthcare `Message` JSON).
 
@@ -24,11 +26,13 @@ Outbound HTTP/REST sender for Integration Hub. Supports consuming from either a 
 | Result | Behaviour |
 |---|---|
 | `200`/`201` (CDR with non-empty `name`) or `200`/`202` -> `200` non-error OperationOutcome (FHIR) | Message completed |
+| `202` -> poll returns wrapper `status` `VALIDATED` (any `currentStage`) | Message completed |
+| `202` -> outcome unconfirmed (poll timeout, poll 5xx/network/auth failure, no status URL) | Not resent; dead-lettered as `PromptlyUnconfirmed` with `traceId` + `statusUrl` for manual follow-up |
 | `400`, `404`, `409`, `422`, any other 4xx, or error/fatal OperationOutcome | Not retried; message dead-lettered |
 | `401` | OAuth2 modes: one retry with a fresh token; otherwise treated as `403` |
 | `401` / `403` | `ALERT` logged, not retried; message abandoned (redrive after fixing credentials) |
 | `429` | Retried after `Retry-After` (capped by `REST_MAX_RETRY_AFTER_SECONDS`) |
-| `5xx`, network error, timeout | Exponential backoff up to `REST_MAX_ATTEMPTS`, then logged as failed and abandoned |
+| `5xx`, network error, timeout (before the target accepts the message) | Exponential backoff up to `REST_MAX_ATTEMPTS`, then logged as failed and abandoned |
 | Invalid payload (`fhir_async`: non-message Bundle; `cdr_hl7_b64`: missing `MSH\|`) | Dead-lettered without a request |
 
 Safeguards: HTTPS is required (plain HTTP only with `REST_ALLOW_INSECURE_HTTP=true`, for local mocks);
@@ -55,7 +59,7 @@ Canonical `REST_*` names take precedence; legacy `FHIR_*` names are accepted as 
 | `REST_MAX_ATTEMPTS` | `3` | No | Attempts per request for 429/5xx/network errors |
 | `REST_BACKOFF_SECONDS` | `2` | No | Initial backoff (doubles each attempt) |
 | `REST_MAX_RETRY_AFTER_SECONDS` | `60` | No | Cap on `Retry-After` waits |
-| `REST_POLL_INTERVAL_SECONDS` / `REST_POLL_TIMEOUT_SECONDS` | `5` / `120` | No | `fhir_async` polling settings |
+| `REST_POLL_INTERVAL_SECONDS` / `REST_POLL_TIMEOUT_SECONDS` | `10` / `120` | No | `fhir_async` polling: minimum gap between polls (a `Retry-After` can lengthen but not shorten it; Promptly asks for ≥ 10 s) / total polling budget |
 | `REST_ALLOW_INSECURE_HTTP` | `false` | No | Local development only |
 | `INGRESS_QUEUE_NAME` | — | Either queue or topic+sub | Service Bus queue to consume from |
 | `INGRESS_TOPIC_NAME` + `INGRESS_SUBSCRIPTION_NAME` | — | Either queue or topic+sub | Service Bus topic + subscription to consume from |

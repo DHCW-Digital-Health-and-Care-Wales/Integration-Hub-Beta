@@ -9,6 +9,7 @@ from rest_sender.errors import (
     AuthorizationDeliveryError,
     PermanentDeliveryError,
     TransientDeliveryError,
+    UnconfirmedDeliveryError,
 )
 
 VALID_BUNDLE = '{"resourceType":"Bundle","type":"message","entry":[]}'
@@ -66,6 +67,17 @@ class ProcessMessageTests(unittest.TestCase):
         self.client.send.side_effect = TransientDeliveryError("gave up")
         self.assertFalse(self._process())
         self.event_logger.log_message_failed.assert_called_once()
+
+    def test_unconfirmed_delivery_is_dead_lettered_not_abandoned(self) -> None:
+        # Abandoning would redeliver and resend, and Promptly counts every submission as a new message.
+        self.client.send.side_effect = UnconfirmedDeliveryError("trace-1", "https://p.test/status/1", "timed out")
+        with self.assertRaises(DeadLetterMessage) as ctx:
+            self._process()
+        self.assertEqual(ctx.exception.reason, "PromptlyUnconfirmed")
+        self.assertIn("trace-1", ctx.exception.description)
+        self.assertIn("https://p.test/status/1", ctx.exception.description)
+        self.event_logger.log_message_failed.assert_called_once()
+        self.metric_sender.send_message_sent_metric.assert_not_called()
 
     def test_cdr_profile_delivers_valid_hl7_and_dead_letters_invalid(self) -> None:
         self.client.profile = PROFILE_CDR_HL7_B64
