@@ -163,17 +163,52 @@
       }
 
       // Detail card header DLQ badge (only present on flows page)
+      const pre = flow.pre_queue || {};
+      const post = flow.post_queue || {};
+      const topic = flow.topic_summary || {};
+      const postTopic = flow.post_topic_summary || {};
+      const subActive = (flow.subscriptions || []).reduce((s, q) => s + (q.active || 0), 0);
+      const subDlq = (flow.subscriptions || []).reduce((s, q) => s + (q.dlq || 0), 0);
+      const totalActive = (pre.active || 0) + (post.active || 0) + (topic.active || 0) + (postTopic.active || 0) + subActive;
+      const totalDlq = (pre.dlq || 0) + (post.dlq || 0) + (topic.dlq || 0) + (postTopic.dlq || 0) + subDlq;
+
       const headerDlq = card.querySelector("[data-flow-header-dlq]");
       if (headerDlq) {
-        const pre = flow.pre_queue || {};
-        const post = flow.post_queue || {};
-        const topic = flow.topic_summary || {};
-        const postTopic = flow.post_topic_summary || {};
-        const subDlq = (flow.subscriptions || []).reduce((s, q) => s + (q.dlq || 0), 0);
-        const totalDlq = (pre.dlq || 0) + (post.dlq || 0) + (topic.dlq || 0) + (postTopic.dlq || 0) + subDlq;
         headerDlq.style.display = totalDlq > 0 ? "" : "none";
         const countEl = headerDlq.querySelector("[data-flow-header-dlq-count]");
         if (countEl) animateCounter(countEl, totalDlq);
+      }
+
+      // Collapsible flow group header (one per flow on flows page)
+      const group = card.closest(".flow-group");
+      if (group) {
+        const health = healthClass(flow.health);
+        const groupDot = group.querySelector("[data-group-health-dot]");
+        if (groupDot) {
+          groupDot.classList.remove("healthy", "warning", "critical", "unknown");
+          groupDot.classList.add(health);
+        }
+        const groupBadge = group.querySelector("[data-group-health-badge]");
+        if (groupBadge) {
+          groupBadge.classList.remove("healthy", "warning", "critical", "unknown");
+          groupBadge.classList.add(health);
+          groupBadge.textContent = health.toUpperCase();
+        }
+        const groupActive = group.querySelector("[data-group-active]");
+        if (groupActive) {
+          animateCounter(groupActive, totalActive);
+          groupActive.style.color = totalActive >= CRIT_THRESHOLD
+            ? "var(--accent-red)"
+            : totalActive >= WARN_THRESHOLD
+              ? "var(--accent-amber)"
+              : "";
+        }
+        const groupDlq = group.querySelector("[data-group-dlq]");
+        if (groupDlq) {
+          groupDlq.style.display = totalDlq > 0 ? "" : "none";
+          const groupDlqCount = groupDlq.querySelector("[data-group-dlq-count]");
+          if (groupDlqCount) animateCounter(groupDlqCount, totalDlq);
+        }
       }
 
       // Detail card pipeline nodes and metric cards (only present on flows page)
@@ -764,8 +799,11 @@
     // Persist to sessionStorage
     try {
       const states = JSON.parse(sessionStorage.getItem("flowGroupStates") || "{}");
-      states[groupEl.dataset.source] = expanded;
-      sessionStorage.setItem("flowGroupStates", JSON.stringify(states));
+      const groupKey = groupEl.dataset.groupId || groupEl.dataset.source;
+      if (groupKey) {
+        states[groupKey] = expanded;
+        sessionStorage.setItem("flowGroupStates", JSON.stringify(states));
+      }
     } catch (_) { /* ignore */ }
   }
 
@@ -788,8 +826,8 @@
     try {
       const states = JSON.parse(sessionStorage.getItem("flowGroupStates") || "{}");
       document.querySelectorAll(".flow-group").forEach((group) => {
-        const src = group.dataset.source;
-        if (src in states) setGroupExpanded(group, states[src]);
+        const groupKey = group.dataset.groupId || group.dataset.source;
+        if (groupKey && groupKey in states) setGroupExpanded(group, states[groupKey]);
       });
     } catch (_) { /* ignore */ }
   })();
