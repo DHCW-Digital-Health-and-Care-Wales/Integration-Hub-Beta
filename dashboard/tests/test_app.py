@@ -1386,6 +1386,119 @@ class TestUIQuickWins:
         # Healthy flow stays in the compact chip strip, not the issue feed
         assert 'data-flow-id="phw-to-mpi"' in html
 
+    def test_overview_renders_top_summary_strip_above_needs_attention(self, client: FlaskClient) -> None:
+        fake_status = {
+            "refreshed_at": "2026-12-16T09:00:00+00:00",
+            "system_health": "critical",
+            "kpis": {
+                "total_active_messages": 75,
+                "total_dlq_messages": 3,
+                "exception_count_1h": 0,
+                "flows_healthy": 1,
+                "flows_warning": 0,
+                "flows_critical": 1,
+            },
+            "flows": [],
+            "queues": [
+                {
+                    "name": "pre-phw-transform",
+                    "active_message_count": 62,
+                    "dead_letter_message_count": 2,
+                    "scheduled_message_count": 1,
+                },
+                {
+                    "name": "pre-pims-transform",
+                    "active_message_count": 13,
+                    "dead_letter_message_count": 1,
+                    "scheduled_message_count": 0,
+                },
+                {
+                    "name": "post-phw-transform",
+                    "active_message_count": 0,
+                    "dead_letter_message_count": 0,
+                    "scheduled_message_count": 0,
+                },
+            ],
+            "topics": [],
+            "recent_exceptions": [],
+            "retry_delays": [],
+            "retry_delay_kpis": {"flows_over_1m": 0, "flows_reporting": 0},
+        }
+        fake_alarm1 = [{"id": "r1", "status": "healthy"}, {"id": "r2", "status": "paused"}]
+        fake_alarm2 = [{"id": "r3", "status": "suppressed"}]
+        fake_alarm3 = [{"id": "r4", "status": "critical"}]
+
+        with (
+            patch("dashboard.routes.pages.get_cached_status", return_value=fake_status),
+            patch(
+                "dashboard.routes.pages.cache.multi_cached_nowait",
+                return_value=(fake_alarm1, fake_alarm2, fake_alarm3, {"health_boards": [], "services": []}),
+            ),
+            patch("dashboard.routes.pages.cache.has_cached", return_value=True),
+        ):
+            response = client.get("/")
+
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        # Compact 3-card summary strip appears above Needs Attention
+        assert 'id="overview-summary-strip"' in html
+        assert html.index('id="overview-summary-strip"') < html.index('id="triage-feed-section"')
+        # Flows, Queues, and Alarms summary cards with live-update IDs
+        assert 'id="overview-flows-summary"' in html
+        assert 'id="overview-queues-summary"' in html
+        assert 'id="overview-alarms-summary"' in html
+        assert 'id="ov-queues-active"' in html
+        assert 'data-kpi="total_active_messages"' in html
+        assert 'id="ov-queues-alerts" class="ov-sum-num ov-sum-red">2<' in html
+        assert 'id="ov-queues-total" class="ov-sum-num">3<' in html
+        assert 'id="ov-alarms-critical" class="ov-sum-num ov-sum-red">1<' in html
+        assert 'id="ov-alarms-suppressed" class="ov-sum-num ov-sum-amber">1<' in html
+        assert 'id="ov-alarms-paused" class="ov-sum-num ov-sum-cyan">1<' in html
+        assert 'id="ov-alarm1-pill"' in html
+        assert 'id="ov-alarm2-pill"' in html
+        assert 'id="ov-alarm3-pill"' in html
+
+    def test_overview_summary_strip_shows_healthy_when_all_clear(self, client: FlaskClient) -> None:
+        fake_status = {
+            "refreshed_at": "2026-12-16T09:00:00+00:00",
+            "system_health": "healthy",
+            "kpis": {
+                "total_active_messages": 2,
+                "total_dlq_messages": 0,
+                "exception_count_1h": 0,
+                "flows_healthy": 1,
+                "flows_warning": 0,
+                "flows_critical": 0,
+            },
+            "flows": [],
+            "queues": [
+                {
+                    "name": "pre-phw-transform",
+                    "active_message_count": 2,
+                    "dead_letter_message_count": 0,
+                    "scheduled_message_count": 0,
+                },
+            ],
+            "topics": [],
+            "recent_exceptions": [],
+            "retry_delays": [],
+            "retry_delay_kpis": {"flows_over_1m": 0, "flows_reporting": 0},
+        }
+        with (
+            patch("dashboard.routes.pages.get_cached_status", return_value=fake_status),
+            patch(
+                "dashboard.routes.pages.cache.multi_cached_nowait",
+                return_value=([], [], [], {"health_boards": [], "services": []}),
+            ),
+            patch("dashboard.routes.pages.cache.has_cached", return_value=True),
+        ):
+            response = client.get("/")
+
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert 'id="overview-queues-summary" class="ov-sum-card ov-sum-card--healthy"' in html
+        assert 'id="ov-queues-alerts" class="ov-sum-num">0<' in html
+
     def test_api_status_includes_triage_payload(self, client: FlaskClient) -> None:
         with (
             patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
