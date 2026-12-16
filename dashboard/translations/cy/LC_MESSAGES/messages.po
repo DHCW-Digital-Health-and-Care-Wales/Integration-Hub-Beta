@@ -262,7 +262,7 @@ msgstr "Larwm 2 — Anweithgarwch Tuag Allan"
 
 #: dashboard/templates/alarm2.html:16
 msgid "Fires when no outgoing messages are sent within the configured inactivity threshold"
-msgstr "Yn tanio pan na anfonir unrhyw negeseuon tuag allan o fewn y trothwy anweithgarwch a ffurfweddwyd"
+msgstr "Yn tanio pan nad anfonir unrhyw negeseuon tuag allan o fewn y trothwy anweithgarwch a ffurfweddwyd"
 
 #: dashboard/templates/alarm2.html:36
 msgid "Log Analytics workspace is not configured — message counts cannot be retrieved."
@@ -416,8 +416,8 @@ msgstr ""
 #: dashboard/templates/alarm_flow_config.html:188
 msgid "Sends an email alert each time the alarm fires. Greyed out when email alerting is not configured for the dashboard."
 msgstr ""
-"Yn anfon rhybudd e-bost bob tro y mae’r larwm yn tanio. Mewn llwyd pan nad yw rhybuddion e-bost wedi’u ffurfweddu ar "
-"gyfer y dangosfwrdd."
+"Yn anfon rhybudd e-bost bob tro y mae’r larwm yn tanio. Wedi’i lwydo pan nad yw rhybuddion e-bost wedi’u ffurfweddu "
+"ar gyfer y dangosfwrdd."
 
 #: dashboard/templates/alarm_flow_config.html:190
 msgid "Out-of-hours email preference for this rule. Only available while Email is on; turning Email off clears it."
@@ -494,7 +494,7 @@ msgstr "Dewiswch lif i ffurfweddu ei larymau."
 #: dashboard/templates/alarm_flow_config.html:304
 msgid "is not a discovered flow and has no alarms yet. Add rules below — it will appear in the flow list once saved."
 msgstr ""
-"nid yw’n llif a ddarganfuwyd ac nid oes ganddo unrhyw larymau eto. Ychwanegwch reolau isod — bydd yn ymddangos yn "
+"— nid yw’n llif a ddarganfuwyd ac nid oes ganddo unrhyw larymau eto. Ychwanegwch reolau isod — bydd yn ymddangos yn "
 "rhestr y llifau ar ôl ei gadw."
 
 #: dashboard/templates/alarm_flow_config.html:326
@@ -547,7 +547,7 @@ msgstr "Trothwyon Anweithgarwch"
 
 #: dashboard/templates/alarm_flow_config.html:375 dashboard/templates/alarm_flow_config.html:389
 msgid "Alarm fires when no messages sent for longer than this threshold"
-msgstr "Mae’r larwm yn tanio pan na anfonir unrhyw negeseuon am fwy na’r trothwy hwn"
+msgstr "Mae’r larwm yn tanio pan nad anfonir unrhyw negeseuon am fwy na’r trothwy hwn"
 
 #: dashboard/templates/alarm_flow_config.html:400
 msgid "Fires when MESSAGE_FAILED events within the lookback window meet or exceed the threshold."
@@ -602,7 +602,7 @@ msgstr ""
 
 #: dashboard/templates/alarm_flow_config.html:447
 msgid "Use it to catch a source system or HL7 server that has gone quiet."
-msgstr "Defnyddiwch ef i ddal system ffynhonnell neu weinydd HL7 sydd wedi mynd yn dawel."
+msgstr "Defnyddiwch ef i ganfod system ffynhonnell neu weinydd HL7 sydd wedi mynd yn dawel."
 
 #: dashboard/templates/alarm_flow_config.html:449 dashboard/templates/alarm_flow_config.html:468
 #: dashboard/templates/alarm_flow_config.html:486
@@ -651,7 +651,7 @@ msgid ""
 " but no longer delivers is still caught."
 msgstr ""
 "Parwch ef â Larwm 1: mae Larwm 1 yn gwylio negeseuon sy’n dod i mewn, ac mae Larwm 2 yn gwylio negeseuon sy’n mynd "
-"allan, fel bod llif sy’n derbyn ond nad yw’n cyflwyno mwyach yn dal i gael ei ddal."
+"allan, fel bod llif sy’n derbyn ond nad yw’n danfon mwyach yn dal i gael ei ganfod."
 
 #: dashboard/templates/alarm_flow_config.html:471
 msgid "Inactivity Thresholds (Day / Eve / Wkd)"
@@ -666,7 +666,7 @@ msgid ""
 "The search looks back one day longer than the largest threshold (up to 30 days); if nothing was sent in that time the"
 " status shows Unknown."
 msgstr ""
-"Mae’r chwiliad yn edrych yn ôl un diwrnod yn hirach na’r trothwy mwyaf (hyd at 30 diwrnod); os na anfonwyd dim yn "
+"Mae’r chwiliad yn edrych yn ôl un diwrnod yn hirach na’r trothwy mwyaf (hyd at 30 diwrnod); os nad anfonwyd dim yn "
 "ystod yr amser hwnnw, bydd y statws yn dangos Anhysbys."
 
 #: dashboard/templates/alarm_flow_config.html:478
@@ -752,7 +752,7 @@ msgstr "%(n)s o larymau"
 #: dashboard/templates/alarm_pauses.html:32 dashboard/templates/partials/pause_macros.html:39
 #: dashboard/templates/partials/pause_modal.html:105
 msgid "Until cancelled"
-msgstr "Nes iddo gael ei ganslo"
+msgstr "Nes y canslir"
 
 #: dashboard/templates/alarm_pauses.html:56
 msgid "Paused alarms and scheduled pauses for planned maintenance and downtime"
@@ -768,7 +768,7 @@ msgstr "Amserlennu saib"
 
 #: dashboard/templates/alarm_pauses.html:77
 msgid "Cosmos DB is not configured — pauses cannot be created on this dashboard instance."
-msgstr "Nid yw Cosmos DB wedi’i ffurfweddu — ni ellir creu seibiau ar yr enghraifft dangosfwrdd hon."
+msgstr "Nid yw Cosmos DB wedi’i ffurfweddu — ni ellir creu seibiau ar y dangosfwrdd hwn."
 
 #: dashboard/templates/alarm_pauses.html:87 dashboard/templates/alarm_pauses.html:102
 msgid "Active pauses"
@@ -803,7 +803,7 @@ msgstr "Gofynnwyd gan"
 
 #: dashboard/templates/alarm_pauses.html:127
 msgid "End now"
-msgstr "Dod i ben nawr"
+msgstr "Terfynu nawr"
 
 #: dashboard/templates/alarm_pauses.html:132
 msgid "No alarms are paused."
@@ -892,7 +892,7 @@ msgstr "Monitro anweithgarwch negeseuon gweinydd HL7"
 
 #: dashboard/templates/alarms_by_flow.html:227 dashboard/templates/alarms_overview.html:155
 msgid "Fires when no outgoing messages are sent within the configured threshold"
-msgstr "Yn tanio pan na anfonir unrhyw negeseuon tuag allan o fewn y trothwy a ffurfweddwyd"
+msgstr "Yn tanio pan nad anfonir unrhyw negeseuon tuag allan o fewn y trothwy a ffurfweddwyd"
 
 #: dashboard/templates/alarms_by_flow.html:235
 msgid "Last Sent"
@@ -936,7 +936,7 @@ msgstr "Neidio i’r prif gynnwys"
 
 #: dashboard/templates/base.html:52
 msgid "Toggle navigation"
-msgstr "Toglo’r llywio"
+msgstr "Dangos/cuddio’r llywio"
 
 #: dashboard/templates/base.html:63 dashboard/templates/index.html:4
 msgid "Overview"
@@ -1147,7 +1147,7 @@ msgstr "Rhif ffôn"
 
 #: dashboard/templates/contacts.html:144
 msgid "At least one of email or phone number is required."
-msgstr "Mae angen o leiaf un o gyfeiriad e-bost neu rif ffôn."
+msgstr "Mae angen cyfeiriad e-bost neu rif ffôn o leiaf."
 
 #: dashboard/templates/contacts.html:147
 msgid "Organisation type"
@@ -1181,7 +1181,7 @@ msgstr "Dileu’r cyswllt?"
 #, python-format
 msgid "Soft-deleted contacts can be restored from this screen for %(days)s days before they are permanently purged."
 msgstr ""
-"Gellir adfer cysylltiadau sydd wedi’u dileu’n feddal o’r sgrin hon am %(days)s diwrnod cyn iddynt gael eu carthu’n "
+"Gellir adfer cysylltiadau sydd wedi’u dileu dros dro o’r sgrin hon am %(days)s diwrnod cyn iddynt gael eu dileu’n "
 "barhaol."
 
 #: dashboard/templates/contacts.html:224 dashboard/templates/contacts.html:397 dashboard/templates/contacts.html:627
@@ -1207,7 +1207,7 @@ msgstr "i wahanu sawl ID llif mewn un gell."
 
 #: dashboard/templates/contacts.html:254 dashboard/templates/network_test_config.html:80
 msgid "Upload"
-msgstr "Lanlwytho"
+msgstr "Uwchlwytho"
 
 #: dashboard/templates/contacts.html:303 dashboard/templates/network_test.html:307
 #: dashboard/templates/network_test.html:554 dashboard/templates/network_test_config.html:223
@@ -1222,16 +1222,16 @@ msgstr "Dim"
 
 #: dashboard/templates/contacts.html:330
 msgid "purges soon"
-msgstr "yn cael ei garthu’n fuan"
+msgstr "dileir yn barhaol cyn bo hir"
 
 #: dashboard/templates/contacts.html:333
 msgid "purges in 1 day"
-msgstr "yn cael ei garthu mewn 1 diwrnod"
+msgstr "dileir yn barhaol mewn 1 diwrnod"
 
 #: dashboard/templates/contacts.html:334
 #, python-brace-format
 msgid "purges in {days} days"
-msgstr "yn cael ei garthu mewn {days} diwrnod"
+msgstr "dileir yn barhaol mewn {days} diwrnod"
 
 #: dashboard/templates/contacts.html:352
 msgid "Deleted"
@@ -1284,7 +1284,7 @@ msgstr "Methwyd dileu’r cyswllt."
 
 #: dashboard/templates/contacts.html:668 dashboard/templates/network_test_config.html:281
 msgid "Choose a CSV file to upload first."
-msgstr "Dewiswch ffeil CSV i’w lanlwytho yn gyntaf."
+msgstr "Dewiswch ffeil CSV i’w huwchlwytho yn gyntaf."
 
 #: dashboard/templates/contacts.html:680 dashboard/templates/network_test_config.html:292
 msgid "Failed to import CSV."
@@ -1305,11 +1305,11 @@ msgstr "Eithriadau Rhaglen"
 #: dashboard/templates/exceptions.html:14
 #, python-format
 msgid "Last %(hours)s hours — %(count)s exception(s)"
-msgstr "Y %(hours)s awr diwethaf — %(count)s eithriad"
+msgstr "Y %(hours)s awr ddiwethaf — %(count)s eithriad"
 
 #: dashboard/templates/exceptions.html:18
 msgid "Show last"
-msgstr "Dangos y diwethaf"
+msgstr "Cyfnod"
 
 #: dashboard/templates/exceptions.html:37
 msgid "Total Exceptions"
@@ -1370,7 +1370,7 @@ msgstr "Nid yw manylion mewngofnodi Azure Log Analytics wedi’u ffurfweddu."
 #: dashboard/templates/exceptions.html:133
 #, python-format
 msgid "No exceptions were found in the last %(hours)s hours."
-msgstr "Ni ddaethpwyd o hyd i unrhyw eithriadau yn y %(hours)s awr diwethaf."
+msgstr "Ni ddaethpwyd o hyd i unrhyw eithriadau yn y %(hours)s awr ddiwethaf."
 
 #: dashboard/templates/exceptions.html:145
 #, python-brace-format
@@ -1434,7 +1434,7 @@ msgstr "Negeseuon Gweithredol"
 
 #: dashboard/templates/flows.html:61
 msgid "Dead-Letter"
-msgstr "Llythyrau Marw"
+msgstr "Negeseuon DLQ"
 
 #: dashboard/templates/flows.html:75 dashboard/templates/flows.html:96 dashboard/templates/index.html:65
 #: dashboard/templates/index.html:275 dashboard/templates/index.html:292 dashboard/templates/index.html:315
@@ -1449,7 +1449,7 @@ msgstr "Critigol"
 
 #: dashboard/templates/flows.html:91
 msgid "Search flows, systems, or ports…"
-msgstr "Chwilio llifau, systemau neu borthladdoedd…"
+msgstr "Chwilio llifau, systemau neu byrth…"
 
 #: dashboard/templates/flows.html:94 dashboard/templates/index.html:641 dashboard/templates/index.html:652
 msgid "All"
@@ -1482,7 +1482,7 @@ msgstr "Larymau wedi’u seibio"
 
 #: dashboard/templates/flows.html:166 dashboard/templates/partials/pause_modal.html:174
 msgid "until cancelled"
-msgstr "nes iddo gael ei ganslo"
+msgstr "nes y canslir"
 
 #: dashboard/templates/flows.html:166
 msgid "until"
@@ -1490,7 +1490,7 @@ msgstr "tan"
 
 #: dashboard/templates/flows.html:171 dashboard/templates/partials/pause_macros.html:49
 msgid "Pause scheduled"
-msgstr "Seibio wedi’i amserlennu"
+msgstr "Saib wedi’i amserlennu"
 
 #: dashboard/templates/flows.html:185
 msgid "Message Flow"
@@ -1625,7 +1625,7 @@ msgstr "Hanes"
 
 #: dashboard/templates/flows.html:669
 msgid "Linked Contacts"
-msgstr "Cysylltiadau Cysylltiedig"
+msgstr "Cysylltiadau Perthnasol"
 
 #: dashboard/templates/flows.html:671 dashboard/templates/flows.html:673
 msgid "Show contacts"
@@ -1745,9 +1745,9 @@ msgid ""
 "High active count with 0 exceptions usually points to a stalled downstream endpoint or Container App replica. Dead-"
 "letter messages or parse/validation exceptions point to a bad payload or schema mismatch."
 msgstr ""
-"Mae cyfrif gweithredol uchel gyda 0 eithriad fel arfer yn pwyntio at bwynt terfyn i lawr yr afon sydd wedi aros neu "
-"replica Container App wedi’i atal. Mae negeseuon llythyrau marw neu eithriadau dosrannu/dilysu yn pwyntio at lwyth "
-"gwael neu anghysondeb sgema."
+"Mae cyfrif gweithredol uchel gyda 0 eithriad fel arfer yn pwyntio at bwynt terfyn i lawr y llif sydd wedi aros yn "
+"stond neu replica Container App sydd wedi’i rwystro. Mae negeseuon DLQ neu eithriadau dosrannu/dilysu yn pwyntio at "
+"lwyth data annilys neu anghysondeb sgema."
 
 #: dashboard/templates/help.html:70
 msgid "Inspect the Trace or Pipeline"
@@ -1759,7 +1759,7 @@ msgid ""
 "count, and linked contacts."
 msgstr ""
 "Cliciwch Agor Olrhain i ddilyn neges a fethodd ar draws Container Apps, neu Piblinell Llif i archwilio CPU/cof, nifer"
-" y replicau, a chysylltiadau cysylltiedig."
+" y replicâu, a chysylltiadau perthnasol."
 
 #: dashboard/templates/help.html:74
 msgid "Test connectivity or pause planned work"
@@ -1770,8 +1770,8 @@ msgid ""
 "Use Network Test to confirm TCP reachability to source/destination hosts. For planned maintenance, pause the affected"
 " flow's alarms rather than disabling rules."
 msgstr ""
-"Defnyddiwch Prawf Rhwydwaith i gadarnhau cyrraeddadwyedd TCP i westeion ffynhonnell/cyrchfan. Ar gyfer gwaith cynnal "
-"a chadw wedi’i gynllunio, seibiwch larymau’r llif yr effeithir arno yn hytrach nag analluogi rheolau."
+"Defnyddiwch Prawf Rhwydwaith i gadarnhau cyrraeddadwyedd TCP i westeiwyr ffynhonnell/cyrchfan. Ar gyfer gwaith cynnal"
+" a chadw wedi’i gynllunio, seibiwch larymau’r llif yr effeithir arno yn hytrach nag analluogi rheolau."
 
 #: dashboard/templates/help.html:83
 msgid "Health States & Live Thresholds"
@@ -1780,8 +1780,8 @@ msgstr "Cyflyrau Iechyd a Throthwyon Byw"
 #: dashboard/templates/help.html:85
 msgid "Thresholds below reflect the live configuration for this dashboard instance (set via environment variables):"
 msgstr ""
-"Mae’r trothwyon isod yn adlewyrchu’r ffurfweddiad byw ar gyfer yr enghraifft hon o’r dangosfwrdd (wedi’u gosod drwy "
-"newidynnau amgylchedd):"
+"Mae’r trothwyon isod yn adlewyrchu’r ffurfweddiad byw ar gyfer y dangosfwrdd hwn (wedi’u gosod drwy newidynnau "
+"amgylchedd):"
 
 #: dashboard/templates/help.html:89 dashboard/templates/partials/help_offcanvas.html:150
 msgid "Queue Warning"
@@ -1793,7 +1793,7 @@ msgstr "Ciw Critigol"
 
 #: dashboard/templates/help.html:99 dashboard/templates/partials/help_offcanvas.html:158
 msgid "Dead-Letter Alert"
-msgstr "Rhybudd Llythyrau Marw"
+msgstr "Rhybudd DLQ"
 
 #: dashboard/templates/help.html:104
 msgid "Auto-Refresh TTL"
@@ -1822,7 +1822,7 @@ msgid ""
 "Active queue depth at/above warning threshold, dead-letter messages present, suppressed alarm, retry delay over 60 "
 "seconds, or non-critical service exceptions."
 msgstr ""
-"Dyfnder ciw gweithredol ar/uwchlaw’r trothwy rhybudd, negeseuon llythyrau marw yn bresennol, larwm wedi’i atal, oedi "
+"Dyfnder ciw gweithredol ar/uwchben y trothwy rhybudd, negeseuon marw (DLQ) yn bresennol, larwm wedi’i atal, oedi "
 "ailgeisio dros 60 eiliad, neu eithriadau gwasanaeth nad ydynt yn gritigol."
 
 #: dashboard/templates/help.html:128
@@ -1888,7 +1888,7 @@ msgstr ""
 
 #: dashboard/templates/help.html:148
 msgid "Orphan & Shared Protection:"
-msgstr "Diogelu Eitemau Amddifad a Rennir:"
+msgstr "Diogelu Eitemau Amddifad a Gwasanaethau a Rennir:"
 
 #: dashboard/templates/help.html:148
 msgid ""
@@ -1909,8 +1909,8 @@ msgid ""
 "Refreshes every %(s)ds without losing your expanded cards, active filter chip, or keyboard focus. Use Pause in the "
 "header to freeze updates during investigation."
 msgstr ""
-"Yn adnewyddu bob %(s)de heb golli’ch cardiau wedi’u hehangu, eich sglodyn hidlo gweithredol, na ffocws y bysellfwrdd."
-" Defnyddiwch Seibio yn y pennyn i rewi diweddariadau yn ystod ymchwiliad."
+"Yn adnewyddu bob %(s)de heb golli eich cardiau estynedig, eich bathodyn hidlo gweithredol, na ffocws y bysellfwrdd. "
+"Defnyddiwch Seibio yn y pennawd i rewi diweddariadau yn ystod ymchwiliad."
 
 #: dashboard/templates/help.html:150
 msgid "HL7 Throughput Drawer:"
@@ -1919,7 +1919,7 @@ msgstr "Drôr Trwybwn HL7:"
 #: dashboard/templates/help.html:150
 msgid "Collapsed by default and lazy-loaded on demand so the Overview avoids unnecessary Log Analytics queries."
 msgstr ""
-"Wedi’i gwympo yn ddiofyn ac yn cael ei lwytho yn ôl y galw fel bod y Trosolwg yn osgoi ymholiadau Log Analytics "
+"Wedi’i grebachu yn ddiofyn ac yn cael ei lwytho yn ôl y galw fel bod y Trosolwg yn osgoi ymholiadau Log Analytics "
 "diangen."
 
 #: dashboard/templates/help.html:158
@@ -1931,8 +1931,8 @@ msgid ""
 "Flows are automatically discovered from deployed Azure Container Apps environment variables (with a static fallback "
 "when ARM discovery is unavailable)."
 msgstr ""
-"Caiff llifau eu darganfod yn awtomatig o newidynnau amgylchedd Azure Container Apps wedi’u defnyddio (gyda copi wrth "
-"gefn statig pan nad yw darganfyddiad ARM ar gael)."
+"Caiff llifau eu darganfod yn awtomatig o newidynnau amgylchedd Azure Container Apps sydd wedi’u gosod (gyda copi wrth"
+" gefn statig pan nad yw darganfyddiad ARM ar gael)."
 
 #: dashboard/templates/help.html:162
 msgid ""
@@ -1969,8 +1969,8 @@ msgid ""
 "Full inventory of all queues, topics, and subscriptions with sortable Active, DLQ, and Scheduled columns plus "
 "incoming/outgoing message charts (1h–30d)."
 msgstr ""
-"Rhestr lawn o bob ciw, pwnc a thanysgrifiad gyda cholofnau Gweithredol, DLQ a Threfnedig y gellir eu didoli, yn "
-"ogystal â siartiau negeseuon tuag mewn/tuag allan (1a–30d)."
+"Rhestr lawn o bob ciw, pwnc a thanysgrifiad gyda cholofnau Gweithredol, DLQ a Wedi’u Trefnu y gellir eu didoli, yn "
+"ogystal â siartiau negeseuon i mewn/tuag allan (1a–30d)."
 
 #: dashboard/templates/help.html:180
 msgid "Messages:"
@@ -2014,7 +2014,7 @@ msgstr "Critigol (Dif 4):"
 
 #: dashboard/templates/help.html:193
 msgid "Fatal or unhandled delivery failure."
-msgstr "Methiant dosbarthu angheuol neu heb ei drin."
+msgstr "Methiant dosbarthu difrifol neu heb ei drin."
 
 #: dashboard/templates/help.html:194
 msgid "Error (Sev 3):"
@@ -2050,7 +2050,7 @@ msgstr "Yn monitro"
 
 #: dashboard/templates/help.html:221
 msgid "Inbound Inactivity (MESSAGE_RECEIVED in AppTraces)"
-msgstr "Anweithgarwch Tuag Mewn (MESSAGE_RECEIVED yn AppTraces)"
+msgstr "Anweithgarwch i Mewn (MESSAGE_RECEIVED yn AppTraces)"
 
 #: dashboard/templates/help.html:222
 msgid "Per-period minutes (UK time): Day (Mon–Fri 09:00–17:00), Evening (Mon–Thu 17:00–09:00), Weekend (Fri 17:00–Mon 09:00)"
@@ -2111,8 +2111,8 @@ msgid ""
 "Runs live TCP connect & latency probes from inside the Container Apps network to source/destination hosts and records"
 " history charts in Cosmos DB. Use the gear icon to manage source server entries."
 msgstr ""
-"Yn rhedeg profion cysylltiad TCP ac oedi byw o du mewn i rwydwaith Container Apps i westeion ffynhonnell/cyrchfan ac "
-"yn cofnodi siartiau hanes yn Cosmos DB. Defnyddiwch yr eicon gêr i reoli cofnodion gweinyddion ffynhonnell."
+"Yn rhedeg profion cysylltiad TCP a hwyrni byw o du mewn i rwydwaith Container Apps i westeiwyr ffynhonnell/cyrchfan "
+"ac yn cofnodi siartiau hanes yn Cosmos DB. Defnyddiwch yr eicon gêr i reoli cofnodion gweinyddion ffynhonnell."
 
 #: dashboard/templates/help.html:255
 msgid "Contacts:"
@@ -2134,7 +2134,7 @@ msgstr "Agor neu gau’r drôr Cymorth Tudalen cyd-destunol ar unrhyw sgrin"
 
 #: dashboard/templates/help.html:271
 msgid "Close open help drawers/modals, or exit this Help page"
-msgstr "Cau droriau/modolau cymorth agored, neu adael y dudalen Gymorth hon"
+msgstr "Cau droriau/ffenestri moddol cymorth agored, neu adael y dudalen Gymorth hon"
 
 #: dashboard/templates/help.html:275
 msgid "Toggle Dark / Light theme in the top-right navbar (charts redraw automatically)"
@@ -2176,7 +2176,7 @@ msgstr "Gwiriwch fanylion adnabod Azure Service Bus a Log Analytics."
 
 #: dashboard/templates/index.html:27 dashboard/templates/index.html:177
 msgid "0 active alarms · 0 dead-letter messages · 0 exceptions (1h) · 0 retry delays >60s"
-msgstr "0 larwm gweithredol · 0 neges llythyr marw · 0 eithriad (1a) · 0 oedi ailgeisiadau >60e"
+msgstr "0 larwm gweithredol · 0 neges DLQ · 0 eithriad (1a) · 0 oedi ailgeisio >60e"
 
 #: dashboard/templates/index.html:28 dashboard/templates/index.html:172
 msgid "critical"
@@ -2264,7 +2264,7 @@ msgstr "Dim sbardunau larwm gweithredol"
 
 #: dashboard/templates/index.html:55
 msgid "Within normal cadence"
-msgstr "O fewn y raddfa arferol"
+msgstr "O fewn yr amlder arferol"
 
 #: dashboard/templates/index.html:56
 msgid "No Service Bus entities associated"
@@ -2292,7 +2292,7 @@ msgstr "Dangos siart"
 
 #: dashboard/templates/index.html:63
 msgid "Collapse"
-msgstr "Cwympo"
+msgstr "Crebachu"
 
 #: dashboard/templates/index.html:64 dashboard/templates/index.html:276 dashboard/templates/index.html:316
 msgid "All Healthy"
@@ -2391,7 +2391,7 @@ msgstr "Chwilio’n gyflym am lif neu borth"
 
 #: dashboard/templates/index.html:580
 msgid "Full Flows View"
-msgstr "Golwg Lawn ar Llifau"
+msgstr "Golwg Lawn ar Lifau"
 
 #: dashboard/templates/index.html:595
 msgid "Alarm paused"
@@ -2407,7 +2407,7 @@ msgstr "Trwybwn Negeseuon HL7"
 
 #: dashboard/templates/index.html:625
 msgid "— collapsed by default to keep overview focused"
-msgstr "— wedi’i gwympo yn ddiofyn i gadw ffocws ar y trosolwg"
+msgstr "— wedi’i grebachu yn ddiofyn i gadw ffocws ar y trosolwg"
 
 #: dashboard/templates/index.html:637
 msgid "Health Board:"
@@ -2451,7 +2451,7 @@ msgstr "Negeseuon HL7"
 
 #: dashboard/templates/messages.html:21
 msgid "Messages processed today via Application Insights custom events"
-msgstr "Negeseuon a broseswyd heddiw drwy ddigwyddiadau wedi’u teilwra Application Insights"
+msgstr "Negeseuon a broseswyd heddiw drwy ddigwyddiadau wedi’u teilwra yn Application Insights"
 
 #: dashboard/templates/messages.html:32
 msgid "Filtered by"
@@ -2479,7 +2479,7 @@ msgstr "Negeseuon Service Bus"
 
 #: dashboard/templates/messages.html:77
 msgid "Show data for the last:"
-msgstr "Dangos data am y:"
+msgstr "Dangos data am y cyfnod diwethaf:"
 
 #: dashboard/templates/messages.html:80
 msgid "1 hour"
@@ -2557,7 +2557,7 @@ msgstr "{total} neges"
 
 #: dashboard/templates/network_test.html:15
 msgid "Check TCP connectivity and latency to flow servers, flow destinations, or any host:port."
-msgstr "Gwirio cysylltedd TCP ac oedi i weinyddion llif, cyrchfannau llif, neu unrhyw host:port."
+msgstr "Gwirio cysylltedd TCP a hwyrni i weinyddion llif, cyrchfannau llif, neu unrhyw gwesteiwr:porth."
 
 #: dashboard/templates/network_test.html:19
 msgid "Configure flow source servers"
@@ -2615,7 +2615,7 @@ msgstr "Canlyniad Diweddaraf"
 #: dashboard/templates/network_test.html:103 dashboard/templates/network_test.html:134
 #: dashboard/templates/network_test.html:243
 msgid "Avg Latency"
-msgstr "Oedi Cyfartalog"
+msgstr "Hwyrni Cyfartalog"
 
 #: dashboard/templates/network_test.html:107 dashboard/templates/network_test.html:135
 msgid "Loss"
@@ -2631,7 +2631,7 @@ msgstr "Pwyntiau Terfyn a Brofwyd"
 
 #: dashboard/templates/network_test.html:125
 msgid "Click a row to view its latency history"
-msgstr "Cliciwch ar res i weld ei hanes oedi"
+msgstr "Cliciwch ar res i weld ei hanes hwyrni"
 
 #: dashboard/templates/network_test.html:132
 msgid "Endpoint"
@@ -2946,7 +2946,7 @@ msgstr "Ni chanfuwyd olrhain"
 
 #: dashboard/templates/trace.html:186
 msgid "This exception has no trace context — it was not part of a traced request."
-msgstr "Nid oes gan yr eithriad hwn unrhyw gyd-destun olrhain — nid oedd yn rhan o gais a olrhainwyd."
+msgstr "Nid oes gan yr eithriad hwn unrhyw gyd-destun olrhain — nid oedd yn rhan o gais a olrheiniwyd."
 
 #: dashboard/templates/trace.html:188
 msgid "No spans were found for operation ID:"
@@ -2998,9 +2998,9 @@ msgid ""
 "firing alarms, retry delays over 60s, orphaned Service Bus backlogs, and recent exceptions are grouped into a single "
 "Needs Attention feed."
 msgstr ""
-"Mae’r Trosolwg yn defnyddio brysbennu eithriad-gyntaf: mae llifau iach yn aros wedi’u cwympo mewn stribed sglodion "
-"tawel, tra bod llifau dirywiol, larymau gweithredol, oedi ailgeisio dros 60 eiliad, ôl-groniadau Service Bus "
-"amddifad, ac eithriadau diweddar wedi’u grwpio i mewn i un ffrwd Angen Sylw."
+"Mae’r Trosolwg yn defnyddio brysbennu eithriadau yn gyntaf: mae llifau iach yn aros wedi’u crebachu mewn stribed "
+"bathodynnau tawel, tra bod llifau sydd wedi dirywio, larymau yn tanio, oedi ailgeisio dros 60 eiliad, ôl-groniadau "
+"Service Bus amddifad, ac eithriadau diweddar wedi’u grwpio i mewn i un ffrwd Angen Sylw."
 
 #: dashboard/templates/partials/help_offcanvas.html:55
 msgid "How to drill down"
@@ -3008,14 +3008,14 @@ msgstr "Sut i archwilio’n ddyfnach"
 
 #: dashboard/templates/partials/help_offcanvas.html:57
 msgid "Hero Banner & Filter Chips:"
-msgstr "Prif Faner a Sglodion Hidlo:"
+msgstr "Prif Faner a Bathodynnau Hidlo:"
 
 #: dashboard/templates/partials/help_offcanvas.html:57
 msgid ""
 "Shows overall hub status at a glance. Click any non-zero chip (Critical, Alarms, DLQ, Retries, Exceptions) to filter "
 "the feed."
 msgstr ""
-"Yn dangos statws cyffredinol y ganolfan ar un cipolwg. Cliciwch ar unrhyw sglodyn di-sero (Critigol, Larymau, DLQ, "
+"Yn dangos statws cyffredinol yr Hwb ar un cipolwg. Cliciwch ar unrhyw fathodyn di-sero (Critigol, Larymau, DLQ, "
 "Ailgeisiadau, Eithriadau) i hidlo’r ffrwd."
 
 #: dashboard/templates/partials/help_offcanvas.html:58
@@ -3038,7 +3038,7 @@ msgstr "Stribed Llifau Iach:"
 #: dashboard/templates/partials/help_offcanvas.html:59
 msgid "Use Quick-find to locate any flow by name, system, or port, or click a chip to open its full pipeline."
 msgstr ""
-"Defnyddiwch Chwilio Cyflym i ddod o hyd i unrhyw lif yn ôl enw, system neu borth, neu cliciwch ar sglodyn i agor ei "
+"Defnyddiwch Chwilio Cyflym i ddod o hyd i unrhyw lif yn ôl enw, system neu borth, neu cliciwch ar fathodyn i agor ei "
 "biblinell lawn."
 
 #: dashboard/templates/partials/help_offcanvas.html:60
@@ -3048,8 +3048,8 @@ msgstr "Siart Trwybwn HL7:"
 #: dashboard/templates/partials/help_offcanvas.html:60
 msgid "Starts collapsed so overview loads stay fast; expand it on demand for 24h–30d message volume."
 msgstr ""
-"Yn dechrau wedi’i gwympo fel bod y trosolwg yn llwytho’n gyflym; ehangwch ef yn ôl y galw i weld cyfaint negeseuon "
-"24awr–30 diwrnod."
+"Yn dechrau wedi’i grebachu fel bod y trosolwg yn llwytho’n gyflym; ehangwch ef yn ôl y galw i weld cyfaint negeseuon "
+"24 awr–30 diwrnod."
 
 #: dashboard/templates/partials/help_offcanvas.html:65
 msgid ""
@@ -3081,11 +3081,11 @@ msgstr "Metrigau Cynhwysydd:"
 
 #: dashboard/templates/partials/help_offcanvas.html:69
 msgid "Shows live replica state, CPU, and memory; click a container to view 1h–7d history."
-msgstr "Yn dangos cyflwr atgynhyrchiad byw, CPU a chof; cliciwch ar gynhwysydd i weld hanes 1awr–7 diwrnod."
+msgstr "Yn dangos cyflwr replicâu byw, CPU a chof; cliciwch ar gynhwysydd i weld hanes 1 awr–7 diwrnod."
 
 #: dashboard/templates/partials/help_offcanvas.html:70
 msgid "Alarm Chips & Pauses:"
-msgstr "Sglodion Larwm a Seibiau:"
+msgstr "Bathodynnau Larwm a Seibiau:"
 
 #: dashboard/templates/partials/help_offcanvas.html:70
 msgid "Each flow shows Alarm 1, 2, and 3 status plus any active or scheduled maintenance pause."
@@ -3125,7 +3125,7 @@ msgid ""
 "degraded."
 msgstr ""
 "Negeseuon a fethodd â chael eu danfon dro ar ôl tro neu a anfonwyd yn benodol i’r DLQ. Mae unrhyw neges DLQ yn nodi "
-"bod yr endid yn ddirywiol."
+"bod yr endid wedi dirywio."
 
 #: dashboard/templates/partials/help_offcanvas.html:81
 msgid "Scheduled:"
@@ -3138,8 +3138,8 @@ msgstr "Negeseuon mewn ciw i’w danfon yn y dyfodol (e.e. oedi ailgeisio)."
 #: dashboard/templates/partials/help_offcanvas.html:86
 msgid "Application Insights exceptions across all Integration Hub Container Apps over the selected window (1h to 72h)."
 msgstr ""
-"Eithriadau Application Insights ar draws holl Container Apps y Ganolfan Integreiddio dros y ffenestr a ddewiswyd "
-"(1awr i 72awr)."
+"Eithriadau Application Insights ar draws holl Container Apps yr Hwb Integreiddio dros y ffenestr a ddewiswyd (1 awr i"
+" 72 awr)."
 
 #: dashboard/templates/partials/help_offcanvas.html:87
 msgid "Severity levels & traces"
@@ -3167,7 +3167,7 @@ msgstr "Dif 2 (Rhybudd):"
 
 #: dashboard/templates/partials/help_offcanvas.html:91
 msgid "Validation or recoverable warning."
-msgstr "Rhybudd dilysu neu rybudd y gellir ei adfer."
+msgstr "Rhybudd dilysu neu rybudd y gellir adfer ohono."
 
 #: dashboard/templates/partials/help_offcanvas.html:92
 msgid "Tip:"
@@ -3218,8 +3218,8 @@ msgid ""
 "On-demand TCP connectivity and latency testing from inside the Integration Hub Container Apps environment to source "
 "and destination endpoints."
 msgstr ""
-"Profion cysylltedd TCP a hwyrni yn ôl y galw o du mewn i amgylchedd Container Apps y Ganolfan Integreiddio i bwyntiau"
-" terfyn ffynhonnell a chyrchfan."
+"Profion cysylltedd TCP a hwyrni yn ôl y galw o du mewn i amgylchedd Container Apps yr Hwb Integreiddio i bwyntiau "
+"terfyn ffynhonnell a chyrchfan."
 
 #: dashboard/templates/partials/help_offcanvas.html:115
 msgid "Run Test:"
@@ -3261,7 +3261,7 @@ msgstr ""
 
 #: dashboard/templates/partials/help_offcanvas.html:125
 msgid "Supports bulk CSV import and export."
-msgstr "Yn cefnogi mewnforio ac allforio CSV swmpus."
+msgstr "Yn cefnogi mewnforio ac allforio CSV mewn swmp."
 
 #: dashboard/templates/partials/help_offcanvas.html:130
 msgid "Automated 24/7 monitoring rules evaluated in the background against Log Analytics and persisted in Cosmos DB."
@@ -3269,7 +3269,7 @@ msgstr "Rheolau monitro awtomataidd 24/7 a werthusir yn y cefndir yn erbyn Log A
 
 #: dashboard/templates/partials/help_offcanvas.html:132
 msgid "Alarm 1 (Inbound Inactivity):"
-msgstr "Larwm 1 (Anweithgarwch Tuag Mewn):"
+msgstr "Larwm 1 (Anweithgarwch i Mewn):"
 
 #: dashboard/templates/partials/help_offcanvas.html:132
 msgid "Fires when no MESSAGE_RECEIVED event is seen within the Day / Evening / Weekend threshold."
@@ -3289,7 +3289,7 @@ msgstr "Larwm 3 (Methiannau Prosesu):"
 
 #: dashboard/templates/partials/help_offcanvas.html:134
 msgid "Fires when MESSAGE_FAILED events reach the threshold within the lookback window."
-msgstr "Yn tanio pan fydd digwyddiadau MESSAGE_FAILED yn cyrraedd y trothwy o fewn y ffenestr edrych yn ôl."
+msgstr "Yn tanio pan fydd digwyddiadau MESSAGE_FAILED yn cyrraedd y trothwy o fewn y ffenestr adolygu."
 
 #: dashboard/templates/partials/help_offcanvas.html:135
 msgid "Suppressed vs Paused:"
@@ -3301,7 +3301,7 @@ msgid ""
 "maintenance."
 msgstr ""
 "Mae Wedi’i Atal yn golygu bod y rheol mewn larwm ond o fewn ei bwlch oeri e-bost. Mae Wedi’i Seibio yn golygu bod "
-"gweithredwr wedi’i dawelu ar gyfer cynnal a chadw."
+"gweithredwr wedi’i thawelu ar gyfer cynnal a chadw."
 
 #: dashboard/templates/partials/help_offcanvas.html:139
 msgid "Dashboard Online Help"
@@ -3321,7 +3321,7 @@ msgstr "Trothwyon Gweithredol (Yr Amgylchedd Hwn)"
 
 #: dashboard/templates/partials/help_offcanvas.html:162
 msgid "Retry Wait Flag"
-msgstr "Baner Aros Ailgeisio"
+msgstr "Dangosydd Aros Ailgeisio"
 
 #: dashboard/templates/partials/help_offcanvas.html:169
 msgid "opens page help from anywhere"
@@ -3423,7 +3423,7 @@ msgstr "Ar ôl"
 
 #: dashboard/templates/partials/pause_modal.html:112
 msgid "Custom…"
-msgstr "Personol…"
+msgstr "Addasedig…"
 
 #: dashboard/templates/partials/pause_modal.html:115
 msgid "Duration"
@@ -3526,7 +3526,7 @@ msgstr "Rhowch reswm."
 
 #: dashboard/templates/partials/pause_modal.html:187
 msgid "Enter who requested the pause."
-msgstr "Rhowch bwy ofynnodd am y seibiant."
+msgstr "Nodwch pwy a ofynnodd am y seibiant."
 
 #: dashboard/templates/partials/pause_modal.html:188
 msgid "An error occurred. Please try again."
@@ -3538,7 +3538,7 @@ msgstr "Gwall rhwydwaith. Rhowch gynnig arall arni."
 
 #: dashboard/templates/partials/pause_modal.html:190
 msgid "Cancel this scheduled pause? Alarms will not be paused."
-msgstr "Canslo’r seibiant hwn wedi’i drefnu? Ni fydd larymau’n cael eu seibio."
+msgstr "Canslo’r seibiant hwn sydd wedi’i drefnu? Ni fydd larymau’n cael eu seibio."
 
 #: dashboard/templates/partials/pause_modal.html:191
 msgid "End this pause now? Alarms will resume immediately."
