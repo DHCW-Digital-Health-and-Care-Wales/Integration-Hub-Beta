@@ -48,4 +48,5 @@ class CoreReferenceTransformer(BaseTransformer):
             target_receiving_facility=self._flow_config.target_receiving_facility,
             override_from_system=self._flow_config.wrds_from_system,
             override_to_system=self._flow_config.wrds_to_system,
+            supported_reference_types=self._flow_config.supported_reference_types,
         )

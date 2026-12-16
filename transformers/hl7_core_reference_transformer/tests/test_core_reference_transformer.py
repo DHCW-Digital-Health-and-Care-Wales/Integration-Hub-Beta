@@ -41,6 +41,7 @@ class TestCoreReferenceTransformer(unittest.TestCase):
                 target_receiving_facility=None,
                 override_from_system=None,
                 override_to_system=None,
+                supported_reference_types=None,
             )
             self.assertIs(result, message)
 
@@ -67,6 +68,7 @@ class TestCoreReferenceTransformer(unittest.TestCase):
             supported_trigger_events=frozenset({"A28", "A31"}),
             wrds_from_system="129",
             wrds_to_system="100",
+            supported_reference_types=frozenset({"Sex", "Title"}),
         )
         transformer = CoreReferenceTransformer(wrds_config=_WRDS_CONFIG, flow_config=cdr_flow_config)
         a40_message = parse_message(A40_SEX_HL7_NULL)
@@ -89,6 +91,7 @@ class TestCoreReferenceTransformer(unittest.TestCase):
                 target_receiving_facility="370",
                 override_from_system="129",
                 override_to_system="100",
+                supported_reference_types=frozenset({"Sex", "Title"}),
             )
 
     @patch("hl7_core_reference_transformer.core_reference_transformer.WRDSService")
