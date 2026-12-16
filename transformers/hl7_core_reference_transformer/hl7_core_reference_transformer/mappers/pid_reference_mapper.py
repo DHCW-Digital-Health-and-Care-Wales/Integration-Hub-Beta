@@ -50,22 +50,30 @@ def apply_core_reference_mapping(
     target_receiving_facility: str | None = None,
     override_from_system: str | None = None,
     override_to_system: str | None = None,
+    supported_reference_types: frozenset[str] | None = None,
 ) -> Message:
-    """Translate the six coded PID fields on `hl7_msg` in place, and return the same object.
+    """Translate coded PID fields on `hl7_msg` in place, and return the same object.
+
+    By default all six coded PID fields in ``FIELD_TYPE_MAP`` (Sex, Title, Language, Marital Status,
+    Religion, Ethnicity) are translated. When ``supported_reference_types`` is provided (e.g.
+    ``frozenset({"Sex", "Title"})`` for WDS -> CDR), only those reference types are looked up and
+    replaced; all other PID fields are left untouched with their original message values.
 
     Optionally rewrites MSH.5.1 (Receiving Application) and MSH.6.1 (Receiving Facility) after WRDS
     translation when `target_receiving_app` / `target_receiving_facility` are configured (e.g. "370"
     for WDS -> CDR).
 
     Args:
-        hl7_msg: The parsed HL7 message. Only PID.8/5.5/15.1/16.1/17.1/22.1 (and optionally
-            MSH.5.1/MSH.6.1) are mutated; every other segment/field is left untouched.
+        hl7_msg: The parsed HL7 message. Only enabled fields from PID.8/5.5/15.1/16.1/17.1/22.1 (and
+            optionally MSH.5.1/MSH.6.1) are mutated; every other segment/field is left untouched.
         wrds_service: WRDSService instance used to perform the bulk GetResultSet lookup.
         lookup_table_name: WRDS LookupTable name (e.g. "FioranoCodeTranslation").
         target_receiving_app: Optional replacement value for MSH.5.1 after WRDS translation.
         target_receiving_facility: Optional replacement value for MSH.6.1 after WRDS translation.
         override_from_system: Optional explicit WRDS FromSystem (defaults to MSH.3.1).
         override_to_system: Optional explicit WRDS ToSystem (defaults to MSH.5.1).
+        supported_reference_types: Optional subset of reference type names from ``FIELD_TYPE_MAP``
+            to translate (matched case-insensitively). When ``None``, all six fields are translated.
 
     Returns:
         The same `hl7_msg` object, mutated in place.
@@ -76,9 +84,19 @@ def apply_core_reference_mapping(
         _apply_target_msh_headers(hl7_msg, target_receiving_app, target_receiving_facility)
         return hl7_msg
 
+    if supported_reference_types is not None:
+        allowed_types = {ref_type.lower() for ref_type in supported_reference_types}
+        active_field_map = {
+            field_path: reference_type
+            for field_path, reference_type in FIELD_TYPE_MAP.items()
+            if reference_type.lower() in allowed_types
+        }
+    else:
+        active_field_map = FIELD_TYPE_MAP
+
     fields_needing_lookup = {
         field_path: reference_type
-        for field_path, reference_type in FIELD_TYPE_MAP.items()
+        for field_path, reference_type in active_field_map.items()
         if not _is_empty_or_hl7_null(get_hl7_field_value(pid, field_path))
     }
     if not fields_needing_lookup:

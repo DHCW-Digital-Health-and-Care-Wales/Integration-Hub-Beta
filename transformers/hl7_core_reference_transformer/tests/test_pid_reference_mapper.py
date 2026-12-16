@@ -160,6 +160,64 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
         self.assertEqual(get_hl7_field_value(result.msh, "msh_5.hd_1"), "370")
         self.assertEqual(get_hl7_field_value(result.msh, "msh_6.hd_1"), "370")
 
+    def test_supported_reference_types_translates_only_selected_fields_and_preserves_others(self) -> None:
+        """WDS -> CDR only translates Sex and Title; Language/Marital Status/Religion/Ethnicity stay as-is."""
+        message = parse_message(A28_ALL_FIELDS_POPULATED)
+        wrds_service = MagicMock()
+        # Simulate WRDS table containing only Sex and Title rows (no Language/Marital Status/Religion/Ethnicity).
+        wrds_service.get_result_set.return_value = [
+            {"FromCode": "1", "Type": "Sex", "ToCode": "M"},
+            {"FromCode": "Mr.", "Type": "Title", "ToCode": "Mr"},
+        ]
+        wrds_service.get_to_code.side_effect = lambda rows, from_code, reference_type: next(
+            (row["ToCode"] for row in rows if row["FromCode"] == from_code and row["Type"] == reference_type),
+            "",
+        )
+
+        result = apply_core_reference_mapping(
+            message,
+            wrds_service,
+            _LOOKUP_TABLE_NAME,
+            supported_reference_types=frozenset({"Sex", "Title"}),
+        )
+
+        # Sex and Title are translated via WRDS.
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_8"), "M")
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_5.xpn_5"), "Mr")
+        # Language, Marital Status, Religion, and Ethnicity preserve their original values untouched.
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_15.ce_1"), "EN")
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_16.ce_1"), "11")
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_17.ce_1"), "22")
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_22.ce_1"), "33")
+        # Only Sex and Title were looked up.
+        looked_up_types = {call.kwargs["reference_type"] for call in wrds_service.get_to_code.call_args_list}
+        self.assertEqual(looked_up_types, {"Sex", "Title"})
+
+    def test_supported_reference_types_skips_wrds_call_when_only_unselected_fields_populated(self) -> None:
+        message = parse_message(A28_ALL_FIELDS_POPULATED)
+        # Clear Sex and Title, leaving Language/Marital Status/Religion/Ethnicity populated.
+        _set_field_value(message.pid, "pid_8", "")
+        _set_field_value(message.pid, "pid_5.pid_5_5", "")
+        wrds_service = MagicMock()
+
+        result = apply_core_reference_mapping(
+            message,
+            wrds_service,
+            _LOOKUP_TABLE_NAME,
+            target_receiving_app="370",
+            target_receiving_facility="370",
+            supported_reference_types=frozenset({"Sex", "Title"}),
+        )
+
+        wrds_service.get_result_set.assert_not_called()
+        wrds_service.get_to_code.assert_not_called()
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_15.ce_1"), "EN")
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_16.ce_1"), "11")
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_17.ce_1"), "22")
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_22.ce_1"), "33")
+        self.assertEqual(get_hl7_field_value(result.msh, "msh_5.hd_1"), "370")
+        self.assertEqual(get_hl7_field_value(result.msh, "msh_6.hd_1"), "370")
+
 
 class TestIsEmptyOrHl7Null(unittest.TestCase):
     def test_empty_string_is_empty(self) -> None:

@@ -8,9 +8,14 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from hl7_core_reference_transformer.mappers.pid_reference_mapper import FIELD_TYPE_MAP
+
 _DEFAULT_TIMEOUT_SECONDS = 30
 _DEFAULT_LOOKUP_TABLE_NAME = "FioranoCodeTranslation"
 _DEFAULT_SUPPORTED_TRIGGER_EVENTS = frozenset({"A28", "A31", "A40"})
+_CANONICAL_REFERENCE_TYPES: dict[str, str] = {
+    ref_type.lower(): ref_type for ref_type in FIELD_TYPE_MAP.values()
+}
 
 
 @dataclass
@@ -48,6 +53,7 @@ class FlowConfig:
     supported_trigger_events: frozenset[str] = _DEFAULT_SUPPORTED_TRIGGER_EVENTS
     wrds_from_system: str | None = None
     wrds_to_system: str | None = None
+    supported_reference_types: frozenset[str] | None = None
 
     @staticmethod
     def read_env_config() -> "FlowConfig":
@@ -59,10 +65,29 @@ class FlowConfig:
         else:
             events = _DEFAULT_SUPPORTED_TRIGGER_EVENTS
 
+        supported_reference_types: frozenset[str] | None = None
+        ref_types_str = os.getenv("SUPPORTED_REFERENCE_TYPES")
+        if ref_types_str:
+            raw_types = [ref_type.strip() for ref_type in ref_types_str.split(",") if ref_type.strip()]
+            if raw_types:
+                invalid_types = [
+                    ref_type for ref_type in raw_types if ref_type.lower() not in _CANONICAL_REFERENCE_TYPES
+                ]
+                if invalid_types:
+                    valid_list = ", ".join(sorted(_CANONICAL_REFERENCE_TYPES.values()))
+                    raise ValueError(
+                        f"Unsupported reference type(s) in SUPPORTED_REFERENCE_TYPES: "
+                        f"{', '.join(invalid_types)}. Valid types: {valid_list}"
+                    )
+                supported_reference_types = frozenset(
+                    _CANONICAL_REFERENCE_TYPES[ref_type.lower()] for ref_type in raw_types
+                )
+
         return FlowConfig(
             target_receiving_app=os.getenv("TARGET_RECEIVING_APP") or None,
             target_receiving_facility=os.getenv("TARGET_RECEIVING_FACILITY") or None,
             supported_trigger_events=events,
             wrds_from_system=os.getenv("WRDS_FROM_SYSTEM") or None,
             wrds_to_system=os.getenv("WRDS_TO_SYSTEM") or None,
+            supported_reference_types=supported_reference_types,
         )
