@@ -313,7 +313,8 @@
           <span id="ov-queues-badge" class="status-badge {{ ov_q.state }}">
             {%- if ov_q.critical > 0 -%}{{ ov_q.critical }} {{ _("Critical") }}
             {%- elif ov_q.alerts > 0 -%}{{ ov_q.alerts }} {{ _("Warning") }}
-            {%- elif ov_q.total > 0 -%}{{ _("All Healthy") }}
+            {%- elif ov_q.state == 'healthy' -%}{{ _("All Healthy") }}
+            {%- elif ov_q.total > 0 -%}{{ _("Unknown") }}
             {%- else -%}{{ _("Unavailable") }}{%- endif -%}
           </span>
           <a href="{{ url_for('service_bus_page') }}" class="ov-sum-link" title="{{ _('Open Service Bus page') }}" aria-label="{{ _('Open Service Bus page') }}">

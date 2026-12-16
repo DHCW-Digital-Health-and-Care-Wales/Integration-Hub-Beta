@@ -501,7 +501,8 @@
       queuesBadge.className = `status-badge ${qState}`;
       queuesBadge.textContent = (q.critical || 0) > 0 ? `${q.critical} ${ti("criticalLabel", "Critical")}`
         : (q.alerts || 0) > 0 ? `${q.alerts} ${ti("warningLabel", "Warning")}`
-        : (q.total || 0) > 0 ? ti("allHealthyLabel", "All Healthy")
+        : qState === "healthy" ? ti("allHealthyLabel", "All Healthy")
+        : (q.total || 0) > 0 ? ti("unknownLabel", "Unknown")
         : ti("unavailableLabel", "Unavailable");
     }
     setSummaryMetric(

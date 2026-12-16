@@ -296,11 +296,15 @@ def build_overview_summary(
     q_dlq = 0
     q_critical = 0
     q_warning = 0
+    q_unknown = 0
     for q in queues:
         active = int(q.get("active_message_count", 0) or 0)
         dlq = int(q.get("dead_letter_message_count", 0) or 0)
         q_active += active
         q_dlq += dlq
+        if q.get("stale") or q.get("health") == "unknown":
+            q_unknown += 1
+            continue
         q_health = queue_health(active, dlq)
         if q_health == "critical":
             q_critical += 1
@@ -312,7 +316,7 @@ def build_overview_summary(
         q_state = "critical"
     elif q_warning > 0:
         q_state = "warning"
-    elif q_total == 0:
+    elif q_total == 0 or q_unknown > 0:
         q_state = "unknown"
     else:
         q_state = "healthy"
@@ -355,6 +359,7 @@ def build_overview_summary(
             "dlq": q_dlq,
             "critical": q_critical,
             "warning": q_warning,
+            "unknown": q_unknown,
             "alerts": q_alerts,
             "total": q_total,
         },

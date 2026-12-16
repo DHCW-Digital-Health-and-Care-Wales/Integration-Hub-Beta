@@ -523,3 +523,21 @@ def test_build_overview_summary_handles_dlq_warning_unknown_and_paused_states() 
     assert ov_unk_alarm["alarms"]["state"] == "unknown"
     assert ov_unk_alarm["alarms"]["unknown"] == 1
     assert ov_unk_alarm["alarms"]["pills"]["alarm1"]["state"] == "unknown"
+
+    # 3. Stale or unknown-health queues must NOT report healthy ("All Healthy")
+    ov_stale_queues = build_overview_summary(
+        {
+            "flows": [],
+            "queues": [
+                {"name": "q-stale", "active_message_count": 0, "dead_letter_message_count": 0, "stale": True},
+                {"name": "q-unk", "active_message_count": 0, "dead_letter_message_count": 0, "health": "unknown"},
+            ],
+        },
+        alarm1_rows=[],
+        alarm2_rows=[],
+        alarm3_rows=[],
+    )
+    assert ov_stale_queues["queues"]["state"] == "unknown"
+    assert ov_stale_queues["queues"]["unknown"] == 2
+    assert ov_stale_queues["queues"]["alerts"] == 0
+    assert ov_stale_queues["queues"]["total"] == 2
