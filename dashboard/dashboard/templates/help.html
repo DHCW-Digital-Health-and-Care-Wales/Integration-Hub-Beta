@@ -136,13 +136,14 @@
       </section>
 
       <!-- 3. Overview (Exception-First Triage) -->
-      <section class="help-section" id="section-overview" data-help-topic="overview mission control exception first triage hero banner filter chips healthy strip throughput chart">
+      <section class="help-section" id="section-overview" data-help-topic="overview mission control exception first triage hero banner summary strip flows queues alarms filter chips healthy strip throughput chart">
         <div class="help-section-header">
           <h2><i class="bi bi-grid-1x2-fill" style="color:var(--accent-blue);"></i> {{ _("Overview — Exception-First Triage") }}</h2>
           <a href="{{ url_for('index') }}" class="btn-dash btn-dash-sm">{{ _("Open Overview") }}</a>
         </div>
-        <p>{{ _("The Overview page is designed for a 2-second health check. Only flows or services with active issues appear in the Needs Attention feed; everything else rolls up into the compact Healthy Flows strip.") }}</p>
+        <p>{{ _("The Overview page is designed for a 2-second health check. A compact 3-card summary strip sits at the top for at-a-glance totals, while only flows or services with active issues appear in the Needs Attention feed underneath; everything else rolls up into the compact Healthy Flows strip.") }}</p>
         <ul>
+          <li><strong>{{ _("At-a-Glance Summary Strip:") }}</strong> {{ _("Three lightweight cards directly below the hero banner summarise Flows (Healthy / Warning / Critical / Total), Queues (Active / DLQ / In Alert / Total), and Alarms (In Alarm / Suppressed / Paused / Healthy, plus clickable A1 / A2 / A3 status pills) with direct links to each full page.") }}</li>
           <li><strong>{{ _("Correlated Flow Cards:") }}</strong> {{ _("Queues, topic subscriptions, Alarm 1–3 triggers, retry delays (>60s), and matched exceptions for a flow are grouped into a single expandable card.") }}</li>
           <li><strong>{{ _("Orphan & Shared Protection:") }}</strong> {{ _("Backed-up queues, topics, or subscriptions not tied to a discovered flow — as well as shared-service exceptions (such as hl7-sender) — are surfaced in their own triage cards so nothing is silently hidden.") }}</li>
           <li><strong>{{ _("Live Polling:") }}</strong> {{ _("Refreshes every %(s)ds without losing your expanded cards, active filter chip, or keyboard focus. Use Pause in the header to freeze updates during investigation.", s=refresh_interval) }}</li>
