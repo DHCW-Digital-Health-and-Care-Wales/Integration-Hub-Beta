@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from .mappers.pid_reference_mapper import FIELD_TYPE_MAP
+from hl7_core_reference_transformer.mappers.pid_reference_mapper import FIELD_TYPE_MAP
 
 _DEFAULT_TIMEOUT_SECONDS = 30
 _DEFAULT_LOOKUP_TABLE_NAME = "FioranoCodeTranslation"
