@@ -1668,6 +1668,118 @@ class TestUIQuickWins:
         assert "window.DLQ_WARN_THRESHOLD" in flows_html
         assert 'initSortableTable("queue-inventory-table")' in sb_html
 
+    def test_flows_page_renders_same_source_flows_as_separate_groups(self, client: FlaskClient) -> None:
+        wds_flows = {
+            "wds-to-mpi": {
+                "label": "WDS → MPI",
+                "source": "WDS",
+                "source_port": 2582,
+                "pre_queue": None,
+                "post_queue": None,
+                "transformer": None,
+                "topic": "sbt-wds-hl7-input",
+                "post_topic": None,
+                "subscriptions": [
+                    {
+                        "name": "sbs-wds-mpi-sender",
+                        "topic": "sbt-wds-hl7-input",
+                        "entity_name": "sbt-wds-hl7-input/sbs-wds-mpi-sender",
+                        "active_message_count": 0,
+                        "dead_letter_message_count": 0,
+                        "status": "Active",
+                        "consumer_apps": [],
+                    }
+                ],
+                "destination": "MPI",
+                "colour": "#f97316",
+                "icon": "bi-hospital",
+            },
+            "wds-to-wis": {
+                "label": "WDS → WIS",
+                "source": "WDS",
+                "source_port": 2582,
+                "pre_queue": None,
+                "post_queue": "sbq-wis-soap-sender",
+                "transformer": "WDS Transformer",
+                "topic": "sbt-wds-hl7-input",
+                "post_topic": None,
+                "subscriptions": [
+                    {
+                        "name": "sbs-wds-wis-transformer",
+                        "topic": "sbt-wds-hl7-input",
+                        "entity_name": "sbt-wds-hl7-input/sbs-wds-wis-transformer",
+                        "active_message_count": 0,
+                        "dead_letter_message_count": 0,
+                        "status": "Active",
+                        "consumer_apps": [],
+                    }
+                ],
+                "destination": "WIS",
+                "colour": "#0ea5e9",
+                "icon": "bi-send",
+            },
+        }
+        snapshot = {
+            **EMPTY_NAMESPACE_SNAPSHOT,
+            "queues": [
+                {
+                    "name": "sbq-wis-soap-sender",
+                    "active_message_count": 183,
+                    "dead_letter_message_count": 0,
+                    "status": "Active",
+                }
+            ],
+            "topics": [
+                {
+                    "name": "sbt-wds-hl7-input",
+                    "active_message_count": 0,
+                    "dead_letter_message_count": 0,
+                    "status": "Active",
+                    "subscriptions": [
+                        {
+                            "name": "sbs-wds-mpi-sender",
+                            "active_message_count": 0,
+                            "dead_letter_message_count": 0,
+                            "status": "Active",
+                        },
+                        {
+                            "name": "sbs-wds-wis-transformer",
+                            "active_message_count": 0,
+                            "dead_letter_message_count": 0,
+                            "status": "Active",
+                        },
+                    ],
+                }
+            ],
+        }
+        with (
+            patch("dashboard.services.status_builder.get_active_flows", return_value=wds_flows),
+            patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=snapshot),
+            patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
+            patch("dashboard.routes.pages.get_container_apps_metrics", return_value=EMPTY_CONTAINER_METRICS),
+        ):
+            from dashboard.services import cache as cache_mod  # noqa: PLC0415
+
+            with cache_mod.cache_lock:
+                cache_mod.cache_data.clear()
+            flows_html = client.get("/flows").get_data(as_text=True)
+
+        assert 'id="group-wds"' not in flows_html
+        assert 'id="group-wds-to-mpi"' in flows_html
+        assert 'id="group-wds-to-wis"' in flows_html
+
+        mpi_section = flows_html.split('id="group-wds-to-mpi"', 1)[1].split('id="group-wds-to-wis"', 1)[0]
+        wis_section = flows_html.split('id="group-wds-to-wis"', 1)[1]
+
+        assert '<span class="flow-group-name">WDS → MPI</span>' in mpi_section
+        assert 'class="status-badge healthy" data-group-health-badge' in mpi_section
+        assert 'aria-expanded="false"' in mpi_section
+
+        assert '<span class="flow-group-name">WDS → WIS</span>' in wis_section
+        assert 'class="status-badge critical" data-group-health-badge' in wis_section
+        assert 'aria-expanded="true"' in wis_section
+        assert ">183</strong>" in wis_section
+
 
 class TestPhase3HardeningAndHygiene:
     def test_put_unknown_contact_returns_404(self, client: FlaskClient) -> None:

@@ -1564,7 +1564,7 @@ a.kpi-card--active {
   .page-header { flex-direction: column; }
 }
 
-/* ---------- Flow group (collapsible, grouped by source) ---------- */
+/* ---------- Flow group (collapsible, one section per flow) ---------- */
 .flow-group {
   margin-bottom: 0.5rem;
 }
