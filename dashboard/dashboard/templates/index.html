@@ -69,6 +69,9 @@
     suppressedLabel:   {{ _("Suppressed") | tojson }},
     allOkLabel:        {{ _("All OK") | tojson }},
     notConfiguredLabel: {{ _("Not Configured") | tojson }},
+    pausedLabel:       {{ _("Paused") | tojson }},
+    unknownLabel:      {{ _("Unknown") | tojson }},
+    healthyLabel:      {{ _("Healthy") | tojson }},
     inactivityLabel:   {{ _("Inactivity") | tojson }},
     outgoingLabel:     {{ _("Outgoing") | tojson }},
     failuresLabel:     {{ _("Failures") | tojson }},
@@ -245,168 +248,154 @@
   </section>
 
   <!-- ======================== Top 3-Card Summary Strip (Flows / Queues / Alarms) ======================== -->
-  {% set total_queues = status.queues | length if status.queues else 0 %}
-  {% set crit_queues = status.queues | selectattr('active_message_count', 'ge', queue_crit_threshold) | list | length if status.queues else 0 %}
-  {% set warn_queues = (status.queues | rejectattr('active_message_count', 'ge', queue_crit_threshold) | selectattr('active_message_count', 'ge', queue_warn_threshold) | list | length) if status.queues else 0 %}
-  {% set dlq_only_queues = (status.queues | rejectattr('active_message_count', 'ge', queue_warn_threshold) | selectattr('dead_letter_message_count', 'ge', dlq_warning_threshold) | list | length) if status.queues else 0 %}
-  {% set alert_queues = crit_queues + warn_queues + dlq_only_queues %}
-  {% set kpis = status.kpis or {} %}
-  {% set total_active_msgs = kpis.total_active_messages | default(0) %}
-  {% set total_dlq_msgs = kpis.total_dlq_messages | default(0) %}
-
-  {% set a1_crit = alarm1_rows | selectattr('status', 'equalto', 'critical') | list | length %}
-  {% set a1_supp = alarm1_rows | selectattr('status', 'equalto', 'suppressed') | list | length %}
-  {% set a1_paus = alarm1_rows | selectattr('status', 'equalto', 'paused') | list | length %}
-  {% set a1_hlth = alarm1_rows | selectattr('status', 'equalto', 'healthy') | list | length %}
-  {% set a2_crit = alarm2_rows | selectattr('status', 'equalto', 'critical') | list | length %}
-  {% set a2_supp = alarm2_rows | selectattr('status', 'equalto', 'suppressed') | list | length %}
-  {% set a2_paus = alarm2_rows | selectattr('status', 'equalto', 'paused') | list | length %}
-  {% set a2_hlth = alarm2_rows | selectattr('status', 'equalto', 'healthy') | list | length %}
-  {% set a3_crit = alarm3_rows | selectattr('status', 'equalto', 'critical') | list | length %}
-  {% set a3_supp = alarm3_rows | selectattr('status', 'equalto', 'suppressed') | list | length %}
-  {% set a3_paus = alarm3_rows | selectattr('status', 'equalto', 'paused') | list | length %}
-  {% set a3_hlth = alarm3_rows | selectattr('status', 'equalto', 'healthy') | list | length %}
-
-  {% set alm_total = (alarm1_rows | length) + (alarm2_rows | length) + (alarm3_rows | length) %}
-  {% set alm_crit  = a1_crit + a2_crit + a3_crit %}
-  {% set alm_supp  = a1_supp + a2_supp + a3_supp %}
-  {% set alm_paus  = a1_paus + a2_paus + a3_paus %}
-  {% set alm_hlth  = a1_hlth + a2_hlth + a3_hlth %}
-
-  {% set flows_crit = kpis.flows_critical | default(0) %}
-  {% set flows_warn = kpis.flows_warning | default(0) %}
-  {% set flows_hlth = kpis.flows_healthy | default(0) %}
-  {% set flows_state = 'critical' if flows_crit > 0 else ('warning' if flows_warn > 0 else ('healthy' if tc.flows_total > 0 else 'unknown')) %}
-  {% set queues_state = 'critical' if (crit_queues > 0 or total_dlq_msgs >= dlq_warning_threshold) else ('warning' if alert_queues > 0 else ('healthy' if total_queues > 0 else 'unknown')) %}
-  {% set alarms_state = 'critical' if alm_crit > 0 else ('suppressed' if alm_supp > 0 else ('paused' if alm_paus > 0 and alm_hlth == 0 else ('healthy' if alm_total > 0 else 'unknown'))) %}
+  {% set ov_f = overview_summary.flows %}
+  {% set ov_q = overview_summary.queues %}
+  {% set ov_a = overview_summary.alarms %}
+  {% set pill_state_labels = {
+    'critical': _('In Alarm'),
+    'warning': _('Suppressed'),
+    'info': _('Paused'),
+    'unknown': _('Unknown'),
+    'healthy': _('Healthy'),
+    'muted': _('Not Configured'),
+  } %}
 
   <section id="overview-summary-strip" class="overview-summary-grid" aria-label="{{ _('At-a-glance summaries') }}">
 
     <!-- 1. Flows Summary -->
-    <div id="overview-flows-summary" class="ov-sum-card ov-sum-card--{{ flows_state }}">
+    <div id="overview-flows-summary" class="ov-sum-card ov-sum-card--{{ ov_f.state }}">
       <div class="ov-sum-head">
         <div class="ov-sum-title">
-          <i class="bi bi-diagram-3-fill" style="color:var(--accent-blue);"></i>
+          <i class="bi bi-diagram-3-fill" style="color:var(--accent-blue);" aria-hidden="true"></i>
           <span>{{ _("Flows") }}</span>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <span id="ov-flows-badge" class="status-badge {{ flows_state }}">
-            {% if flows_crit > 0 %}{{ flows_crit }} {{ _("Critical") }}
-            {% elif flows_warn > 0 %}{{ flows_warn }} {{ _("Warning") }}
-            {% elif tc.flows_total > 0 %}{{ _("All Healthy") }}
-            {% else %}{{ _("Unavailable") }}{% endif %}
+          <span id="ov-flows-badge" class="status-badge {{ ov_f.state }}">
+            {%- if ov_f.critical > 0 -%}{{ ov_f.critical }} {{ _("Critical") }}
+            {%- elif ov_f.warning > 0 -%}{{ ov_f.warning }} {{ _("Warning") }}
+            {%- elif ov_f.state == 'healthy' -%}{{ _("All Healthy") }}
+            {%- elif ov_f.total > 0 -%}{{ _("Unknown") }}
+            {%- else -%}{{ _("Unavailable") }}{%- endif -%}
           </span>
           <a href="{{ url_for('flows_page') }}" class="ov-sum-link" title="{{ _('Open Flows page') }}" aria-label="{{ _('Open Flows page') }}">
-            <i class="bi bi-arrow-right"></i>
+            <i class="bi bi-arrow-right" aria-hidden="true"></i>
           </a>
         </div>
       </div>
       <div class="ov-sum-metrics">
         <div class="ov-sum-metric">
-          <div id="ov-flows-healthy" class="ov-sum-num ov-sum-green">{{ flows_hlth }}</div>
+          <div id="ov-flows-healthy" class="ov-sum-num ov-sum-green">{{ ov_f.healthy }}</div>
           <div class="ov-sum-lbl">{{ _("Healthy") }}</div>
         </div>
         <div class="ov-sum-metric">
-          <div id="ov-flows-warning" class="ov-sum-num{% if flows_warn > 0 %} ov-sum-amber{% endif %}">{{ flows_warn }}</div>
+          <div id="ov-flows-warning" class="ov-sum-num{% if ov_f.warning > 0 %} ov-sum-amber{% endif %}">{{ ov_f.warning }}</div>
           <div class="ov-sum-lbl">{{ _("Warning") }}</div>
         </div>
         <div class="ov-sum-metric">
-          <div id="ov-flows-critical" class="ov-sum-num{% if flows_crit > 0 %} ov-sum-red{% endif %}">{{ flows_crit }}</div>
+          <div id="ov-flows-critical" class="ov-sum-num{% if ov_f.critical > 0 %} ov-sum-red{% endif %}">{{ ov_f.critical }}</div>
           <div class="ov-sum-lbl">{{ _("Critical") }}</div>
         </div>
         <div class="ov-sum-metric">
-          <div id="ov-flows-total" class="ov-sum-num">{{ tc.flows_total }}</div>
+          <div id="ov-flows-total" class="ov-sum-num">{{ ov_f.total }}</div>
           <div class="ov-sum-lbl">{{ _("Total") }}</div>
         </div>
       </div>
     </div>
 
     <!-- 2. Queues Summary -->
-    <div id="overview-queues-summary" class="ov-sum-card ov-sum-card--{{ queues_state }}">
+    <div id="overview-queues-summary" class="ov-sum-card ov-sum-card--{{ ov_q.state }}">
       <div class="ov-sum-head">
         <div class="ov-sum-title">
-          <i class="bi bi-stack" style="color:var(--accent-cyan);"></i>
+          <i class="bi bi-stack" style="color:var(--accent-cyan);" aria-hidden="true"></i>
           <span>{{ _("Queues") }}</span>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <span id="ov-queues-badge" class="status-badge {{ queues_state }}">
-            {% if crit_queues > 0 or total_dlq_msgs >= dlq_warning_threshold %}{{ _("Attention") }}
-            {% elif alert_queues > 0 %}{{ alert_queues }} {{ _("Warning") }}
-            {% elif total_queues > 0 %}{{ _("All Healthy") }}
-            {% else %}{{ _("Unavailable") }}{% endif %}
+          <span id="ov-queues-badge" class="status-badge {{ ov_q.state }}">
+            {%- if ov_q.critical > 0 -%}{{ ov_q.critical }} {{ _("Critical") }}
+            {%- elif ov_q.alerts > 0 -%}{{ ov_q.alerts }} {{ _("Warning") }}
+            {%- elif ov_q.total > 0 -%}{{ _("All Healthy") }}
+            {%- else -%}{{ _("Unavailable") }}{%- endif -%}
           </span>
           <a href="{{ url_for('service_bus_page') }}" class="ov-sum-link" title="{{ _('Open Service Bus page') }}" aria-label="{{ _('Open Service Bus page') }}">
-            <i class="bi bi-arrow-right"></i>
+            <i class="bi bi-arrow-right" aria-hidden="true"></i>
           </a>
         </div>
       </div>
       <div class="ov-sum-metrics">
         <div class="ov-sum-metric">
-          <div id="ov-queues-active" data-kpi="total_active_messages" class="ov-sum-num{% if total_active_msgs >= queue_crit_threshold %} ov-sum-red{% elif total_active_msgs >= queue_warn_threshold %} ov-sum-amber{% endif %}">{{ total_active_msgs }}</div>
+          <div id="ov-queues-active" class="ov-sum-num{% if ov_q.critical > 0 %} ov-sum-red{% elif ov_q.warning > 0 %} ov-sum-amber{% endif %}">{{ ov_q.active }}</div>
           <div class="ov-sum-lbl">{{ _("Active") }}</div>
         </div>
         <div class="ov-sum-metric">
-          <div id="ov-queues-dlq" data-kpi="total_dlq_messages" class="ov-sum-num{% if total_dlq_msgs >= dlq_warning_threshold %} ov-sum-red{% endif %}">{{ total_dlq_msgs }}</div>
+          <div id="ov-queues-dlq" class="ov-sum-num{% if ov_q.dlq >= dlq_warning_threshold %} ov-sum-amber{% endif %}">{{ ov_q.dlq }}</div>
           <div class="ov-sum-lbl">{{ _("DLQ") }}</div>
         </div>
         <div class="ov-sum-metric">
-          <div id="ov-queues-alerts" class="ov-sum-num{% if crit_queues > 0 %} ov-sum-red{% elif alert_queues > 0 %} ov-sum-amber{% endif %}">{{ alert_queues }}</div>
+          <div id="ov-queues-alerts" class="ov-sum-num{% if ov_q.critical > 0 %} ov-sum-red{% elif ov_q.alerts > 0 %} ov-sum-amber{% endif %}">{{ ov_q.alerts }}</div>
           <div class="ov-sum-lbl">{{ _("In Alert") }}</div>
         </div>
         <div class="ov-sum-metric">
-          <div id="ov-queues-total" class="ov-sum-num">{{ total_queues }}</div>
-          <div class="ov-sum-lbl">{{ _("Queues") }}</div>
+          <div id="ov-queues-total" class="ov-sum-num">{{ ov_q.total }}</div>
+          <div class="ov-sum-lbl">{{ _("Total") }}</div>
         </div>
       </div>
     </div>
 
     <!-- 3. Alarms Summary -->
-    <div id="overview-alarms-summary" class="ov-sum-card ov-sum-card--{{ alarms_state }}">
+    <div id="overview-alarms-summary" class="ov-sum-card ov-sum-card--{{ ov_a.state }}">
       <div class="ov-sum-head">
         <div class="ov-sum-title">
-          <i class="bi bi-bell-fill" style="color:var(--accent-amber);"></i>
+          <i class="bi bi-bell-fill" style="color:var(--accent-amber);" aria-hidden="true"></i>
           <span>{{ _("Alarms") }}</span>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <span id="ov-alarms-badge" class="status-badge {{ alarms_state }}">
-            {% if alm_crit > 0 %}{{ alm_crit }} {{ _("In Alarm") }}
-            {% elif alm_supp > 0 %}{{ alm_supp }} {{ _("Suppressed") }}
-            {% elif alm_total > 0 %}{{ _("All OK") }}
-            {% else %}{{ _("Not Configured") }}{% endif %}
+          <span id="ov-alarms-badge" class="status-badge {{ ov_a.state }}">
+            {%- if ov_a.critical > 0 -%}{{ ov_a.critical }} {{ _("In Alarm") }}
+            {%- elif ov_a.suppressed > 0 -%}{{ ov_a.suppressed }} {{ _("Suppressed") }}
+            {%- elif ov_a.state == 'paused' -%}{{ _("Paused") }}
+            {%- elif ov_a.state == 'healthy' -%}{{ _("All OK") }}
+            {%- elif ov_a.total > 0 -%}{{ _("Unknown") }}
+            {%- else -%}{{ _("Not Configured") }}{%- endif -%}
           </span>
           <a href="{{ url_for('alarms_overview_page') }}" class="ov-sum-link" title="{{ _('Open Alarms Overview') }}" aria-label="{{ _('Open Alarms Overview') }}">
-            <i class="bi bi-arrow-right"></i>
+            <i class="bi bi-arrow-right" aria-hidden="true"></i>
           </a>
         </div>
       </div>
       <div class="ov-sum-metrics">
         <div class="ov-sum-metric">
-          <div id="ov-alarms-critical" class="ov-sum-num{% if alm_crit > 0 %} ov-sum-red{% endif %}">{{ alm_crit }}</div>
+          <div id="ov-alarms-critical" class="ov-sum-num{% if ov_a.critical > 0 %} ov-sum-red{% endif %}">{{ ov_a.critical }}</div>
           <div class="ov-sum-lbl">{{ _("In Alarm") }}</div>
         </div>
         <div class="ov-sum-metric">
-          <div id="ov-alarms-suppressed" class="ov-sum-num{% if alm_supp > 0 %} ov-sum-amber{% endif %}">{{ alm_supp }}</div>
+          <div id="ov-alarms-suppressed" class="ov-sum-num{% if ov_a.suppressed > 0 %} ov-sum-amber{% endif %}">{{ ov_a.suppressed }}</div>
           <div class="ov-sum-lbl">{{ _("Suppressed") }}</div>
         </div>
         <div class="ov-sum-metric">
-          <div id="ov-alarms-paused" class="ov-sum-num{% if alm_paus > 0 %} ov-sum-cyan{% endif %}">{{ alm_paus }}</div>
+          <div id="ov-alarms-paused" class="ov-sum-num{% if ov_a.paused > 0 %} ov-sum-cyan{% endif %}">{{ ov_a.paused }}</div>
           <div class="ov-sum-lbl">{{ _("Paused") }}</div>
         </div>
         <div class="ov-sum-metric">
-          <div id="ov-alarms-healthy" class="ov-sum-num ov-sum-green">{{ alm_hlth }}</div>
+          <div id="ov-alarms-healthy" class="ov-sum-num ov-sum-green">{{ ov_a.healthy }}</div>
           <div class="ov-sum-lbl">{{ _("Healthy") }}</div>
         </div>
       </div>
       <div class="ov-sum-pills">
-        <a id="ov-alarm1-pill" href="{{ url_for('alarm_page') }}" class="ov-mini-pill ov-mini-pill--{{ 'critical' if a1_crit > 0 else ('warning' if a1_supp > 0 else ('info' if a1_paus > 0 else ('healthy' if alarm1_rows else 'muted'))) }}">
-          <span class="ov-mini-dot"></span>A1 {{ _("Inactivity") }}{% if a1_crit > 0 %} ({{ a1_crit }}){% endif %}
+        {% set pill_defs = [
+          ('ov-alarm1-pill', url_for('alarm_page'), 'A1 ' ~ _('Inactivity'), ov_a.pills.alarm1),
+          ('ov-alarm2-pill', url_for('alarm2_page'), 'A2 ' ~ _('Outgoing'), ov_a.pills.alarm2),
+          ('ov-alarm3-pill', url_for('alarm3_page'), 'A3 ' ~ _('Failures'), ov_a.pills.alarm3),
+        ] %}
+        {% for pill_id, pill_url, pill_label, p in pill_defs %}
+        {% set p_status_text = pill_state_labels.get(p.state, _('Unknown')) %}
+        <a id="{{ pill_id }}"
+           href="{{ pill_url }}"
+           class="ov-mini-pill ov-mini-pill--{{ p.state }}"
+           title="{{ pill_label }} — {{ p_status_text }}"
+           aria-label="{{ pill_label }} — {{ p_status_text }}">
+          <span class="ov-mini-dot" aria-hidden="true"></span>{{ pill_label }}{% if p.critical > 0 %} ({{ p.critical }}){% endif %}
         </a>
-        <a id="ov-alarm2-pill" href="{{ url_for('alarm2_page') }}" class="ov-mini-pill ov-mini-pill--{{ 'critical' if a2_crit > 0 else ('warning' if a2_supp > 0 else ('info' if a2_paus > 0 else ('healthy' if alarm2_rows else 'muted'))) }}">
-          <span class="ov-mini-dot"></span>A2 {{ _("Outgoing") }}{% if a2_crit > 0 %} ({{ a2_crit }}){% endif %}
-        </a>
-        <a id="ov-alarm3-pill" href="{{ url_for('alarm3_page') }}" class="ov-mini-pill ov-mini-pill--{{ 'critical' if a3_crit > 0 else ('warning' if a3_supp > 0 else ('info' if a3_paus > 0 else ('healthy' if alarm3_rows else 'muted'))) }}">
-          <span class="ov-mini-dot"></span>A3 {{ _("Failures") }}{% if a3_crit > 0 %} ({{ a3_crit }}){% endif %}
-        </a>
+        {% endfor %}
       </div>
     </div>
 
@@ -743,15 +732,21 @@
     text-decoration: none;
     transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
   }
-  .ov-sum-link:hover {
+  .ov-sum-link:hover,
+  .ov-sum-link:focus-visible {
     color: var(--accent-cyan);
     border-color: var(--accent-cyan);
     background: rgba(18, 163, 201, 0.08);
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 1px;
   }
   .ov-sum-metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.4rem;
+    gap: 0.45rem;
+  }
+  @media (max-width: 1199.98px) and (min-width: 992px), (max-width: 479.98px) {
+    .ov-sum-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   .ov-sum-metric { min-width: 0; }
   .ov-sum-num {
@@ -760,18 +755,21 @@
     line-height: 1.1;
     color: var(--text-primary);
     font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .ov-sum-red   { color: var(--accent-red); }
   .ov-sum-amber { color: var(--accent-amber); }
   .ov-sum-green { color: var(--accent-green); }
   .ov-sum-cyan  { color: var(--accent-cyan); }
   .ov-sum-lbl {
-    font-size: 0.64rem;
+    font-size: 0.68rem;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
     color: var(--text-muted);
     margin-top: 2px;
-    white-space: nowrap;
+    line-height: 1.2;
+    overflow-wrap: break-word;
   }
   .ov-sum-pills {
     display: flex;
@@ -793,7 +791,13 @@
     background: var(--bg-secondary);
     border: 1px solid var(--border-color);
   }
-  .ov-mini-pill:hover { border-color: var(--accent-cyan); color: var(--text-primary); }
+  .ov-mini-pill:hover,
+  .ov-mini-pill:focus-visible {
+    border-color: var(--accent-cyan);
+    color: var(--text-primary);
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 1px;
+  }
   .ov-mini-dot {
     width: 6px;
     height: 6px;
@@ -803,8 +807,13 @@
   .ov-mini-pill--healthy  .ov-mini-dot { background: var(--accent-green); }
   .ov-mini-pill--warning  .ov-mini-dot { background: var(--accent-amber); }
   .ov-mini-pill--critical .ov-mini-dot { background: var(--accent-red); }
-  .ov-mini-pill--critical { color: var(--accent-red); border-color: rgba(239, 68, 68, 0.4); }
+  .ov-mini-pill--critical {
+    color: var(--accent-red);
+    border-color: var(--accent-red);
+    border-color: color-mix(in srgb, var(--accent-red) 45%, transparent);
+  }
   .ov-mini-pill--info     .ov-mini-dot { background: var(--accent-cyan); }
+  .ov-mini-pill--unknown  .ov-mini-dot { background: var(--text-muted); }
 
   /* ── Splash screen (pinned to DHCW Navy so the white DHCW logo stays legible in both themes) ── */
   #splash-screen {

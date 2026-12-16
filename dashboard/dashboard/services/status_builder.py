@@ -236,6 +236,145 @@ def alarm_summary(rows: list[dict] | None) -> dict:
     }
 
 
+def _alarm_pill_state(summary: dict) -> str:
+    """Derive a single alarm-type pill state without reporting unknown rows as healthy."""
+    if summary["critical"] > 0:
+        return "critical"
+    if summary["suppressed"] > 0:
+        return "warning"
+    if summary["unknown"] > 0:
+        return "unknown"
+    if summary["paused"] > 0 and summary["healthy"] == 0:
+        return "info"
+    if summary["healthy"] > 0:
+        return "healthy"
+    return "muted"
+
+
+def build_overview_summary(
+    status: dict,
+    *,
+    alarm1_rows: list[dict] | None = None,
+    alarm2_rows: list[dict] | None = None,
+    alarm3_rows: list[dict] | None = None,
+) -> dict:
+    """Build the single-source-of-truth payload for the Overview top 3-card summary strip.
+
+    Shared between SSR (``pages.index``) and live polling (``api.api_status``) so
+    threshold precedence, queue-only scoping, and unknown/paused handling never drift
+    between Jinja and JavaScript.
+    """
+    flows = status.get("flows") or []
+    kpis = status.get("kpis") or {}
+
+    if flows:
+        f_healthy = sum(1 for f in flows if f.get("health") == "healthy")
+        f_warning = sum(1 for f in flows if f.get("health") == "warning")
+        f_critical = sum(1 for f in flows if f.get("health") == "critical")
+        f_unknown = sum(1 for f in flows if f.get("health") not in ("healthy", "warning", "critical"))
+        f_total = len(flows)
+    else:
+        f_healthy = int(kpis.get("flows_healthy", 0) or 0)
+        f_warning = int(kpis.get("flows_warning", 0) or 0)
+        f_critical = int(kpis.get("flows_critical", 0) or 0)
+        f_unknown = 0
+        f_total = f_healthy + f_warning + f_critical
+
+    if f_critical > 0:
+        f_state = "critical"
+    elif f_warning > 0:
+        f_state = "warning"
+    elif f_total == 0 or f_unknown > 0:
+        f_state = "unknown"
+    else:
+        f_state = "healthy"
+
+    # Queue-only population: totals and alert counts always describe the same set of queues.
+    queues = status.get("queues") or []
+    q_total = len(queues)
+    q_active = 0
+    q_dlq = 0
+    q_critical = 0
+    q_warning = 0
+    for q in queues:
+        active = int(q.get("active_message_count", 0) or 0)
+        dlq = int(q.get("dead_letter_message_count", 0) or 0)
+        q_active += active
+        q_dlq += dlq
+        q_health = queue_health(active, dlq)
+        if q_health == "critical":
+            q_critical += 1
+        elif q_health == "warning":
+            q_warning += 1
+
+    q_alerts = q_critical + q_warning
+    if q_critical > 0:
+        q_state = "critical"
+    elif q_warning > 0:
+        q_state = "warning"
+    elif q_total == 0:
+        q_state = "unknown"
+    else:
+        q_state = "healthy"
+
+    a1 = alarm_summary(alarm1_rows)
+    a2 = alarm_summary(alarm2_rows)
+    a3 = alarm_summary(alarm3_rows)
+    a_crit = a1["critical"] + a2["critical"] + a3["critical"]
+    a_supp = a1["suppressed"] + a2["suppressed"] + a3["suppressed"]
+    a_paus = a1["paused"] + a2["paused"] + a3["paused"]
+    a_unk = a1["unknown"] + a2["unknown"] + a3["unknown"]
+    a_hlth = a1["healthy"] + a2["healthy"] + a3["healthy"]
+    a_tot = a1["total"] + a2["total"] + a3["total"]
+
+    if a_crit > 0:
+        a_state = "critical"
+    elif a_supp > 0:
+        a_state = "suppressed"
+    elif a_unk > 0:
+        a_state = "unknown"
+    elif a_paus > 0 and a_hlth == 0:
+        a_state = "paused"
+    elif a_hlth > 0:
+        a_state = "healthy"
+    else:
+        a_state = "unknown"
+
+    return {
+        "flows": {
+            "state": f_state,
+            "healthy": f_healthy,
+            "warning": f_warning,
+            "critical": f_critical,
+            "unknown": f_unknown,
+            "total": f_total,
+        },
+        "queues": {
+            "state": q_state,
+            "active": q_active,
+            "dlq": q_dlq,
+            "critical": q_critical,
+            "warning": q_warning,
+            "alerts": q_alerts,
+            "total": q_total,
+        },
+        "alarms": {
+            "state": a_state,
+            "critical": a_crit,
+            "suppressed": a_supp,
+            "paused": a_paus,
+            "unknown": a_unk,
+            "healthy": a_hlth,
+            "total": a_tot,
+            "pills": {
+                "alarm1": {"state": _alarm_pill_state(a1), "critical": a1["critical"], "total": a1["total"]},
+                "alarm2": {"state": _alarm_pill_state(a2), "critical": a2["critical"], "total": a2["total"]},
+                "alarm3": {"state": _alarm_pill_state(a3), "critical": a3["critical"], "total": a3["total"]},
+            },
+        },
+    }
+
+
 def _format_alarm_triage_item(alarm_num: int, alarm_type: str, route: str, row: dict) -> dict:
     """Normalise an Alarm 1/2/3 status row into a compact triage summary dict."""
     status = str(row.get("status") or "unknown")

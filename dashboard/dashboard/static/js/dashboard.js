@@ -457,121 +457,115 @@
   function updateAlarm2Summary(summary) { _updateAlarmSummaryCard("alarm2", summary); }
   function updateAlarm3Summary(summary) { _updateAlarmSummaryCard("alarm3", summary); }
 
+  function setSummaryMetric(el, value, colourClass) {
+    if (!el) return;
+    el.classList.remove("ov-sum-red", "ov-sum-amber", "ov-sum-cyan");
+    if (colourClass) el.classList.add(colourClass);
+    animateCounter(el, value);
+  }
+
   function updateOverviewSummaryStrip(data) {
     if (!document.getElementById("overview-summary-strip")) return;
+    const summary = data && data.overview_summary;
+    if (!summary) return;
 
-    const kpis = data.kpis || {};
-    const tc = (data.triage && data.triage.counts) ? data.triage.counts : {};
-    const queues = Array.isArray(data.queues) ? data.queues : [];
+    const validCardStates = ["healthy", "warning", "critical", "suppressed", "paused", "unknown"];
+    const safeState = (s) => (validCardStates.includes(s) ? s : "unknown");
 
     // 1. Flows summary card
-    const fCrit = kpis.flows_critical || 0;
-    const fWarn = kpis.flows_warning || 0;
-    const fHlth = kpis.flows_healthy || 0;
-    const fTot  = tc.flows_total != null ? tc.flows_total : (fCrit + fWarn + fHlth);
-    const fState = fCrit > 0 ? "critical" : fWarn > 0 ? "warning" : fTot > 0 ? "healthy" : "unknown";
+    const f = summary.flows || {};
+    const fState = safeState(f.state);
     const flowsCard = document.getElementById("overview-flows-summary");
     if (flowsCard) flowsCard.className = `ov-sum-card ov-sum-card--${fState}`;
     const flowsBadge = document.getElementById("ov-flows-badge");
     if (flowsBadge) {
       flowsBadge.className = `status-badge ${fState}`;
-      flowsBadge.textContent = fCrit > 0 ? `${fCrit} ${ti("criticalLabel", "Critical")}`
-        : fWarn > 0 ? `${fWarn} ${ti("warningLabel", "Warning")}`
-        : fTot > 0 ? ti("allHealthyLabel", "All Healthy") : ti("unavailableLabel", "Unavailable");
+      flowsBadge.textContent = (f.critical || 0) > 0 ? `${f.critical} ${ti("criticalLabel", "Critical")}`
+        : (f.warning || 0) > 0 ? `${f.warning} ${ti("warningLabel", "Warning")}`
+        : fState === "healthy" ? ti("allHealthyLabel", "All Healthy")
+        : (f.total || 0) > 0 ? ti("unknownLabel", "Unknown")
+        : ti("unavailableLabel", "Unavailable");
     }
-    const fHlthEl = document.getElementById("ov-flows-healthy");
-    const fWarnEl = document.getElementById("ov-flows-warning");
-    const fCritEl = document.getElementById("ov-flows-critical");
-    const fTotEl  = document.getElementById("ov-flows-total");
-    if (fHlthEl) animateCounter(fHlthEl, fHlth);
-    if (fWarnEl) { animateCounter(fWarnEl, fWarn); fWarnEl.className = "ov-sum-num" + (fWarn > 0 ? " ov-sum-amber" : ""); }
-    if (fCritEl) { animateCounter(fCritEl, fCrit); fCritEl.className = "ov-sum-num" + (fCrit > 0 ? " ov-sum-red" : ""); }
-    if (fTotEl)  animateCounter(fTotEl, fTot);
+    animateCounter(document.getElementById("ov-flows-healthy"), f.healthy || 0);
+    setSummaryMetric(document.getElementById("ov-flows-warning"), f.warning || 0, (f.warning || 0) > 0 ? "ov-sum-amber" : "");
+    setSummaryMetric(document.getElementById("ov-flows-critical"), f.critical || 0, (f.critical || 0) > 0 ? "ov-sum-red" : "");
+    animateCounter(document.getElementById("ov-flows-total"), f.total || 0);
 
-    // 2. Queues summary card
-    let qCrit = 0;
-    let qAlert = 0;
-    for (const q of queues) {
-      const st = queueStatus(q);
-      if (st === "critical") qCrit++;
-      if (st !== "healthy") qAlert++;
-    }
-    const qActive = kpis.total_active_messages || 0;
-    const qDlq    = kpis.total_dlq_messages || 0;
-    const qState  = (qCrit > 0 || qDlq >= DLQ_THRESHOLD) ? "critical"
-                  : qAlert > 0 ? "warning"
-                  : queues.length > 0 ? "healthy" : "unknown";
+    // 2. Queues summary card (queue-only totals & per-queue alert severity)
+    const q = summary.queues || {};
+    const qState = safeState(q.state);
     const queuesCard = document.getElementById("overview-queues-summary");
     if (queuesCard) queuesCard.className = `ov-sum-card ov-sum-card--${qState}`;
     const queuesBadge = document.getElementById("ov-queues-badge");
     if (queuesBadge) {
       queuesBadge.className = `status-badge ${qState}`;
-      queuesBadge.textContent = (qCrit > 0 || qDlq >= DLQ_THRESHOLD) ? ti("attentionLabel", "Attention")
-        : qAlert > 0 ? `${qAlert} ${ti("warningLabel", "Warning")}`
-        : queues.length > 0 ? ti("allHealthyLabel", "All Healthy") : ti("unavailableLabel", "Unavailable");
+      queuesBadge.textContent = (q.critical || 0) > 0 ? `${q.critical} ${ti("criticalLabel", "Critical")}`
+        : (q.alerts || 0) > 0 ? `${q.alerts} ${ti("warningLabel", "Warning")}`
+        : (q.total || 0) > 0 ? ti("allHealthyLabel", "All Healthy")
+        : ti("unavailableLabel", "Unavailable");
     }
-    const qActEl = document.getElementById("ov-queues-active");
-    const qDlqEl = document.getElementById("ov-queues-dlq");
-    const qAltEl = document.getElementById("ov-queues-alerts");
-    const qTotEl = document.getElementById("ov-queues-total");
-    if (qActEl) {
-      qActEl.className = "ov-sum-num" + (qActive >= CRIT_THRESHOLD ? " ov-sum-red" : qActive >= WARN_THRESHOLD ? " ov-sum-amber" : "");
-    }
-    if (qDlqEl) {
-      qDlqEl.className = "ov-sum-num" + (qDlq >= DLQ_THRESHOLD ? " ov-sum-red" : "");
-    }
-    if (qAltEl) {
-      animateCounter(qAltEl, qAlert);
-      qAltEl.className = "ov-sum-num" + (qCrit > 0 ? " ov-sum-red" : qAlert > 0 ? " ov-sum-amber" : "");
-    }
-    if (qTotEl) animateCounter(qTotEl, queues.length);
+    setSummaryMetric(
+      document.getElementById("ov-queues-active"),
+      q.active || 0,
+      (q.critical || 0) > 0 ? "ov-sum-red" : (q.warning || 0) > 0 ? "ov-sum-amber" : ""
+    );
+    setSummaryMetric(
+      document.getElementById("ov-queues-dlq"),
+      q.dlq || 0,
+      (q.dlq || 0) >= DLQ_THRESHOLD ? "ov-sum-amber" : ""
+    );
+    setSummaryMetric(
+      document.getElementById("ov-queues-alerts"),
+      q.alerts || 0,
+      (q.critical || 0) > 0 ? "ov-sum-red" : (q.alerts || 0) > 0 ? "ov-sum-amber" : ""
+    );
+    animateCounter(document.getElementById("ov-queues-total"), q.total || 0);
 
     // 3. Alarms summary card
-    const a1 = data.alarm1_summary || {};
-    const a2 = data.alarm2_summary || {};
-    const a3 = data.alarm3_summary || {};
-    const aCrit = (a1.critical || 0) + (a2.critical || 0) + (a3.critical || 0);
-    const aSupp = (a1.suppressed || 0) + (a2.suppressed || 0) + (a3.suppressed || 0);
-    const aPaus = (a1.paused || 0) + (a2.paused || 0) + (a3.paused || 0);
-    const aHlth = (a1.healthy || 0) + (a2.healthy || 0) + (a3.healthy || 0);
-    const aTot  = (a1.total || 0) + (a2.total || 0) + (a3.total || 0);
-    const aState = aCrit > 0 ? "critical"
-                 : aSupp > 0 ? "suppressed"
-                 : (aPaus > 0 && aHlth === 0) ? "paused"
-                 : aTot > 0 ? "healthy" : "unknown";
+    const a = summary.alarms || {};
+    const aState = safeState(a.state);
     const alarmsCard = document.getElementById("overview-alarms-summary");
     if (alarmsCard) alarmsCard.className = `ov-sum-card ov-sum-card--${aState}`;
     const alarmsBadge = document.getElementById("ov-alarms-badge");
     if (alarmsBadge) {
       alarmsBadge.className = `status-badge ${aState}`;
-      alarmsBadge.textContent = aCrit > 0 ? `${aCrit} ${ti("inAlarmLabel", "In Alarm")}`
-        : aSupp > 0 ? `${aSupp} ${ti("suppressedLabel", "Suppressed")}`
-        : aTot > 0 ? ti("allOkLabel", "All OK") : ti("notConfiguredLabel", "Not Configured");
+      alarmsBadge.textContent = (a.critical || 0) > 0 ? `${a.critical} ${ti("inAlarmLabel", "In Alarm")}`
+        : (a.suppressed || 0) > 0 ? `${a.suppressed} ${ti("suppressedLabel", "Suppressed")}`
+        : aState === "paused" ? ti("pausedLabel", "Paused")
+        : aState === "healthy" ? ti("allOkLabel", "All OK")
+        : (a.total || 0) > 0 ? ti("unknownLabel", "Unknown")
+        : ti("notConfiguredLabel", "Not Configured");
     }
-    const aCritEl = document.getElementById("ov-alarms-critical");
-    const aSuppEl = document.getElementById("ov-alarms-suppressed");
-    const aPausEl = document.getElementById("ov-alarms-paused");
-    const aHlthEl = document.getElementById("ov-alarms-healthy");
-    if (aCritEl) { animateCounter(aCritEl, aCrit); aCritEl.className = "ov-sum-num" + (aCrit > 0 ? " ov-sum-red" : ""); }
-    if (aSuppEl) { animateCounter(aSuppEl, aSupp); aSuppEl.className = "ov-sum-num" + (aSupp > 0 ? " ov-sum-amber" : ""); }
-    if (aPausEl) { animateCounter(aPausEl, aPaus); aPausEl.className = "ov-sum-num" + (aPaus > 0 ? " ov-sum-cyan" : ""); }
-    if (aHlthEl) animateCounter(aHlthEl, aHlth);
+    setSummaryMetric(document.getElementById("ov-alarms-critical"), a.critical || 0, (a.critical || 0) > 0 ? "ov-sum-red" : "");
+    setSummaryMetric(document.getElementById("ov-alarms-suppressed"), a.suppressed || 0, (a.suppressed || 0) > 0 ? "ov-sum-amber" : "");
+    setSummaryMetric(document.getElementById("ov-alarms-paused"), a.paused || 0, (a.paused || 0) > 0 ? "ov-sum-cyan" : "");
+    animateCounter(document.getElementById("ov-alarms-healthy"), a.healthy || 0);
 
+    const pillStateLabels = {
+      critical: ti("inAlarmLabel", "In Alarm"),
+      warning: ti("suppressedLabel", "Suppressed"),
+      info: ti("pausedLabel", "Paused"),
+      unknown: ti("unknownLabel", "Unknown"),
+      healthy: ti("healthyLabel", "Healthy"),
+      muted: ti("notConfiguredLabel", "Not Configured"),
+    };
+    const pills = a.pills || {};
     const pillConfigs = [
-      ["ov-alarm1-pill", `A1 ${ti("inactivityLabel", "Inactivity")}`, a1],
-      ["ov-alarm2-pill", `A2 ${ti("outgoingLabel", "Outgoing")}`, a2],
-      ["ov-alarm3-pill", `A3 ${ti("failuresLabel", "Failures")}`, a3],
+      ["ov-alarm1-pill", `A1 ${ti("inactivityLabel", "Inactivity")}`, pills.alarm1 || {}],
+      ["ov-alarm2-pill", `A2 ${ti("outgoingLabel", "Outgoing")}`, pills.alarm2 || {}],
+      ["ov-alarm3-pill", `A3 ${ti("failuresLabel", "Failures")}`, pills.alarm3 || {}],
     ];
-    for (const [id, label, s] of pillConfigs) {
+    for (const [id, label, p] of pillConfigs) {
       const el = document.getElementById(id);
       if (!el) continue;
-      const pState = (s.critical || 0) > 0 ? "critical"
-                   : (s.suppressed || 0) > 0 ? "warning"
-                   : (s.paused || 0) > 0 ? "info"
-                   : (s.total || 0) > 0 ? "healthy" : "muted";
+      const pState = Object.prototype.hasOwnProperty.call(pillStateLabels, p.state) ? p.state : "muted";
+      const statusText = pillStateLabels[pState];
       el.className = `ov-mini-pill ov-mini-pill--${pState}`;
-      const suffix = (s.critical || 0) > 0 ? ` (${s.critical})` : "";
-      el.innerHTML = `<span class="ov-mini-dot"></span>${escapeHtml(label + suffix)}`;
+      const accessible = `${label} — ${statusText}`;
+      el.setAttribute("title", accessible);
+      el.setAttribute("aria-label", accessible);
+      const suffix = (p.critical || 0) > 0 ? ` (${p.critical})` : "";
+      el.innerHTML = `<span class="ov-mini-dot" aria-hidden="true"></span>${escapeHtml(label + suffix)}`;
     }
   }
 

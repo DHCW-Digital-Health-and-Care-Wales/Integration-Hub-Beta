@@ -1398,7 +1398,10 @@ class TestUIQuickWins:
                 "flows_warning": 0,
                 "flows_critical": 1,
             },
-            "flows": [],
+            "flows": [
+                {"id": "phw-to-mpi", "label": "PHW", "health": "critical"},
+                {"id": "pims-to-mpi", "label": "PIMS", "health": "healthy"},
+            ],
             "queues": [
                 {
                     "name": "pre-phw-transform",
@@ -1448,29 +1451,30 @@ class TestUIQuickWins:
         assert 'id="overview-queues-summary"' in html
         assert 'id="overview-alarms-summary"' in html
         assert 'id="ov-queues-active"' in html
-        assert 'data-kpi="total_active_messages"' in html
-        assert 'id="ov-queues-alerts" class="ov-sum-num ov-sum-red">2<' in html
-        assert 'id="ov-queues-total" class="ov-sum-num">3<' in html
-        assert 'id="ov-alarms-critical" class="ov-sum-num ov-sum-red">1<' in html
-        assert 'id="ov-alarms-suppressed" class="ov-sum-num ov-sum-amber">1<' in html
-        assert 'id="ov-alarms-paused" class="ov-sum-num ov-sum-cyan">1<' in html
+        assert 'data-kpi="total_active_messages"' not in html
+        assert 'id="ov-queues-alerts"' in html
+        assert 'id="ov-queues-total"' in html
+        assert 'id="ov-alarms-critical"' in html
+        assert 'id="ov-alarms-suppressed"' in html
+        assert 'id="ov-alarms-paused"' in html
         assert 'id="ov-alarm1-pill"' in html
         assert 'id="ov-alarm2-pill"' in html
         assert 'id="ov-alarm3-pill"' in html
+        assert "aria-label=" in html
 
-    def test_overview_summary_strip_shows_healthy_when_all_clear(self, client: FlaskClient) -> None:
+    def test_overview_summary_strip_handles_unknown_paused_and_welsh(self, client: FlaskClient) -> None:
         fake_status = {
             "refreshed_at": "2026-12-16T09:00:00+00:00",
-            "system_health": "healthy",
+            "system_health": "unknown",
             "kpis": {
                 "total_active_messages": 2,
                 "total_dlq_messages": 0,
                 "exception_count_1h": 0,
-                "flows_healthy": 1,
+                "flows_healthy": 0,
                 "flows_warning": 0,
                 "flows_critical": 0,
             },
-            "flows": [],
+            "flows": [{"id": "phw-to-mpi", "label": "PHW", "health": "unknown"}],
             "queues": [
                 {
                     "name": "pre-phw-transform",
@@ -1484,11 +1488,14 @@ class TestUIQuickWins:
             "retry_delays": [],
             "retry_delay_kpis": {"flows_over_1m": 0, "flows_reporting": 0},
         }
+        fake_paused = [{"id": "r1", "status": "paused"}]
+        with client.session_transaction() as sess:
+            sess["lang"] = "cy"
         with (
             patch("dashboard.routes.pages.get_cached_status", return_value=fake_status),
             patch(
                 "dashboard.routes.pages.cache.multi_cached_nowait",
-                return_value=([], [], [], {"health_boards": [], "services": []}),
+                return_value=(fake_paused, [], [], {"health_boards": [], "services": []}),
             ),
             patch("dashboard.routes.pages.cache.has_cached", return_value=True),
         ):
@@ -1496,10 +1503,17 @@ class TestUIQuickWins:
 
         assert response.status_code == 200
         html = response.get_data(as_text=True)
-        assert 'id="overview-queues-summary" class="ov-sum-card ov-sum-card--healthy"' in html
-        assert 'id="ov-queues-alerts" class="ov-sum-num">0<' in html
+        # Unknown flow stays unknown (never All Healthy); fully paused alarms show Paused in Welsh
+        assert "ov-sum-card--unknown" in html
+        assert "ov-sum-card--paused" in html
+        assert "ov-sum-card--healthy" in html
+        assert "Llifau" in html
+        assert "Ciwiau" in html
+        assert "Larymau" in html
+        assert "Wedi\u2019i Seibio" in html
+        assert "Tuag Allan" in html
 
-    def test_api_status_includes_triage_payload(self, client: FlaskClient) -> None:
+    def test_api_status_includes_triage_and_overview_summary_payload(self, client: FlaskClient) -> None:
         with (
             patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
             patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
@@ -1509,6 +1523,16 @@ class TestUIQuickWins:
         data = response.get_json()
         assert "triage" in data
         assert set(data["triage"].keys()) == {"overall_health", "counts", "issues", "healthy_flows"}
+        assert "overview_summary" in data
+        assert set(data["overview_summary"].keys()) == {"flows", "queues", "alarms"}
+
+    def test_dashboard_js_updates_queue_summary_counters_live(self) -> None:
+        js_path = Path(app_module.__file__).resolve().parent / "static" / "js" / "dashboard.js"
+        js = js_path.read_text(encoding="utf-8")
+        assert 'document.getElementById("ov-queues-active")' in js
+        assert 'document.getElementById("ov-queues-dlq")' in js
+        assert "setSummaryMetric(\n      document.getElementById(\"ov-queues-active\")" in js
+        assert "setSummaryMetric(\n      document.getElementById(\"ov-queues-dlq\")" in js
 
     def test_dashboard_js_preserves_keyboard_focus_during_triage_poll(self) -> None:
         js_path = Path(app_module.__file__).resolve().parent / "static" / "js" / "dashboard.js"

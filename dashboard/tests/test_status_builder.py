@@ -476,3 +476,50 @@ def test_build_triage_summary_surfaces_unmatched_topics_and_subscriptions() -> N
     assert "dlq" in orphan_issue["categories"]
     entity_names = {e["name"] for e in orphan_issue["entities"]}
     assert entity_names == {"sbt-mpi-input/sbs-orphan-consumer", "sbt-orphan-topic"}
+
+
+def test_build_overview_summary_handles_dlq_warning_unknown_and_paused_states() -> None:
+    from dashboard.services.status_builder import build_overview_summary  # noqa: PLC0415
+
+    # 1. Subscription-only DLQ in kpis must not turn queue-only summary red; DLQ-only queue is warning.
+    status_dlq = {
+        "kpis": {"total_active_messages": 99, "total_dlq_messages": 10},
+        "flows": [_sample_flow("phw", "PHW", "PHW", health="unknown")],
+        "queues": [
+            {"name": "q-dlq-only", "active_message_count": 0, "dead_letter_message_count": 1},
+            {"name": "q-ok", "active_message_count": 2, "dead_letter_message_count": 0},
+        ],
+    }
+    ov = build_overview_summary(
+        status_dlq,
+        alarm1_rows=[{"id": "a1", "status": "paused"}],
+        alarm2_rows=[{"id": "a2", "status": "paused"}],
+        alarm3_rows=[],
+    )
+    # Unknown flow must NOT be reported as healthy
+    assert ov["flows"]["state"] == "unknown"
+    assert ov["flows"]["unknown"] == 1
+    assert ov["flows"]["total"] == 1
+    # Queue-only totals (2 active, 1 DLQ — ignores the 99/10 subscription KPIs) and warning state
+    assert ov["queues"]["active"] == 2
+    assert ov["queues"]["dlq"] == 1
+    assert ov["queues"]["critical"] == 0
+    assert ov["queues"]["warning"] == 1
+    assert ov["queues"]["alerts"] == 1
+    assert ov["queues"]["state"] == "warning"
+    # Fully paused alarms -> state == "paused", unconfigured alarm3 pill -> "muted"
+    assert ov["alarms"]["state"] == "paused"
+    assert ov["alarms"]["paused"] == 2
+    assert ov["alarms"]["pills"]["alarm1"]["state"] == "info"
+    assert ov["alarms"]["pills"]["alarm3"]["state"] == "muted"
+
+    # 2. Unknown alarm rows must NOT report healthy ("All OK")
+    ov_unk_alarm = build_overview_summary(
+        {"flows": [], "queues": []},
+        alarm1_rows=[{"id": "a1", "status": "unknown"}],
+        alarm2_rows=[],
+        alarm3_rows=[],
+    )
+    assert ov_unk_alarm["alarms"]["state"] == "unknown"
+    assert ov_unk_alarm["alarms"]["unknown"] == 1
+    assert ov_unk_alarm["alarms"]["pills"]["alarm1"]["state"] == "unknown"
