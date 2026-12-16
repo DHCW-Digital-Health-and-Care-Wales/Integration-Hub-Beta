@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-01 15:04+0000\n"
+"POT-Creation-Date: 2026-12-16 09:36+0000\n"
 "PO-Revision-Date: 2026-04-30 14:50+0100\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: cy\n"
@@ -63,7 +63,7 @@ msgstr ""
 #: dashboard/templates/alarm3.html:27 dashboard/templates/alarm_pauses.html:63
 #: dashboard/templates/alarms_by_flow.html:130
 #: dashboard/templates/alarms_overview.html:28
-#: dashboard/templates/flows.html:41 dashboard/templates/index.html:63
+#: dashboard/templates/flows.html:41 dashboard/templates/index.html:130
 #: dashboard/templates/messages.html:24 dashboard/templates/service_bus.html:17
 msgid "Refresh"
 msgstr ""
@@ -88,8 +88,8 @@ msgstr ""
 #: dashboard/templates/alarms_overview.html:107
 #: dashboard/templates/alarms_overview.html:192
 #: dashboard/templates/alarms_overview.html:277
-#: dashboard/templates/flows.html:735 dashboard/templates/flows.html:777
-#: dashboard/templates/flows.html:819
+#: dashboard/templates/flows.html:724 dashboard/templates/flows.html:766
+#: dashboard/templates/flows.html:808
 msgid "Unknown"
 msgstr ""
 
@@ -123,13 +123,12 @@ msgstr ""
 #: dashboard/templates/alarms_overview.html:180
 #: dashboard/templates/alarms_overview.html:250
 #: dashboard/templates/alarms_overview.html:265
-#: dashboard/templates/base.html:189 dashboard/templates/flows.html:731
-#: dashboard/templates/flows.html:773 dashboard/templates/flows.html:815
-#: dashboard/templates/index.html:241 dashboard/templates/index.html:256
-#: dashboard/templates/index.html:317 dashboard/templates/index.html:332
-#: dashboard/templates/index.html:389 dashboard/templates/index.html:404
+#: dashboard/templates/base.html:201 dashboard/templates/flows.html:720
+#: dashboard/templates/flows.html:762 dashboard/templates/flows.html:804
+#: dashboard/templates/index.html:68 dashboard/templates/index.html:372
+#: dashboard/templates/index.html:385
 msgid "In Alarm"
-msgstr ""
+msgstr "Mewn Larwm"
 
 #: dashboard/templates/alarm.html:95 dashboard/templates/alarm.html:187
 #: dashboard/templates/alarm2.html:94 dashboard/templates/alarm2.html:187
@@ -141,13 +140,12 @@ msgstr ""
 #: dashboard/templates/alarms_overview.html:184
 #: dashboard/templates/alarms_overview.html:251
 #: dashboard/templates/alarms_overview.html:269
-#: dashboard/templates/base.html:190 dashboard/templates/flows.html:732
-#: dashboard/templates/flows.html:774 dashboard/templates/flows.html:816
-#: dashboard/templates/index.html:243 dashboard/templates/index.html:260
-#: dashboard/templates/index.html:319 dashboard/templates/index.html:336
-#: dashboard/templates/index.html:391 dashboard/templates/index.html:408
+#: dashboard/templates/base.html:202 dashboard/templates/flows.html:721
+#: dashboard/templates/flows.html:763 dashboard/templates/flows.html:805
+#: dashboard/templates/index.html:69 dashboard/templates/index.html:373
+#: dashboard/templates/index.html:389
 msgid "Suppressed"
-msgstr ""
+msgstr "Wedi’i Atal"
 
 #: dashboard/templates/alarm.html:102 dashboard/templates/alarm.html:191
 #: dashboard/templates/alarm2.html:101 dashboard/templates/alarm2.html:191
@@ -159,11 +157,10 @@ msgstr ""
 #: dashboard/templates/alarms_overview.html:188
 #: dashboard/templates/alarms_overview.html:252
 #: dashboard/templates/alarms_overview.html:273
-#: dashboard/templates/flows.html:733 dashboard/templates/flows.html:775
-#: dashboard/templates/flows.html:817 dashboard/templates/index.html:268
-#: dashboard/templates/index.html:344 dashboard/templates/index.html:416
+#: dashboard/templates/flows.html:722 dashboard/templates/flows.html:764
+#: dashboard/templates/flows.html:806 dashboard/templates/index.html:393
 msgid "Paused"
-msgstr ""
+msgstr "Wedi’i Oedi"
 
 #: dashboard/templates/alarm.html:116 dashboard/templates/alarm2.html:115
 #: dashboard/templates/alarm3.html:115
@@ -171,10 +168,9 @@ msgstr ""
 #: dashboard/templates/alarms_overview.html:196
 #: dashboard/templates/alarms_overview.html:281
 #: dashboard/templates/flows.html:68 dashboard/templates/flows.html:95
-#: dashboard/templates/index.html:143 dashboard/templates/index.html:264
-#: dashboard/templates/index.html:340 dashboard/templates/index.html:412
+#: dashboard/templates/index.html:307 dashboard/templates/index.html:397
 msgid "Healthy"
-msgstr ""
+msgstr "Iach"
 
 #: dashboard/templates/alarm.html:124 dashboard/templates/alarm2.html:124
 msgid "Active period:"
@@ -220,8 +216,7 @@ msgstr ""
 #: dashboard/templates/alarms_by_flow.html:198
 #: dashboard/templates/alarms_by_flow.html:233
 #: dashboard/templates/alarms_by_flow.html:268
-#: dashboard/templates/index.html:158 dashboard/templates/index.html:516
-#: dashboard/templates/index.html:609 dashboard/templates/network_test.html:99
+#: dashboard/templates/help.html:113 dashboard/templates/network_test.html:99
 #: dashboard/templates/network_test.html:133
 #: dashboard/templates/service_bus.html:119
 #: dashboard/templates/service_bus.html:168
@@ -258,21 +253,21 @@ msgstr ""
 #: dashboard/templates/alarm_flow_config.html:103
 #: dashboard/templates/alarm_flow_config.html:203
 #: dashboard/templates/alarm_flow_config.html:312
-#: dashboard/templates/flows.html:744 dashboard/templates/flows.html:786
+#: dashboard/templates/flows.html:733 dashboard/templates/flows.html:775
 msgid "Day"
 msgstr ""
 
 #: dashboard/templates/alarm.html:165 dashboard/templates/alarm2.html:165
 #: dashboard/templates/alarm_flow_config.html:205
 #: dashboard/templates/alarm_flow_config.html:314
-#: dashboard/templates/flows.html:745 dashboard/templates/flows.html:787
+#: dashboard/templates/flows.html:734 dashboard/templates/flows.html:776
 msgid "Evening"
 msgstr ""
 
 #: dashboard/templates/alarm.html:168 dashboard/templates/alarm2.html:168
 #: dashboard/templates/alarm_flow_config.html:207
 #: dashboard/templates/alarm_flow_config.html:316
-#: dashboard/templates/flows.html:746 dashboard/templates/flows.html:788
+#: dashboard/templates/flows.html:735 dashboard/templates/flows.html:777
 msgid "Weekend"
 msgstr ""
 
@@ -294,8 +289,8 @@ msgstr ""
 #: dashboard/templates/alarm.html:199 dashboard/templates/alarm2.html:199
 #: dashboard/templates/alarm3.html:175
 #: dashboard/templates/alarms_by_flow.html:20
-#: dashboard/templates/flows.html:734 dashboard/templates/flows.html:776
-#: dashboard/templates/flows.html:818
+#: dashboard/templates/flows.html:723 dashboard/templates/flows.html:765
+#: dashboard/templates/flows.html:807
 msgid "OK"
 msgstr ""
 
@@ -416,9 +411,10 @@ msgstr ""
 
 #: dashboard/templates/alarm3.html:138
 #: dashboard/templates/alarms_by_flow.html:270
-#: dashboard/templates/flows.html:811 dashboard/templates/flows.html:837
+#: dashboard/templates/flows.html:800 dashboard/templates/flows.html:826
+#: dashboard/templates/index.html:74 dashboard/templates/index.html:408
 msgid "Failures"
-msgstr ""
+msgstr "Methiannau"
 
 #: dashboard/templates/alarm3.html:141
 #: dashboard/templates/alarm_flow_config.html:411
@@ -427,13 +423,13 @@ msgstr ""
 #: dashboard/templates/alarms_by_flow.html:202
 #: dashboard/templates/alarms_by_flow.html:237
 #: dashboard/templates/alarms_by_flow.html:272
-#: dashboard/templates/flows.html:829
+#: dashboard/templates/flows.html:818
 msgid "Threshold"
 msgstr ""
 
 #: dashboard/templates/alarm3.html:144
 #: dashboard/templates/alarms_by_flow.html:271
-#: dashboard/templates/flows.html:828
+#: dashboard/templates/flows.html:817
 msgid "Window"
 msgstr ""
 
@@ -451,16 +447,16 @@ msgstr ""
 #: dashboard/templates/alarm_flow_config.html:9
 #: dashboard/templates/alarm_flow_config.html:626
 #: dashboard/templates/alarms_by_flow.html:18
-#: dashboard/templates/flows.html:738 dashboard/templates/flows.html:780
-#: dashboard/templates/flows.html:822
+#: dashboard/templates/flows.html:727 dashboard/templates/flows.html:769
+#: dashboard/templates/flows.html:811
 msgid "Disabled"
 msgstr ""
 
 #: dashboard/templates/alarm_flow_config.html:36
 #: dashboard/templates/alarm_flow_config.html:187
 #: dashboard/templates/contacts.html:136 dashboard/templates/contacts.html:592
-#: dashboard/templates/flows.html:748 dashboard/templates/flows.html:790
-#: dashboard/templates/flows.html:831
+#: dashboard/templates/flows.html:737 dashboard/templates/flows.html:779
+#: dashboard/templates/flows.html:820
 msgid "Email"
 msgstr ""
 
@@ -512,6 +508,7 @@ msgstr ""
 #: dashboard/templates/contacts.html:201 dashboard/templates/contacts.html:215
 #: dashboard/templates/contacts.html:239
 #: dashboard/templates/network_test_config.html:125
+#: dashboard/templates/partials/help_offcanvas.html:47
 #: dashboard/templates/partials/pause_modal.html:55
 msgid "Close"
 msgstr ""
@@ -580,8 +577,7 @@ msgstr ""
 
 #: dashboard/templates/alarm_flow_config.html:244
 #: dashboard/templates/alarms_by_flow.html:145
-#: dashboard/templates/contacts.html:51 dashboard/templates/index.html:154
-#: dashboard/templates/index.html:604
+#: dashboard/templates/contacts.html:51
 #: dashboard/templates/partials/pause_modal.html:74
 msgid "Flow"
 msgstr ""
@@ -633,12 +629,13 @@ msgstr ""
 #: dashboard/templates/alarm_flow_config.html:330
 #: dashboard/templates/alarm_flow_config.html:346
 #: dashboard/templates/alarm_flow_config.html:349
-#: dashboard/templates/index.html:232
+#: dashboard/templates/help.html:220
 msgid "Alarm 1"
 msgstr ""
 
 #: dashboard/templates/alarm_flow_config.html:337
 #: dashboard/templates/alarm_flow_config.html:351
+#: dashboard/templates/help.html:215
 msgid "Thresholds"
 msgstr ""
 
@@ -670,7 +667,7 @@ msgstr ""
 #: dashboard/templates/alarm_flow_config.html:367
 #: dashboard/templates/alarm_flow_config.html:383
 #: dashboard/templates/alarm_flow_config.html:386
-#: dashboard/templates/index.html:308
+#: dashboard/templates/help.html:225
 msgid "Alarm 2"
 msgstr ""
 
@@ -697,7 +694,7 @@ msgstr ""
 #: dashboard/templates/alarm_flow_config.html:404
 #: dashboard/templates/alarm_flow_config.html:421
 #: dashboard/templates/alarm_flow_config.html:424
-#: dashboard/templates/index.html:380
+#: dashboard/templates/help.html:230
 msgid "Alarm 3"
 msgstr ""
 
@@ -713,7 +710,7 @@ msgstr ""
 
 #: dashboard/templates/alarm_flow_config.html:412
 #: dashboard/templates/alarm_flow_config.html:428
-#: dashboard/templates/flows.html:829
+#: dashboard/templates/flows.html:818
 msgid "failures"
 msgstr ""
 
@@ -1025,8 +1022,6 @@ msgstr ""
 #: dashboard/templates/alarms_overview.html:120
 #: dashboard/templates/alarms_overview.html:205
 #: dashboard/templates/alarms_overview.html:290
-#: dashboard/templates/index.html:279 dashboard/templates/index.html:355
-#: dashboard/templates/index.html:427
 msgid "View Details"
 msgstr ""
 
@@ -1090,18 +1085,18 @@ msgstr ""
 #: dashboard/templates/alarms_overview.html:83
 #: dashboard/templates/alarms_overview.html:168
 #: dashboard/templates/alarms_overview.html:253
-#: dashboard/templates/base.html:191 dashboard/templates/index.html:245
-#: dashboard/templates/index.html:321 dashboard/templates/index.html:393
+#: dashboard/templates/base.html:203 dashboard/templates/index.html:70
+#: dashboard/templates/index.html:374
 msgid "All OK"
-msgstr ""
+msgstr "Popeth yn Iawn"
 
 #: dashboard/templates/alarms_overview.html:84
 #: dashboard/templates/alarms_overview.html:169
 #: dashboard/templates/alarms_overview.html:254
-#: dashboard/templates/base.html:192 dashboard/templates/index.html:247
-#: dashboard/templates/index.html:323 dashboard/templates/index.html:395
+#: dashboard/templates/base.html:204 dashboard/templates/index.html:71
+#: dashboard/templates/index.html:375
 msgid "Not Configured"
-msgstr ""
+msgstr "Heb ei Ffurfweddu"
 
 #: dashboard/templates/alarms_overview.html:115
 msgid "No servers have been configured for this alarm yet."
@@ -1124,24 +1119,30 @@ msgstr ""
 msgid "Overview"
 msgstr ""
 
-#: dashboard/templates/base.html:71
+#: dashboard/templates/base.html:71 dashboard/templates/index.html:290
 msgid "Flows"
-msgstr ""
+msgstr "Llifau"
 
-#: dashboard/templates/base.html:79 dashboard/templates/service_bus.html:3
+#: dashboard/templates/base.html:79 dashboard/templates/help.html:174
+#: dashboard/templates/index.html:48 dashboard/templates/index.html:488
+#: dashboard/templates/index.html:546 dashboard/templates/service_bus.html:3
 msgid "Service Bus"
 msgstr ""
 
 #: dashboard/templates/base.html:87 dashboard/templates/exceptions.html:3
+#: dashboard/templates/help.html:43 dashboard/templates/help.html:188
+#: dashboard/templates/index.html:39 dashboard/templates/index.html:240
 #: dashboard/templates/trace.html:74 dashboard/templates/trace.html:110
 msgid "Exceptions"
 msgstr ""
 
-#: dashboard/templates/base.html:95 dashboard/templates/messages.html:3
+#: dashboard/templates/base.html:95 dashboard/templates/help.html:175
+#: dashboard/templates/messages.html:3
 msgid "Messages"
 msgstr ""
 
-#: dashboard/templates/base.html:103 dashboard/templates/network_test.html:3
+#: dashboard/templates/base.html:103 dashboard/templates/help.html:249
+#: dashboard/templates/network_test.html:3
 #: dashboard/templates/network_test.html:12
 #: dashboard/templates/network_test_config.html:20
 msgid "Network Test"
@@ -1149,31 +1150,35 @@ msgstr ""
 
 #: dashboard/templates/base.html:111 dashboard/templates/contacts.html:3
 #: dashboard/templates/contacts.html:12 dashboard/templates/contacts.html:75
+#: dashboard/templates/help.html:250
 msgid "Contacts"
 msgstr ""
 
-#: dashboard/templates/base.html:119 dashboard/templates/flows.html:714
-#: dashboard/templates/index.html:206
+#: dashboard/templates/base.html:119 dashboard/templates/flows.html:703
+#: dashboard/templates/help.html:204 dashboard/templates/index.html:36
+#: dashboard/templates/index.html:222 dashboard/templates/index.html:368
 msgid "Alarms"
-msgstr ""
+msgstr "Larymau"
 
 #: dashboard/templates/base.html:131
 msgid "Health Status"
 msgstr ""
 
-#: dashboard/templates/base.html:132 dashboard/templates/base.html:185
+#: dashboard/templates/base.html:132 dashboard/templates/base.html:197
 msgid "ALL HEALTHY"
 msgstr ""
 
-#: dashboard/templates/base.html:133 dashboard/templates/base.html:186
+#: dashboard/templates/base.html:133 dashboard/templates/base.html:198
 msgid "WARNINGS"
 msgstr ""
 
-#: dashboard/templates/base.html:134 dashboard/templates/base.html:187
+#: dashboard/templates/base.html:134 dashboard/templates/base.html:199
+#: dashboard/templates/help.html:127
 msgid "CRITICAL"
 msgstr ""
 
-#: dashboard/templates/base.html:135 dashboard/templates/base.html:188
+#: dashboard/templates/base.html:135 dashboard/templates/base.html:200
+#: dashboard/templates/help.html:131
 msgid "UNKNOWN"
 msgstr ""
 
@@ -1181,74 +1186,86 @@ msgstr ""
 msgid "Environment"
 msgstr ""
 
-#: dashboard/templates/base.html:146 dashboard/templates/base.html:147
+#: dashboard/templates/base.html:149
+msgid "Page help"
+msgstr ""
+
+#: dashboard/templates/base.html:150
+msgid "Page help (?)"
+msgstr ""
+
+#: dashboard/templates/base.html:155 dashboard/templates/base.html:156
 msgid "Toggle light/dark theme"
 msgstr ""
 
-#: dashboard/templates/base.html:155
+#: dashboard/templates/base.html:164
 msgid "Switch to English"
 msgstr ""
 
-#: dashboard/templates/base.html:155
+#: dashboard/templates/base.html:164
 msgid "Switch to Welsh"
 msgstr ""
 
-#: dashboard/templates/base.html:166
+#: dashboard/templates/base.html:175
 msgid "Updated"
 msgstr ""
 
-#: dashboard/templates/base.html:175
+#: dashboard/templates/base.html:184
 msgid "NHS Wales — Integration Hub Dashboard"
 msgstr ""
 
-#: dashboard/templates/base.html:176
+#: dashboard/templates/base.html:185
 msgid "Powered by Azure Service Bus & Application Insights"
 msgstr ""
 
-#: dashboard/templates/base.html:193 dashboard/templates/index.html:11
-#: dashboard/templates/index.html:563
+#: dashboard/templates/base.html:186 dashboard/templates/help.html:3
+msgid "Help & Runbook"
+msgstr ""
+
+#: dashboard/templates/base.html:205 dashboard/templates/index.html:11
 msgid "All queues healthy"
 msgstr ""
 
-#: dashboard/templates/base.html:194 dashboard/templates/index.html:642
+#: dashboard/templates/base.html:206
 msgid "No retry delays over 60 seconds were observed in the last hour."
 msgstr ""
 
-#: dashboard/templates/base.html:195 dashboard/templates/index.html:630
+#: dashboard/templates/base.html:207
 msgid "1 min +"
 msgstr ""
 
-#: dashboard/templates/base.html:196 dashboard/templates/index.html:632
+#: dashboard/templates/base.html:208
 msgid "Observed"
 msgstr ""
 
-#: dashboard/templates/base.html:197 dashboard/templates/index.html:634
+#: dashboard/templates/base.html:209 dashboard/templates/index.html:66
+#: dashboard/templates/index.html:297 dashboard/templates/index.html:336
 msgid "Unavailable"
-msgstr ""
+msgstr "Ddim ar gael"
 
-#: dashboard/templates/base.html:198
+#: dashboard/templates/base.html:210
 msgid "Metric unavailable"
 msgstr ""
 
-#: dashboard/templates/base.html:360
+#: dashboard/templates/base.html:412
 msgid "Unsaved Changes"
 msgstr ""
 
-#: dashboard/templates/base.html:363
+#: dashboard/templates/base.html:415
 msgid "You have changes that haven't been saved yet."
 msgstr ""
 
-#: dashboard/templates/base.html:370
+#: dashboard/templates/base.html:422
 msgid ""
 "Would you like to stay on this page and save your changes, or leave and "
 "discard them?"
 msgstr ""
 
-#: dashboard/templates/base.html:382
+#: dashboard/templates/base.html:434
 msgid "Leave without saving"
 msgstr ""
 
-#: dashboard/templates/base.html:390
+#: dashboard/templates/base.html:442
 msgid "Stay & save"
 msgstr ""
 
@@ -1420,8 +1437,8 @@ msgstr ""
 msgid "Deleted"
 msgstr ""
 
-#: dashboard/templates/contacts.html:380 dashboard/templates/flows.html:740
-#: dashboard/templates/flows.html:782 dashboard/templates/flows.html:824
+#: dashboard/templates/contacts.html:380 dashboard/templates/flows.html:729
+#: dashboard/templates/flows.html:771 dashboard/templates/flows.html:813
 msgid "View"
 msgstr ""
 
@@ -1535,11 +1552,11 @@ msgstr ""
 msgid "Show full message"
 msgstr ""
 
-#: dashboard/templates/exceptions.html:109 dashboard/templates/index.html:478
+#: dashboard/templates/exceptions.html:109
 msgid "View trace"
 msgstr ""
 
-#: dashboard/templates/exceptions.html:111 dashboard/templates/index.html:480
+#: dashboard/templates/exceptions.html:111
 msgid "trace"
 msgstr ""
 
@@ -1583,7 +1600,8 @@ msgstr ""
 msgid "Flow Detail"
 msgstr ""
 
-#: dashboard/templates/flows.html:20 dashboard/templates/index.html:130
+#: dashboard/templates/flows.html:20
+#: dashboard/templates/partials/help_offcanvas.html:8
 msgid "Integration Flows"
 msgstr ""
 
@@ -1591,30 +1609,30 @@ msgstr ""
 msgid "Per-flow queue depths, health status and container metrics"
 msgstr ""
 
-#: dashboard/templates/flows.html:26 dashboard/templates/index.html:48
+#: dashboard/templates/flows.html:26 dashboard/templates/index.html:115
 msgid "Refresh failed — data may be stale"
 msgstr ""
 
-#: dashboard/templates/flows.html:28 dashboard/templates/index.html:50
+#: dashboard/templates/flows.html:28 dashboard/templates/index.html:117
 msgid "Last updated:"
 msgstr ""
 
-#: dashboard/templates/flows.html:31 dashboard/templates/index.html:53
+#: dashboard/templates/flows.html:31 dashboard/templates/index.html:120
 msgid "s"
 msgstr ""
 
 #: dashboard/templates/flows.html:35 dashboard/templates/flows.html:38
-#: dashboard/templates/index.html:57 dashboard/templates/index.html:60
+#: dashboard/templates/index.html:124 dashboard/templates/index.html:127
 #: dashboard/templates/partials/pause_modal.html:152
 #: dashboard/templates/partials/pause_modal.html:171
 msgid "Pause"
 msgstr ""
 
-#: dashboard/templates/flows.html:36 dashboard/templates/index.html:58
+#: dashboard/templates/flows.html:36 dashboard/templates/index.html:125
 msgid "Resume"
 msgstr ""
 
-#: dashboard/templates/flows.html:37 dashboard/templates/index.html:59
+#: dashboard/templates/flows.html:37 dashboard/templates/index.html:126
 msgid "Pause or resume automatic refresh"
 msgstr ""
 
@@ -1627,21 +1645,23 @@ msgid "Dead-Letter"
 msgstr ""
 
 #: dashboard/templates/flows.html:75 dashboard/templates/flows.html:96
-#: dashboard/templates/index.html:144
+#: dashboard/templates/index.html:65 dashboard/templates/index.html:295
+#: dashboard/templates/index.html:311 dashboard/templates/index.html:334
 msgid "Warning"
-msgstr ""
+msgstr "Rhybudd"
 
 #: dashboard/templates/flows.html:82 dashboard/templates/flows.html:97
-#: dashboard/templates/index.html:145
+#: dashboard/templates/index.html:35 dashboard/templates/index.html:216
+#: dashboard/templates/index.html:294 dashboard/templates/index.html:315
 msgid "Critical"
-msgstr ""
+msgstr "Critigol"
 
-#: dashboard/templates/flows.html:91 dashboard/templates/index.html:139
+#: dashboard/templates/flows.html:91
 msgid "Search flows, systems, or ports…"
 msgstr ""
 
-#: dashboard/templates/flows.html:94 dashboard/templates/index.html:142
-#: dashboard/templates/index.html:664 dashboard/templates/index.html:675
+#: dashboard/templates/flows.html:94 dashboard/templates/index.html:652
+#: dashboard/templates/index.html:663
 msgid "All"
 msgstr ""
 
@@ -1653,421 +1673,1011 @@ msgstr ""
 msgid "Collapse all"
 msgstr ""
 
-#: dashboard/templates/flows.html:108 dashboard/templates/index.html:201
+#: dashboard/templates/flows.html:108 dashboard/templates/index.html:60
+#: dashboard/templates/index.html:622
 msgid "No flows match your search."
 msgstr ""
 
-#: dashboard/templates/flows.html:136
-msgid "flows"
-msgstr ""
-
-#: dashboard/templates/flows.html:136
-msgid "flow"
-msgstr ""
-
-#: dashboard/templates/flows.html:137 dashboard/templates/service_bus.html:200
+#: dashboard/templates/flows.html:132
+#: dashboard/templates/partials/help_offcanvas.html:79
+#: dashboard/templates/service_bus.html:200
 msgid "Active:"
 msgstr ""
 
-#: dashboard/templates/flows.html:139
+#: dashboard/templates/flows.html:133
 msgid "DLQ:"
 msgstr ""
 
-#: dashboard/templates/flows.html:176
+#: dashboard/templates/flows.html:165
 msgid "Alarms paused"
 msgstr ""
 
-#: dashboard/templates/flows.html:177
+#: dashboard/templates/flows.html:166
 #: dashboard/templates/partials/pause_modal.html:174
 msgid "until cancelled"
 msgstr ""
 
-#: dashboard/templates/flows.html:177
+#: dashboard/templates/flows.html:166
 msgid "until"
 msgstr ""
 
-#: dashboard/templates/flows.html:182
+#: dashboard/templates/flows.html:171
 #: dashboard/templates/partials/pause_macros.html:49
 msgid "Pause scheduled"
 msgstr ""
 
-#: dashboard/templates/flows.html:196
+#: dashboard/templates/flows.html:185
 msgid "Message Flow"
 msgstr ""
 
-#: dashboard/templates/flows.html:204 dashboard/templates/flows.html:489
+#: dashboard/templates/flows.html:193 dashboard/templates/flows.html:478
 msgid "HL7 Server"
 msgstr ""
 
-#: dashboard/templates/flows.html:215 dashboard/templates/flows.html:295
+#: dashboard/templates/flows.html:204 dashboard/templates/flows.html:284
 msgid "TOPIC"
 msgstr ""
 
-#: dashboard/templates/flows.html:226
+#: dashboard/templates/flows.html:215
 msgid "SUBSCRIPTIONS"
 msgstr ""
 
-#: dashboard/templates/flows.html:227
+#: dashboard/templates/flows.html:216
 msgid "senders"
 msgstr ""
 
-#: dashboard/templates/flows.html:245 dashboard/templates/service_bus.html:167
+#: dashboard/templates/flows.html:234 dashboard/templates/service_bus.html:167
 msgid "Subscriptions"
 msgstr ""
 
-#: dashboard/templates/flows.html:256 dashboard/templates/flows.html:393
-#: dashboard/templates/flows.html:416 dashboard/templates/flows.html:444
-#: dashboard/templates/flows.html:467 dashboard/templates/flows.html:571
-#: dashboard/templates/flows.html:599 dashboard/templates/index.html:156
-#: dashboard/templates/index.html:513 dashboard/templates/service_bus.html:113
+#: dashboard/templates/flows.html:245 dashboard/templates/flows.html:382
+#: dashboard/templates/flows.html:405 dashboard/templates/flows.html:433
+#: dashboard/templates/flows.html:456 dashboard/templates/flows.html:560
+#: dashboard/templates/flows.html:588 dashboard/templates/index.html:346
+#: dashboard/templates/service_bus.html:113
 #: dashboard/templates/service_bus.html:164
 #: dashboard/templates/service_bus.html:210
 msgid "Active"
-msgstr ""
+msgstr "Gweithredol"
 
-#: dashboard/templates/flows.html:260 dashboard/templates/flows.html:397
-#: dashboard/templates/flows.html:420 dashboard/templates/flows.html:448
-#: dashboard/templates/flows.html:471 dashboard/templates/flows.html:575
-#: dashboard/templates/flows.html:603 dashboard/templates/index.html:157
-#: dashboard/templates/index.html:514 dashboard/templates/service_bus.html:114
+#: dashboard/templates/flows.html:249 dashboard/templates/flows.html:386
+#: dashboard/templates/flows.html:409 dashboard/templates/flows.html:437
+#: dashboard/templates/flows.html:460 dashboard/templates/flows.html:564
+#: dashboard/templates/flows.html:592 dashboard/templates/index.html:31
+#: dashboard/templates/index.html:37 dashboard/templates/index.html:170
+#: dashboard/templates/index.html:189 dashboard/templates/index.html:228
+#: dashboard/templates/index.html:350 dashboard/templates/index.html:456
+#: dashboard/templates/index.html:493 dashboard/templates/service_bus.html:114
 #: dashboard/templates/service_bus.html:165
 #: dashboard/templates/service_bus.html:211
 msgid "DLQ"
 msgstr ""
 
-#: dashboard/templates/flows.html:285
+#: dashboard/templates/flows.html:274
 msgid "Server"
 msgstr ""
 
-#: dashboard/templates/flows.html:285
+#: dashboard/templates/flows.html:274
 msgid "SOURCE"
 msgstr ""
 
-#: dashboard/templates/flows.html:295
+#: dashboard/templates/flows.html:284
 msgid "INPUT TOPIC"
 msgstr ""
 
-#: dashboard/templates/flows.html:305 dashboard/templates/flows.html:352
+#: dashboard/templates/flows.html:294 dashboard/templates/flows.html:341
 msgid "SUBSCRIPTION"
 msgstr ""
 
-#: dashboard/templates/flows.html:309 dashboard/templates/flows.html:334
-#: dashboard/templates/flows.html:356 dashboard/templates/flows.html:505
-#: dashboard/templates/flows.html:532
+#: dashboard/templates/flows.html:298 dashboard/templates/flows.html:323
+#: dashboard/templates/flows.html:345 dashboard/templates/flows.html:494
+#: dashboard/templates/flows.html:521 dashboard/templates/index.html:492
 msgid "active"
 msgstr ""
 
-#: dashboard/templates/flows.html:319 dashboard/templates/flows.html:516
+#: dashboard/templates/flows.html:308 dashboard/templates/flows.html:505
 msgid "TRANSFORMER"
 msgstr ""
 
-#: dashboard/templates/flows.html:330 dashboard/templates/flows.html:528
+#: dashboard/templates/flows.html:319 dashboard/templates/flows.html:517
 msgid "POST-QUEUE"
 msgstr ""
 
-#: dashboard/templates/flows.html:342
+#: dashboard/templates/flows.html:331
 msgid "OUTPUT TOPIC"
 msgstr ""
 
-#: dashboard/templates/flows.html:367 dashboard/templates/flows.html:542
+#: dashboard/templates/flows.html:356 dashboard/templates/flows.html:531
 msgid "SENDER"
 msgstr ""
 
-#: dashboard/templates/flows.html:368
+#: dashboard/templates/flows.html:357
 msgid "Sender"
 msgstr ""
 
-#: dashboard/templates/flows.html:400 dashboard/templates/flows.html:578
+#: dashboard/templates/flows.html:389 dashboard/templates/flows.html:567
 msgid "Pre"
 msgstr ""
 
-#: dashboard/templates/flows.html:400 dashboard/templates/flows.html:474
+#: dashboard/templates/flows.html:389 dashboard/templates/flows.html:463
 #: dashboard/templates/service_bus.html:209
 msgid "Subscription"
 msgstr ""
 
-#: dashboard/templates/flows.html:401 dashboard/templates/flows.html:424
-#: dashboard/templates/flows.html:452 dashboard/templates/flows.html:475
-#: dashboard/templates/flows.html:579 dashboard/templates/flows.html:607
+#: dashboard/templates/flows.html:390 dashboard/templates/flows.html:413
+#: dashboard/templates/flows.html:441 dashboard/templates/flows.html:464
+#: dashboard/templates/flows.html:568 dashboard/templates/flows.html:596
 msgid "Stage"
 msgstr ""
 
-#: dashboard/templates/flows.html:423 dashboard/templates/flows.html:451
-#: dashboard/templates/flows.html:606
+#: dashboard/templates/flows.html:412 dashboard/templates/flows.html:440
+#: dashboard/templates/flows.html:595
 msgid "Post"
 msgstr ""
 
-#: dashboard/templates/flows.html:431 dashboard/templates/flows.html:586
-#: dashboard/templates/flows.html:614
+#: dashboard/templates/flows.html:420 dashboard/templates/flows.html:575
+#: dashboard/templates/flows.html:603
 msgid "Queue not found in namespace"
 msgstr ""
 
-#: dashboard/templates/flows.html:501
+#: dashboard/templates/flows.html:490
 msgid "PRE-QUEUE"
 msgstr ""
 
-#: dashboard/templates/flows.html:543
+#: dashboard/templates/flows.html:532
 msgid "HL7 Sender"
 msgstr ""
 
-#: dashboard/templates/flows.html:623
+#: dashboard/templates/flows.html:612
 msgid "Container Apps"
 msgstr ""
 
-#: dashboard/templates/flows.html:635 dashboard/templates/flows.html:661
+#: dashboard/templates/flows.html:624 dashboard/templates/flows.html:650
 msgid "CPU"
 msgstr ""
 
-#: dashboard/templates/flows.html:640 dashboard/templates/flows.html:665
+#: dashboard/templates/flows.html:629 dashboard/templates/flows.html:654
 msgid "Memory"
 msgstr ""
 
-#: dashboard/templates/flows.html:646
+#: dashboard/templates/flows.html:635
 msgid "replica(s)"
 msgstr ""
 
-#: dashboard/templates/flows.html:651
+#: dashboard/templates/flows.html:640
 msgid "History"
 msgstr ""
 
-#: dashboard/templates/flows.html:680
+#: dashboard/templates/flows.html:669
 msgid "Linked Contacts"
 msgstr ""
 
-#: dashboard/templates/flows.html:682 dashboard/templates/flows.html:684
+#: dashboard/templates/flows.html:671 dashboard/templates/flows.html:673
 msgid "Show contacts"
 msgstr ""
 
-#: dashboard/templates/flows.html:682
+#: dashboard/templates/flows.html:671
 msgid "Hide contacts"
 msgstr ""
 
-#: dashboard/templates/flows.html:727 dashboard/templates/flows.html:754
+#: dashboard/templates/flows.html:716 dashboard/templates/flows.html:743
+#: dashboard/templates/index.html:72 dashboard/templates/index.html:402
 msgid "Inactivity"
-msgstr ""
+msgstr "Anweithgarwch"
 
-#: dashboard/templates/flows.html:747 dashboard/templates/flows.html:789
-#: dashboard/templates/flows.html:830
+#: dashboard/templates/flows.html:736 dashboard/templates/flows.html:778
+#: dashboard/templates/flows.html:819
 msgid "Cooldown"
 msgstr ""
 
-#: dashboard/templates/flows.html:755 dashboard/templates/flows.html:797
-#: dashboard/templates/flows.html:838
+#: dashboard/templates/flows.html:744 dashboard/templates/flows.html:786
+#: dashboard/templates/flows.html:827
 msgid "Not configured"
 msgstr ""
 
-#: dashboard/templates/flows.html:769 dashboard/templates/flows.html:796
-#: dashboard/templates/index.html:309
+#: dashboard/templates/flows.html:758 dashboard/templates/flows.html:785
 msgid "Outgoing Inactivity"
 msgstr ""
 
-#: dashboard/templates/flows.html:851 dashboard/templates/flows.html:859
-#: dashboard/templates/index.html:196
+#: dashboard/templates/flows.html:842
 msgid "No flow data available — check Azure credentials"
 msgstr ""
 
+#: dashboard/templates/help.html:13
+msgid "Help & Operations Runbook"
+msgstr ""
+
+#: dashboard/templates/help.html:15
+msgid ""
+"Quick guide to health thresholds, exception-first triage, alarms, and "
+"troubleshooting"
+msgstr ""
+
+#: dashboard/templates/help.html:22
+msgid "Filter help topics…"
+msgstr ""
+
+#: dashboard/templates/help.html:24
+msgid "Filter help topics"
+msgstr ""
+
+#: dashboard/templates/help.html:27
+msgid "Back to Overview"
+msgstr ""
+
+#: dashboard/templates/help.html:35
+msgid "Help sections"
+msgstr ""
+
+#: dashboard/templates/help.html:36
+msgid "On this page"
+msgstr ""
+
+#: dashboard/templates/help.html:38 dashboard/templates/help.html:56
+msgid "Quick Triage Runbook"
+msgstr ""
+
+#: dashboard/templates/help.html:39
+msgid "Health States & Thresholds"
+msgstr ""
+
+#: dashboard/templates/help.html:40
+msgid "Overview (Triage)"
+msgstr ""
+
+#: dashboard/templates/help.html:41 dashboard/templates/help.html:157
+msgid "Flows & Pipelines"
+msgstr ""
+
+#: dashboard/templates/help.html:42
+msgid "Service Bus, Messages & Traces"
+msgstr ""
+
+#: dashboard/templates/help.html:44 dashboard/templates/help.html:202
+#: dashboard/templates/partials/help_offcanvas.html:29
+msgid "Alarms & Maintenance Pauses"
+msgstr ""
+
+#: dashboard/templates/help.html:45 dashboard/templates/help.html:247
+msgid "Network Test & Contacts"
+msgstr ""
+
+#: dashboard/templates/help.html:46
+msgid "Tips & Shortcuts"
+msgstr ""
+
+#: dashboard/templates/help.html:57
+msgid "Start Here"
+msgstr ""
+
+#: dashboard/templates/help.html:59
+msgid ""
+"When the Overview turns red or amber, follow these four steps to pinpoint"
+" root cause quickly:"
+msgstr ""
+
+#: dashboard/templates/help.html:62
+msgid "Expand the top issue card on Overview"
+msgstr ""
+
+#: dashboard/templates/help.html:63
+msgid ""
+"See all correlated signals for that flow in one drawer: offending "
+"queue/subscription depth, active alarm rule, retry wait, and latest "
+"exception."
+msgstr ""
+
+#: dashboard/templates/help.html:66
+msgid "Check whether messages are queuing or failing"
+msgstr ""
+
+#: dashboard/templates/help.html:67
+msgid ""
+"High active count with 0 exceptions usually points to a stalled "
+"downstream endpoint or Container App replica. Dead-letter messages or "
+"parse/validation exceptions point to a bad payload or schema mismatch."
+msgstr ""
+
+#: dashboard/templates/help.html:70
+msgid "Inspect the Trace or Pipeline"
+msgstr ""
+
+#: dashboard/templates/help.html:71
+msgid ""
+"Click Open Trace to follow a failed message across Container Apps, or "
+"Flow Pipeline to inspect CPU/memory, replica count, and linked contacts."
+msgstr ""
+
+#: dashboard/templates/help.html:74
+msgid "Test connectivity or pause planned work"
+msgstr ""
+
+#: dashboard/templates/help.html:75
+msgid ""
+"Use Network Test to confirm TCP reachability to source/destination hosts."
+" For planned maintenance, pause the affected flow's alarms rather than "
+"disabling rules."
+msgstr ""
+
+#: dashboard/templates/help.html:83
+msgid "Health States & Live Thresholds"
+msgstr ""
+
+#: dashboard/templates/help.html:85
+msgid ""
+"Thresholds below reflect the live configuration for this dashboard "
+"instance (set via environment variables):"
+msgstr ""
+
+#: dashboard/templates/help.html:89
+#: dashboard/templates/partials/help_offcanvas.html:150
+msgid "Queue Warning"
+msgstr ""
+
+#: dashboard/templates/help.html:94
+#: dashboard/templates/partials/help_offcanvas.html:154
+msgid "Queue Critical"
+msgstr ""
+
+#: dashboard/templates/help.html:99
+#: dashboard/templates/partials/help_offcanvas.html:158
+msgid "Dead-Letter Alert"
+msgstr ""
+
+#: dashboard/templates/help.html:104
+msgid "Auto-Refresh TTL"
+msgstr ""
+
+#: dashboard/templates/help.html:114
+msgid "Meaning"
+msgstr ""
+
+#: dashboard/templates/help.html:119
+msgid "HEALTHY"
+msgstr ""
+
+#: dashboard/templates/help.html:120
+msgid ""
+"All queues/subscriptions below warning threshold, 0 DLQ messages, no "
+"firing alarms, and no retry waits over 60 seconds."
+msgstr ""
+
+#: dashboard/templates/help.html:123
+msgid "WARNING"
+msgstr ""
+
+#: dashboard/templates/help.html:124
+msgid ""
+"Active queue depth at/above warning threshold, dead-letter messages "
+"present, suppressed alarm, retry delay over 60 seconds, or non-critical "
+"service exceptions."
+msgstr ""
+
+#: dashboard/templates/help.html:128
+msgid ""
+"Active queue depth at/above critical threshold, an alarm actively firing "
+"(In Alarm), or a Severity 4 (Critical) exception in the last hour."
+msgstr ""
+
+#: dashboard/templates/help.html:132
+msgid ""
+"Azure data is unavailable or stale (for example during a transient Azure "
+"API outage or missing credentials). Last-known-good snapshots are marked "
+"unknown rather than falsely green."
+msgstr ""
+
+#: dashboard/templates/help.html:141
+#: dashboard/templates/partials/help_offcanvas.html:5
+msgid "Overview — Exception-First Triage"
+msgstr ""
+
+#: dashboard/templates/help.html:142
+msgid "Open Overview"
+msgstr ""
+
+#: dashboard/templates/help.html:144
+msgid ""
+"The Overview page is designed for a 2-second health check. A compact "
+"3-card summary strip sits at the top for at-a-glance totals, while only "
+"flows or services with active issues appear in the Needs Attention feed "
+"underneath; everything else rolls up into the compact Healthy Flows "
+"strip."
+msgstr ""
+"Mae’r dudalen Trosolwg wedi’i chynllunio ar gyfer gwiriad iechyd 2 "
+"eiliad. Mae stribed crynodeb cryno o 3 cherdyn yn eistedd ar y brig ar "
+"gyfer cyfansymiau ar yr olwg gyntaf, tra mai dim ond llifau neu "
+"wasanaethau â phroblemau gweithredol sy’n ymddangos yn y ffrwd Angen Sylw"
+" oddi tano; mae popeth arall yn cael ei grynhoi yn y stribed cryno Llifau"
+" Iach."
+
+#: dashboard/templates/help.html:146
+msgid "At-a-Glance Summary Strip:"
+msgstr "Stribed Crynodeb ar yr Olwg Gyntaf:"
+
+#: dashboard/templates/help.html:146
+msgid ""
+"Three lightweight cards directly below the hero banner summarise Flows "
+"(Healthy / Warning / Critical / Total), Queues (Active / DLQ / In Alert /"
+" Total), and Alarms (In Alarm / Suppressed / Paused / Healthy, plus "
+"clickable A1 / A2 / A3 status pills) with direct links to each full page."
+msgstr ""
+"Mae tri cherdyn ysgafn yn union o dan y faner arwr yn crynhoi Llifau "
+"(Iach / Rhybudd / Critigol / Cyfanswm), Ciwiau (Gweithredol / DLQ / Mewn "
+"Rhybudd / Cyfanswm), a Larymau (Mewn Larwm / Wedi’i Atal / Wedi’i Oedi / "
+"Iach, ynghyd â phils statws A1 / A2 / A3 y gellir clicio arnynt) gyda "
+"dolenni uniongyrchol i bob tudalen lawn."
+
+#: dashboard/templates/help.html:147
+msgid "Correlated Flow Cards:"
+msgstr ""
+
+#: dashboard/templates/help.html:147
+msgid ""
+"Queues, topic subscriptions, Alarm 1–3 triggers, retry delays (>60s), and"
+" matched exceptions for a flow are grouped into a single expandable card."
+msgstr ""
+
+#: dashboard/templates/help.html:148
+msgid "Orphan & Shared Protection:"
+msgstr ""
+
+#: dashboard/templates/help.html:148
+msgid ""
+"Backed-up queues, topics, or subscriptions not tied to a discovered flow "
+"— as well as shared-service exceptions (such as hl7-sender) — are "
+"surfaced in their own triage cards so nothing is silently hidden."
+msgstr ""
+
+#: dashboard/templates/help.html:149
+msgid "Live Polling:"
+msgstr ""
+
+#: dashboard/templates/help.html:149
+#, python-format
+msgid ""
+"Refreshes every %(s)ds without losing your expanded cards, active filter "
+"chip, or keyboard focus. Use Pause in the header to freeze updates during"
+" investigation."
+msgstr ""
+
+#: dashboard/templates/help.html:150
+msgid "HL7 Throughput Drawer:"
+msgstr ""
+
+#: dashboard/templates/help.html:150
+msgid ""
+"Collapsed by default and lazy-loaded on demand so the Overview avoids "
+"unnecessary Log Analytics queries."
+msgstr ""
+
+#: dashboard/templates/help.html:158
+msgid "Open Flows"
+msgstr ""
+
+#: dashboard/templates/help.html:160
+msgid ""
+"Flows are automatically discovered from deployed Azure Container Apps "
+"environment variables (with a static fallback when ARM discovery is "
+"unavailable)."
+msgstr ""
+
+#: dashboard/templates/help.html:162
+msgid ""
+"Each flow card visualises the end-to-end path: Source → Pre-Queue / Topic"
+" → Transformer → Post-Queue / Output Topic → Destination."
+msgstr ""
+
+#: dashboard/templates/help.html:163
+msgid ""
+"Click any queue or subscription box to open filtered message telemetry "
+"for that entity."
+msgstr ""
+
+#: dashboard/templates/help.html:164
+msgid ""
+"Container App cards show live replica count, CPU, and memory — click one "
+"to open a 1h–7d history chart."
+msgstr ""
+
+#: dashboard/templates/help.html:165
+msgid ""
+"Alarm badges show configured Alarm 1, 2, and 3 rules and any "
+"active/scheduled maintenance pauses."
+msgstr ""
+
+#: dashboard/templates/help.html:172
+msgid "Service Bus, Messages & Distributed Traces"
+msgstr ""
+
+#: dashboard/templates/help.html:179
+msgid "Service Bus:"
+msgstr ""
+
+#: dashboard/templates/help.html:179
+msgid ""
+"Full inventory of all queues, topics, and subscriptions with sortable "
+"Active, DLQ, and Scheduled columns plus incoming/outgoing message charts "
+"(1h–30d)."
+msgstr ""
+
+#: dashboard/templates/help.html:180
+msgid "Messages:"
+msgstr ""
+
+#: dashboard/templates/help.html:180
+msgid ""
+"Shows today's processed message logs from Application Insights. Supports "
+"filtering by queue/subscription and exporting to CSV."
+msgstr ""
+
+#: dashboard/templates/help.html:181
+msgid "Distributed Trace:"
+msgstr ""
+
+#: dashboard/templates/help.html:181
+msgid ""
+"Reached via any Trace link on Overview or Exceptions. Displays the full "
+"end-to-end span waterfall, timings, exceptions, and structured logs for a"
+" single operation ID."
+msgstr ""
+
+#: dashboard/templates/help.html:189
+msgid "Open Exceptions"
+msgstr ""
+
+#: dashboard/templates/help.html:191
+msgid ""
+"Displays exceptions captured by Application Insights over 1h, 6h, 12h, "
+"24h, 48h, or 72h. Severity follows standard Application Insights levels:"
+msgstr ""
+
+#: dashboard/templates/help.html:193
+msgid "Critical (Sev 4):"
+msgstr ""
+
+#: dashboard/templates/help.html:193
+msgid "Fatal or unhandled delivery failure."
+msgstr ""
+
+#: dashboard/templates/help.html:194
+msgid "Error (Sev 3):"
+msgstr ""
+
+#: dashboard/templates/help.html:194
+msgid "Standard runtime or HL7 processing error."
+msgstr ""
+
+#: dashboard/templates/help.html:195
+msgid "Warning (Sev 2):"
+msgstr ""
+
+#: dashboard/templates/help.html:195
+msgid "Validation or recoverable anomaly."
+msgstr ""
+
+#: dashboard/templates/help.html:205
+msgid "Pauses"
+msgstr ""
+
+#: dashboard/templates/help.html:208
+msgid ""
+"Alarms are evaluated 24/7 by the background scheduler and persisted in "
+"Cosmos DB."
+msgstr ""
+
+#: dashboard/templates/help.html:213
+#: dashboard/templates/partials/pause_modal.html:71
+msgid "Alarm"
+msgstr ""
+
+#: dashboard/templates/help.html:214
+msgid "Monitors"
+msgstr ""
+
+#: dashboard/templates/help.html:221
+msgid "Inbound Inactivity (MESSAGE_RECEIVED in AppTraces)"
+msgstr ""
+
+#: dashboard/templates/help.html:222
+msgid ""
+"Per-period minutes (UK time): Day (Mon–Fri 09:00–17:00), Evening (Mon–Thu"
+" 17:00–09:00), Weekend (Fri 17:00–Mon 09:00)"
+msgstr ""
+
+#: dashboard/templates/help.html:226
+msgid "Outgoing Inactivity (messages_sent in AppMetrics)"
+msgstr ""
+
+#: dashboard/templates/help.html:227
+msgid "Per-period minutes (Day / Evening / Weekend)"
+msgstr ""
+
+#: dashboard/templates/help.html:231
+msgid "Processing Failures (MESSAGE_FAILED in AppTraces)"
+msgstr ""
+
+#: dashboard/templates/help.html:232
+msgid ""
+"Failure count threshold over a fixed rolling lookback window (applies "
+"24/7)"
+msgstr ""
+
+#: dashboard/templates/help.html:238
+msgid "In Alarm (Critical):"
+msgstr ""
+
+#: dashboard/templates/help.html:238
+msgid "Rule threshold breached and email alerting gap has elapsed."
+msgstr ""
+
+#: dashboard/templates/help.html:239
+msgid "Suppressed:"
+msgstr ""
+
+#: dashboard/templates/help.html:239
+msgid ""
+"Rule is still breached, but within its alerting gap cooldown so duplicate"
+" emails are suppressed."
+msgstr ""
+
+#: dashboard/templates/help.html:240
+msgid "Paused:"
+msgstr ""
+
+#: dashboard/templates/help.html:240
+msgid ""
+"Temporarily muted for planned maintenance (single rule, entire flow, or "
+"all flows — immediate or scheduled). Prefer pausing over disabling so "
+"monitoring resumes automatically."
+msgstr ""
+
+#: dashboard/templates/help.html:254
+msgid "Network Test:"
+msgstr ""
+
+#: dashboard/templates/help.html:254
+msgid ""
+"Runs live TCP connect & latency probes from inside the Container Apps "
+"network to source/destination hosts and records history charts in Cosmos "
+"DB. Use the gear icon to manage source server entries."
+msgstr ""
+
+#: dashboard/templates/help.html:255
+msgid "Contacts:"
+msgstr ""
+
+#: dashboard/templates/help.html:255
+msgid ""
+"Stores escalation contacts linked to flows (also surfaced inside the "
+"Flows page), with CSV import/export."
+msgstr ""
+
+#: dashboard/templates/help.html:262
+msgid "Tips & Keyboard Shortcuts"
+msgstr ""
+
+#: dashboard/templates/help.html:267
+msgid "Open or close the contextual Page Help drawer on any screen"
+msgstr ""
+
+#: dashboard/templates/help.html:271
+msgid "Close open help drawers/modals, or exit this Help page"
+msgstr ""
+
+#: dashboard/templates/help.html:275
+msgid ""
+"Toggle Dark / Light theme in the top-right navbar (charts redraw "
+"automatically)"
+msgstr ""
+
+#: dashboard/templates/help.html:279
+msgid "Switch interface language between English and Welsh (Cymraeg)"
+msgstr ""
+
+#: dashboard/templates/help.html:285
+msgid "No help sections match your search."
+msgstr ""
+
+#: dashboard/templates/index.html:21
+#, python-brace-format
+msgid "All {n} integration flows healthy"
+msgstr ""
+
+#: dashboard/templates/index.html:22 dashboard/templates/index.html:162
+msgid "All integration flows healthy"
+msgstr ""
+
+#: dashboard/templates/index.html:23 dashboard/templates/index.html:156
+msgid "1 issue needs attention"
+msgstr ""
+
 #: dashboard/templates/index.html:24
+#, python-brace-format
+msgid "{n} issues need attention"
+msgstr ""
+
+#: dashboard/templates/index.html:25 dashboard/templates/index.html:164
+msgid "Hub status unavailable"
+msgstr ""
+
+#: dashboard/templates/index.html:26 dashboard/templates/index.html:176
+msgid "Check Azure Service Bus and Log Analytics credentials."
+msgstr ""
+
+#: dashboard/templates/index.html:27 dashboard/templates/index.html:174
+msgid ""
+"0 active alarms · 0 dead-letter messages · 0 exceptions (1h) · 0 retry "
+"delays >60s"
+msgstr ""
+
+#: dashboard/templates/index.html:28 dashboard/templates/index.html:169
+msgid "critical"
+msgstr ""
+
+#: dashboard/templates/index.html:29 dashboard/templates/index.html:169
+msgid "warning"
+msgstr ""
+
+#: dashboard/templates/index.html:30 dashboard/templates/index.html:170
+msgid "alarms firing"
+msgstr ""
+
+#: dashboard/templates/index.html:32 dashboard/templates/index.html:171
+msgid "exceptions (1h)"
+msgstr ""
+
+#: dashboard/templates/index.html:33 dashboard/templates/index.html:172
+msgid "retries >60s"
+msgstr ""
+
+#: dashboard/templates/index.html:34 dashboard/templates/index.html:211
+msgid "All issues"
+msgstr ""
+
+#: dashboard/templates/index.html:38 dashboard/templates/index.html:234
+msgid "Retries"
+msgstr ""
+
+#: dashboard/templates/index.html:40 dashboard/templates/index.html:185
+msgid "Open Alarms"
+msgstr ""
+
+#: dashboard/templates/index.html:41 dashboard/templates/index.html:189
+msgid "Open Service Bus"
+msgstr ""
+
+#: dashboard/templates/index.html:42 dashboard/templates/index.html:193
+#: dashboard/templates/index.html:551
+msgid "View Exceptions"
+msgstr ""
+
+#: dashboard/templates/index.html:43 dashboard/templates/index.html:197
+msgid "View All Flows"
+msgstr ""
+
+#: dashboard/templates/index.html:44 dashboard/templates/index.html:479
+msgid "Inspect"
+msgstr ""
+
+#: dashboard/templates/index.html:45 dashboard/templates/index.html:479
+msgid "Hide"
+msgstr ""
+
+#: dashboard/templates/index.html:46 dashboard/templates/index.html:451
+msgid "queued"
+msgstr ""
+
+#: dashboard/templates/index.html:47 dashboard/templates/index.html:466
+#: dashboard/templates/index.html:510
+msgid "Retry wait"
+msgstr ""
+
+#: dashboard/templates/index.html:49 dashboard/templates/index.html:501
+msgid "Alarms & Retries"
+msgstr ""
+
+#: dashboard/templates/index.html:50 dashboard/templates/index.html:522
+msgid "Recent Exceptions (1h)"
+msgstr ""
+
+#: dashboard/templates/index.html:51 dashboard/templates/index.html:538
+msgid "Flow Pipeline"
+msgstr ""
+
+#: dashboard/templates/index.html:52 dashboard/templates/index.html:541
+msgid "Alarm Rules"
+msgstr ""
+
+#: dashboard/templates/index.html:53 dashboard/templates/index.html:555
+msgid "Open Trace"
+msgstr ""
+
+#: dashboard/templates/index.html:54
+msgid "No active alarm triggers"
+msgstr ""
+
+#: dashboard/templates/index.html:55
+msgid "Within normal cadence"
+msgstr ""
+
+#: dashboard/templates/index.html:56
+msgid "No Service Bus entities associated"
+msgstr ""
+
+#: dashboard/templates/index.html:57 dashboard/templates/index.html:577
+msgid "Healthy Flows"
+msgstr ""
+
+#: dashboard/templates/index.html:58 dashboard/templates/index.html:579
+msgid "Other Flows"
+msgstr ""
+
+#: dashboard/templates/index.html:59 dashboard/templates/index.html:567
+msgid "No issues match the selected filter."
+msgstr ""
+
+#: dashboard/templates/index.html:61 dashboard/templates/index.html:614
+msgid "No flow data available — check Azure credentials."
+msgstr ""
+
+#: dashboard/templates/index.html:62 dashboard/templates/index.html:639
+msgid "Show chart"
+msgstr ""
+
+#: dashboard/templates/index.html:63
+msgid "Collapse"
+msgstr ""
+
+#: dashboard/templates/index.html:64 dashboard/templates/index.html:296
+#: dashboard/templates/index.html:335
+msgid "All Healthy"
+msgstr "Pob un yn Iach"
+
+#: dashboard/templates/index.html:67 dashboard/templates/index.html:333
+msgid "Attention"
+msgstr "Sylw"
+
+#: dashboard/templates/index.html:73 dashboard/templates/index.html:405
+msgid "Outgoing"
+msgstr "Allanol"
+
+#: dashboard/templates/index.html:88
 msgid "Monitoring Dashboard"
 msgstr ""
 
-#: dashboard/templates/index.html:41
+#: dashboard/templates/index.html:108
 msgid "Mission Control"
 msgstr ""
 
-#: dashboard/templates/index.html:43
-msgid "Real-time view of all HL7 integration flows"
+#: dashboard/templates/index.html:110
+msgid "Exception-first status across all HL7 integration flows"
 msgstr ""
 
-#: dashboard/templates/index.html:62
+#: dashboard/templates/index.html:129
 msgid "Refresh now"
 msgstr ""
 
-#: dashboard/templates/index.html:75
-msgid "Active Messages"
+#: dashboard/templates/index.html:139
+msgid "System health summary"
 msgstr ""
 
-#: dashboard/templates/index.html:86
-msgid "Dead-Letter Messages"
+#: dashboard/templates/index.html:158
+#, python-format
+msgid "%(n)d issues need attention"
 msgstr ""
 
-#: dashboard/templates/index.html:96
-msgid "Exceptions (1h)"
+#: dashboard/templates/index.html:160
+#, python-format
+msgid "All %(n)d integration flows healthy"
 msgstr ""
 
-#: dashboard/templates/index.html:104
-msgid "Flows Healthy"
+#: dashboard/templates/index.html:207
+msgid "Filter active issues"
 msgstr ""
 
-#: dashboard/templates/index.html:113
-msgid "Flows Warning"
+#: dashboard/templates/index.html:283
+msgid "At-a-glance summaries"
+msgstr "Crynodebau ar yr olwg gyntaf"
+
+#: dashboard/templates/index.html:299
+msgid "Open Flows page"
+msgstr "Agor tudalen Llifau"
+
+#: dashboard/templates/index.html:319 dashboard/templates/service_bus.html:116
+#: dashboard/templates/service_bus.html:212
+msgid "Total"
+msgstr "Cyfanswm"
+
+#: dashboard/templates/index.html:329 dashboard/templates/index.html:358
+#: dashboard/templates/service_bus.html:105
+msgid "Queues"
+msgstr "Ciwiau"
+
+#: dashboard/templates/index.html:338
+msgid "Open Service Bus page"
+msgstr "Agor tudalen Bws Gwasanaeth"
+
+#: dashboard/templates/index.html:354
+msgid "In Alert"
+msgstr "Mewn Rhybudd"
+
+#: dashboard/templates/index.html:377
+msgid "Open Alarms Overview"
+msgstr "Agor Trosolwg Larymau"
+
+#: dashboard/templates/index.html:420
+msgid "Needs Attention"
 msgstr ""
 
-#: dashboard/templates/index.html:122
-msgid "Flows Critical"
+#: dashboard/templates/index.html:423
+msgid "Select any item to inspect details and drill down"
 msgstr ""
 
-#: dashboard/templates/index.html:132
-msgid "Detailed View"
+#: dashboard/templates/index.html:511
+msgid "attempt"
 msgstr ""
 
-#: dashboard/templates/index.html:155
-msgid "Route"
+#: dashboard/templates/index.html:587
+msgid "Quick-find flow or port…"
 msgstr ""
 
-#: dashboard/templates/index.html:208
-msgid "All Alarms"
+#: dashboard/templates/index.html:589
+msgid "Quick-find flow or port"
 msgstr ""
 
-#: dashboard/templates/index.html:233
-msgid "Message Inactivity"
-msgstr ""
-
-#: dashboard/templates/index.html:273 dashboard/templates/index.html:349
-#: dashboard/templates/index.html:421
-msgid "No rules configured."
-msgstr ""
-
-#: dashboard/templates/index.html:273 dashboard/templates/index.html:349
-#: dashboard/templates/index.html:421
-msgid "No data available."
-msgstr ""
-
-#: dashboard/templates/index.html:381
-msgid "Processing Failures"
-msgstr ""
-
-#: dashboard/templates/index.html:443
-msgid "Recent Exceptions"
-msgstr ""
-
-#: dashboard/templates/index.html:443
-msgid "last hour"
-msgstr ""
-
-#: dashboard/templates/index.html:445
-msgid "View All"
-msgstr ""
-
-#: dashboard/templates/index.html:453
-msgid "Time"
-msgstr ""
-
-#: dashboard/templates/index.html:454 dashboard/templates/trace.html:117
-#: dashboard/templates/trace.html:155
-msgid "App"
-msgstr ""
-
-#: dashboard/templates/index.html:455 dashboard/templates/trace.html:118
-msgid "Type"
-msgstr ""
-
-#: dashboard/templates/index.html:456 dashboard/templates/trace.html:119
-#: dashboard/templates/trace.html:157
-msgid "Message"
-msgstr ""
-
-#: dashboard/templates/index.html:457 dashboard/templates/trace.html:3
-#: dashboard/templates/trace.html:13
-msgid "Trace"
-msgstr ""
-
-#: dashboard/templates/index.html:491
-msgid "No exceptions in the last hour"
-msgstr ""
-
-#: dashboard/templates/index.html:502
-msgid "Queue Health"
-msgstr ""
-
-#: dashboard/templates/index.html:504
-msgid "Full View"
-msgstr ""
-
-#: dashboard/templates/index.html:512
-msgid "Queue Name"
-msgstr ""
-
-#: dashboard/templates/index.html:515
-msgid "Sched."
-msgstr ""
-
-#: dashboard/templates/index.html:573
-msgid "Queue data unavailable — check Azure Service Bus credentials"
-msgstr ""
-
-#: dashboard/templates/index.html:583
-msgid "Retry Delays"
-msgstr ""
-
-#: dashboard/templates/index.html:585
-msgid "Shows flows with retry wait over 60 seconds observed in the last hour"
-msgstr ""
-
-#: dashboard/templates/index.html:593
-msgid "Retry Wait by Flow (Last 1 Hour, Over 60s)"
-msgstr ""
-
-#: dashboard/templates/index.html:596
-msgid "Flows Reporting:"
-msgstr ""
-
-#: dashboard/templates/index.html:597
-msgid "Over 60s:"
-msgstr ""
-
-#: dashboard/templates/index.html:605
-msgid "Current Wait"
+#: dashboard/templates/index.html:591
+msgid "Full Flows View"
 msgstr ""
 
 #: dashboard/templates/index.html:606
-msgid "Attempt"
+msgid "Alarm paused"
 msgstr ""
 
-#: dashboard/templates/index.html:607 dashboard/templates/service_bus.html:112
-msgid "Queue"
+#: dashboard/templates/index.html:616
+msgid "All flows currently appear in Needs Attention above."
 msgstr ""
 
-#: dashboard/templates/index.html:608
-msgid "Last Seen"
-msgstr ""
-
-#: dashboard/templates/index.html:653
+#: dashboard/templates/index.html:627 dashboard/templates/index.html:635
 msgid "HL7 Message Throughput"
 msgstr ""
 
-#: dashboard/templates/index.html:660
+#: dashboard/templates/index.html:636
+msgid "— collapsed by default to keep overview focused"
+msgstr ""
+
+#: dashboard/templates/index.html:648
 msgid "Health Board:"
 msgstr ""
 
-#: dashboard/templates/index.html:671
+#: dashboard/templates/index.html:659
 msgid "Service:"
 msgstr ""
 
-#: dashboard/templates/index.html:683
+#: dashboard/templates/index.html:671
 msgid "Time Range:"
 msgstr ""
 
-#: dashboard/templates/index.html:685
+#: dashboard/templates/index.html:673
 msgid "24h"
 msgstr ""
 
-#: dashboard/templates/index.html:686
+#: dashboard/templates/index.html:674
 msgid "3d"
 msgstr ""
 
-#: dashboard/templates/index.html:687
+#: dashboard/templates/index.html:675
 msgid "7d"
 msgstr ""
 
-#: dashboard/templates/index.html:688
+#: dashboard/templates/index.html:676
 msgid "14d"
 msgstr ""
 
-#: dashboard/templates/index.html:689
+#: dashboard/templates/index.html:677
 msgid "30d"
 msgstr ""
 
-#: dashboard/templates/index.html:696 dashboard/templates/messages.html:96
+#: dashboard/templates/index.html:684 dashboard/templates/messages.html:96
 msgid "Loading metrics…"
 msgstr ""
 
@@ -2471,22 +3081,17 @@ msgstr ""
 msgid "Namespace Inventory"
 msgstr ""
 
-#: dashboard/templates/service_bus.html:105
-msgid "Queues"
-msgstr ""
-
 #: dashboard/templates/service_bus.html:106
 msgid "queues"
+msgstr ""
+
+#: dashboard/templates/service_bus.html:112
+msgid "Queue"
 msgstr ""
 
 #: dashboard/templates/service_bus.html:115
 #: dashboard/templates/service_bus.html:166
 msgid "Scheduled"
-msgstr ""
-
-#: dashboard/templates/service_bus.html:116
-#: dashboard/templates/service_bus.html:212
-msgid "Total"
 msgstr ""
 
 #: dashboard/templates/service_bus.html:117
@@ -2542,6 +3147,10 @@ msgstr ""
 msgid "Check AZURE_SERVICE_BUS_NAMESPACE and credentials in your .env file"
 msgstr ""
 
+#: dashboard/templates/trace.html:3 dashboard/templates/trace.html:13
+msgid "Trace"
+msgstr ""
+
 #: dashboard/templates/trace.html:17
 msgid "Back"
 msgstr ""
@@ -2562,6 +3171,18 @@ msgstr ""
 msgid "Span Waterfall"
 msgstr ""
 
+#: dashboard/templates/trace.html:117 dashboard/templates/trace.html:155
+msgid "App"
+msgstr ""
+
+#: dashboard/templates/trace.html:118
+msgid "Type"
+msgstr ""
+
+#: dashboard/templates/trace.html:119 dashboard/templates/trace.html:157
+msgid "Message"
+msgstr ""
+
 #: dashboard/templates/trace.html:146
 msgid "Trace Logs"
 msgstr ""
@@ -2580,6 +3201,395 @@ msgstr ""
 
 #: dashboard/templates/trace.html:188
 msgid "No spans were found for operation ID:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:11
+msgid "Service Bus Inventory"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:14
+msgid "Exceptions Log"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:17
+msgid "Processed Messages"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:20
+msgid "Distributed Trace"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:23
+msgid "Network Connectivity Test"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:26
+msgid "Flow Contacts"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:32
+msgid "Dashboard Help"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:42
+msgid "Contextual Help"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:53
+#: dashboard/templates/partials/help_offcanvas.html:64
+#: dashboard/templates/partials/help_offcanvas.html:75
+#: dashboard/templates/partials/help_offcanvas.html:85
+#: dashboard/templates/partials/help_offcanvas.html:96
+#: dashboard/templates/partials/help_offcanvas.html:104
+#: dashboard/templates/partials/help_offcanvas.html:112
+#: dashboard/templates/partials/help_offcanvas.html:121
+#: dashboard/templates/partials/help_offcanvas.html:129
+msgid "What you're looking at"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:54
+msgid ""
+"The Overview uses exception-first triage: healthy flows stay collapsed "
+"into a calm chip strip while degraded flows, firing alarms, retry delays "
+"over 60s, orphaned Service Bus backlogs, and recent exceptions are "
+"grouped into a single Needs Attention feed."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:55
+msgid "How to drill down"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:57
+msgid "Hero Banner & Filter Chips:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:57
+msgid ""
+"Shows overall hub status at a glance. Click any non-zero chip (Critical, "
+"Alarms, DLQ, Retries, Exceptions) to filter the feed."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:58
+msgid "Issue Cards:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:58
+msgid ""
+"Click any card to inspect its offending Service Bus queue/topic, active "
+"alarm details, retry wait, and latest exception — then jump directly to "
+"Flow Pipeline, Alarm Rules, Service Bus, or Trace."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:59
+msgid "Healthy Flows Strip:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:59
+msgid ""
+"Use Quick-find to locate any flow by name, system, or port, or click a "
+"chip to open its full pipeline."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:60
+msgid "HL7 Throughput Chart:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:60
+msgid ""
+"Starts collapsed so overview loads stay fast; expand it on demand for "
+"24h–30d message volume."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:65
+msgid ""
+"Every discovered HL7/REST integration flow grouped by source system, "
+"showing its end-to-end pipeline from ingress server through Service Bus "
+"queues/topics and transformers to the destination."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:66
+msgid "Key indicators"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:68
+msgid "Pipeline Nodes:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:68
+msgid ""
+"Coloured green, amber, or red based on active queue depth and dead-letter"
+" count. Click any queue or subscription box to inspect its messages."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:69
+msgid "Container Metrics:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:69
+msgid ""
+"Shows live replica state, CPU, and memory; click a container to view "
+"1h–7d history."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:70
+msgid "Alarm Chips & Pauses:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:70
+msgid ""
+"Each flow shows Alarm 1, 2, and 3 status plus any active or scheduled "
+"maintenance pause."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:71
+msgid "Linked Contacts:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:71
+msgid ""
+"Expand contacts on any flow card to see who to escalate to for that "
+"interface."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:76
+msgid ""
+"Live inventory of every queue, topic, and subscription in the Azure "
+"Service Bus namespace, paired with message throughput trends."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:77
+msgid "Reading the counts"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:79
+msgid ""
+"Messages currently waiting to be consumed. Sustained growth indicates a "
+"stalled transformer or sender."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:80
+msgid "Dead-Letter (DLQ):"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:80
+msgid ""
+"Messages that failed delivery repeatedly or were explicitly dead-"
+"lettered. Any DLQ message flags the entity as degraded."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:81
+msgid "Scheduled:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:81
+msgid "Messages queued for future delivery (e.g. retry backoff)."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:86
+msgid ""
+"Application Insights exceptions across all Integration Hub Container Apps"
+" over the selected window (1h to 72h)."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:87
+msgid "Severity levels & traces"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:89
+msgid "Sev 4 (Critical):"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:89
+msgid "Severe or unhandled failure affecting message delivery."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:90
+msgid "Sev 3 (Error):"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:90
+msgid "Processing error (e.g. HL7 parse error or lock expiry)."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:91
+msgid "Sev 2 (Warning):"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:91
+msgid "Validation or recoverable warning."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:92
+msgid "Tip:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:92
+msgid ""
+"Click a severity KPI card to filter the table, or click Trace on any row "
+"to follow that message end-to-end."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:97
+msgid ""
+"Today's processed message telemetry from Log Analytics. When navigated to"
+" from Service Bus or Flows, results are pre-filtered to that queue or "
+"subscription's microservices."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:99
+msgid "Use the search input to filter by app, event type, or queue name."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:100
+msgid ""
+"Export the current filtered view to CSV for incident tickets or audit "
+"checks."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:105
+msgid ""
+"End-to-end distributed trace for a single Application Insights operation "
+"ID, reconstructing spans, exceptions, and structured logs across "
+"Container Apps."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:107
+msgid "Failed spans are highlighted in red with duration and target service."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:108
+msgid ""
+"Use this view to pinpoint whether a failure happened at ingress, "
+"transformation, or outbound delivery."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:113
+msgid ""
+"On-demand TCP connectivity and latency testing from inside the "
+"Integration Hub Container Apps environment to source and destination "
+"endpoints."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:115
+msgid "Run Test:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:115
+msgid ""
+"Select a configured source/destination or enter a host and port to verify"
+" firewall and routing reachability."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:116
+msgid "Latency History:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:116
+msgid ""
+"Past samples are saved in Cosmos DB so you can spot intermittent timeouts"
+" or latency spikes."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:117
+msgid "Source Servers:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:117
+msgid ""
+"Use the configuration gear icon to add, edit, or CSV-import flow source "
+"servers."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:122
+msgid ""
+"Directory of clinical system, health board, and support contacts linked "
+"to specific integration flows."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:124
+msgid ""
+"Link a contact to one or more flows so their details appear directly "
+"inside the Flows detail page during an incident."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:125
+msgid "Supports bulk CSV import and export."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:130
+msgid ""
+"Automated 24/7 monitoring rules evaluated in the background against Log "
+"Analytics and persisted in Cosmos DB."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:132
+msgid "Alarm 1 (Inbound Inactivity):"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:132
+msgid ""
+"Fires when no MESSAGE_RECEIVED event is seen within the Day / Evening / "
+"Weekend threshold."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:133
+msgid "Alarm 2 (Outgoing Inactivity):"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:133
+msgid ""
+"Fires when no outbound messages_sent metric is recorded within the period"
+" threshold."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:134
+msgid "Alarm 3 (Processing Failures):"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:134
+msgid ""
+"Fires when MESSAGE_FAILED events reach the threshold within the lookback "
+"window."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:135
+msgid "Suppressed vs Paused:"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:135
+msgid ""
+"Suppressed means the rule is in alarm but within its email cooldown gap. "
+"Paused means an operator muted it for maintenance."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:139
+msgid "Dashboard Online Help"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:140
+msgid ""
+"Use the table of contents or search box on this page to look up health "
+"thresholds, alarm rules, and incident triage steps."
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:146
+msgid "Active Thresholds (This Environment)"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:162
+msgid "Retry Wait Flag"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:169
+msgid "opens page help from anywhere"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:169
+msgid "closes panels"
+msgstr ""
+
+#: dashboard/templates/partials/help_offcanvas.html:175
+msgid "Open Full Help & Runbook"
 msgstr ""
 
 #: dashboard/templates/partials/pause_macros.html:14
@@ -2624,10 +3634,6 @@ msgstr ""
 
 #: dashboard/templates/partials/pause_modal.html:65
 msgid "Multiple flows"
-msgstr ""
-
-#: dashboard/templates/partials/pause_modal.html:71
-msgid "Alarm"
 msgstr ""
 
 #: dashboard/templates/partials/pause_modal.html:75
@@ -2797,4 +3803,106 @@ msgstr ""
 #: dashboard/templates/partials/pause_modal.html:191
 msgid "End this pause now? Alarms will resume immediately."
 msgstr ""
+
+#~ msgid "flows"
+#~ msgstr ""
+
+#~ msgid "flow"
+#~ msgstr ""
+
+#~ msgid "Real-time view of all HL7 integration flows"
+#~ msgstr ""
+
+#~ msgid "Active Messages"
+#~ msgstr ""
+
+#~ msgid "Dead-Letter Messages"
+#~ msgstr ""
+
+#~ msgid "Exceptions (1h)"
+#~ msgstr ""
+
+#~ msgid "Flows Healthy"
+#~ msgstr ""
+
+#~ msgid "Flows Warning"
+#~ msgstr ""
+
+#~ msgid "Flows Critical"
+#~ msgstr ""
+
+#~ msgid "Detailed View"
+#~ msgstr ""
+
+#~ msgid "Route"
+#~ msgstr ""
+
+#~ msgid "All Alarms"
+#~ msgstr ""
+
+#~ msgid "Message Inactivity"
+#~ msgstr ""
+
+#~ msgid "No rules configured."
+#~ msgstr ""
+
+#~ msgid "No data available."
+#~ msgstr ""
+
+#~ msgid "Processing Failures"
+#~ msgstr ""
+
+#~ msgid "Recent Exceptions"
+#~ msgstr ""
+
+#~ msgid "last hour"
+#~ msgstr ""
+
+#~ msgid "View All"
+#~ msgstr ""
+
+#~ msgid "Time"
+#~ msgstr ""
+
+#~ msgid "No exceptions in the last hour"
+#~ msgstr ""
+
+#~ msgid "Queue Health"
+#~ msgstr ""
+
+#~ msgid "Full View"
+#~ msgstr ""
+
+#~ msgid "Queue Name"
+#~ msgstr ""
+
+#~ msgid "Sched."
+#~ msgstr ""
+
+#~ msgid "Queue data unavailable — check Azure Service Bus credentials"
+#~ msgstr ""
+
+#~ msgid "Retry Delays"
+#~ msgstr ""
+
+#~ msgid "Shows flows with retry wait over 60 seconds observed in the last hour"
+#~ msgstr ""
+
+#~ msgid "Retry Wait by Flow (Last 1 Hour, Over 60s)"
+#~ msgstr ""
+
+#~ msgid "Flows Reporting:"
+#~ msgstr ""
+
+#~ msgid "Over 60s:"
+#~ msgstr ""
+
+#~ msgid "Current Wait"
+#~ msgstr ""
+
+#~ msgid "Attempt"
+#~ msgstr ""
+
+#~ msgid "Last Seen"
+#~ msgstr ""
 

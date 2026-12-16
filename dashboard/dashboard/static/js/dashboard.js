@@ -475,9 +475,9 @@
     const flowsBadge = document.getElementById("ov-flows-badge");
     if (flowsBadge) {
       flowsBadge.className = `status-badge ${fState}`;
-      flowsBadge.textContent = fCrit > 0 ? `${fCrit} Critical`
-        : fWarn > 0 ? `${fWarn} Warning`
-        : fTot > 0 ? "All Healthy" : "Unavailable";
+      flowsBadge.textContent = fCrit > 0 ? `${fCrit} ${ti("criticalLabel", "Critical")}`
+        : fWarn > 0 ? `${fWarn} ${ti("warningLabel", "Warning")}`
+        : fTot > 0 ? ti("allHealthyLabel", "All Healthy") : ti("unavailableLabel", "Unavailable");
     }
     const fHlthEl = document.getElementById("ov-flows-healthy");
     const fWarnEl = document.getElementById("ov-flows-warning");
@@ -506,9 +506,9 @@
     const queuesBadge = document.getElementById("ov-queues-badge");
     if (queuesBadge) {
       queuesBadge.className = `status-badge ${qState}`;
-      queuesBadge.textContent = (qCrit > 0 || qDlq >= DLQ_THRESHOLD) ? "Attention"
-        : qAlert > 0 ? `${qAlert} Warning`
-        : queues.length > 0 ? "All Healthy" : "Unavailable";
+      queuesBadge.textContent = (qCrit > 0 || qDlq >= DLQ_THRESHOLD) ? ti("attentionLabel", "Attention")
+        : qAlert > 0 ? `${qAlert} ${ti("warningLabel", "Warning")}`
+        : queues.length > 0 ? ti("allHealthyLabel", "All Healthy") : ti("unavailableLabel", "Unavailable");
     }
     const qActEl = document.getElementById("ov-queues-active");
     const qDlqEl = document.getElementById("ov-queues-dlq");
@@ -544,9 +544,9 @@
     const alarmsBadge = document.getElementById("ov-alarms-badge");
     if (alarmsBadge) {
       alarmsBadge.className = `status-badge ${aState}`;
-      alarmsBadge.textContent = aCrit > 0 ? `${aCrit} In Alarm`
-        : aSupp > 0 ? `${aSupp} Suppressed`
-        : aTot > 0 ? "All OK" : "Not Configured";
+      alarmsBadge.textContent = aCrit > 0 ? `${aCrit} ${ti("inAlarmLabel", "In Alarm")}`
+        : aSupp > 0 ? `${aSupp} ${ti("suppressedLabel", "Suppressed")}`
+        : aTot > 0 ? ti("allOkLabel", "All OK") : ti("notConfiguredLabel", "Not Configured");
     }
     const aCritEl = document.getElementById("ov-alarms-critical");
     const aSuppEl = document.getElementById("ov-alarms-suppressed");
@@ -558,9 +558,9 @@
     if (aHlthEl) animateCounter(aHlthEl, aHlth);
 
     const pillConfigs = [
-      ["ov-alarm1-pill", "A1 Inactivity", a1],
-      ["ov-alarm2-pill", "A2 Outgoing", a2],
-      ["ov-alarm3-pill", "A3 Failures", a3],
+      ["ov-alarm1-pill", `A1 ${ti("inactivityLabel", "Inactivity")}`, a1],
+      ["ov-alarm2-pill", `A2 ${ti("outgoingLabel", "Outgoing")}`, a2],
+      ["ov-alarm3-pill", `A3 ${ti("failuresLabel", "Failures")}`, a3],
     ];
     for (const [id, label, s] of pillConfigs) {
       const el = document.getElementById(id);
