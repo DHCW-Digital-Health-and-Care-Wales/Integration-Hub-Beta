@@ -305,6 +305,7 @@ a:hover { color: #60a5fa; }
 @media (min-width: 1200px) {
   .navbar-collapse {
     min-width: 0;
+    gap: 0.75rem;
   }
   .navbar-nav {
     flex-wrap: nowrap;
@@ -312,8 +313,8 @@ a:hover { color: #60a5fa; }
   }
 }
 
-/* Gentle intermediate tier (1440px–1599px) so longer Welsh nav labels never crowd the right-side controls */
-@media (min-width: 1440px) and (max-width: 1599.98px) {
+/* Gentle intermediate tier (1440px–1639px) so longer Welsh nav labels never crowd or overlap the health badge */
+@media (min-width: 1440px) and (max-width: 1639.98px) {
   .navbar {
     padding: 0 1rem;
   }
@@ -329,7 +330,7 @@ a:hover { color: #60a5fa; }
     gap: 0.3rem;
   }
   html[lang="cy"] .navbar .nav-link {
-    font-size: 0.78rem;
+    font-size: 0.79rem;
     padding: 0.36rem 0.48rem !important;
     gap: 0.25rem;
   }
@@ -338,11 +339,12 @@ a:hover { color: #60a5fa; }
   }
   html[lang="cy"] .nav-health-badge {
     font-size: 0.66rem;
-    padding: 0.18rem 0.52rem;
+    padding: 0.18rem 0.5rem;
+    letter-spacing: 0.02em;
   }
 }
 
-/* Keep all 8 nav links + right-side controls visible without clipping on 1200px–1439px viewports */
+/* Keep all 8 nav links + right-side controls visible without overlapping on 1200px–1439px viewports */
 @media (min-width: 1200px) and (max-width: 1439.98px) {
   .navbar {
     padding: 0 0.75rem;
@@ -364,9 +366,6 @@ a:hover { color: #60a5fa; }
     font-size: 0.78rem;
     padding: 0.35rem 0.48rem !important;
     gap: 0.25rem;
-  }
-  html[lang="cy"] .navbar .navbar-nav .nav-link i {
-    display: none;
   }
   html[lang="cy"] .navbar .nav-link {
     font-size: 0.76rem;
@@ -390,9 +389,22 @@ a:hover { color: #60a5fa; }
   }
 }
 
-/* On narrow desktop windows (1200px–1339px), hide decorative nav icons so all labels fit with room to spare */
+/* Hide decorative nav icons in Welsh up to 1499px (saves ~145px so Larymau never meets the POB UN YN IACH badge) */
+@media (min-width: 1200px) and (max-width: 1499.98px) {
+  html[lang="cy"] .navbar .navbar-nav .nav-link i {
+    display: none;
+  }
+}
+
+/* On narrow desktop windows (1200px–1339px), hide decorative nav icons in English too, and compact Welsh brand title */
 @media (min-width: 1200px) and (max-width: 1339.98px) {
   .navbar .navbar-nav .nav-link i {
+    display: none;
+  }
+}
+
+@media (min-width: 1200px) and (max-width: 1299.98px) {
+  html[lang="cy"] .navbar-brand .brand-title {
     display: none;
   }
 }
