@@ -408,3 +408,12 @@ class TestPersistenceSafety:
 
         saved_a2 = saves[2].call_args[0][0]["rules"]["phw-to-mpi"]
         assert saved_a2["day_threshold_minutes"] == 1
+
+    def test_threshold_number_input_width_fits_four_and_five_digit_values(
+        self, client: FlaskClient, saves: dict[int, MagicMock]
+    ) -> None:
+        resp = client.get("/alarms/config?flow=phw-to-mpi")
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert ".cfg-num { width: 96px;" in html
+        assert 'class="col-12 col-lg-7 col-xl-6"' in html

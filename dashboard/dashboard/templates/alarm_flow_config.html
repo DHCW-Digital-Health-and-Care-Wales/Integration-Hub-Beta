@@ -71,7 +71,7 @@
 {%- endmacro %}
 
 {% macro display_name_field(name, value, placeholder='', disabled=false) -%}
-  <div class="col-12 col-sm-6 col-xl-4">
+  <div class="col-12 col-sm-6 col-xl-3">
     <label class="cfg-label" for="{{ name }}"><i class="bi bi-tag me-1"></i>{{ _("Display Name") }}</label>
     <input type="text" class="dash-input w-100" id="{{ name }}" name="{{ name }}"
            value="{{ value }}" maxlength="80" placeholder="{{ placeholder }}" {% if disabled %}disabled{% endif %}>
@@ -80,7 +80,7 @@
 {%- endmacro %}
 
 {% macro number_field(name, value, label, icon, colour, min, max, unit, hint='', disabled=false) -%}
-  <div class="col-12 col-sm-6 col-xl-4">
+  <div class="col-12 col-sm-6 col-xl-3">
     <label class="cfg-label" for="{{ name }}">
       <i class="bi {{ icon }} me-1" style="color:var({{ colour }})"></i>{{ label }}
     </label>
@@ -95,7 +95,7 @@
 
 {# names/values are (day, evening, weekend) triples. #}
 {% macro thresholds_field(names, values, min, max, label, hint, disabled=false) -%}
-  <div class="col-12 col-sm-6 col-xl-4">
+  <div class="col-12 col-lg-7 col-xl-6">
     <label class="cfg-label">
       <i class="bi bi-clock-fill me-1" style="color:var(--accent-amber)"></i>{{ label }}
     </label>
@@ -534,7 +534,7 @@
     opacity: 0.72;
   }
   .cfg-input-row { display: flex; align-items: center; gap: 0.4rem; }
-  .cfg-num { width: 76px; text-align: right; }
+  .cfg-num { width: 96px; text-align: right; }
   .cfg-unit { font-size: 0.78rem; color: var(--text-muted); }
   .cfg-period-badge {
     font-size: 0.62rem;
