@@ -11,9 +11,12 @@ back in by patching the endpoint explicitly within the test.
 from __future__ import annotations
 
 from collections.abc import Generator
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from babel.messages.mofile import write_mo
+from babel.messages.pofile import read_po
 
 from dashboard.services import (
     alarm_base,
@@ -41,6 +44,20 @@ def _reset_caches() -> None:
     alarm_base.reset_local_state_for_tests()
     alarm_pauses.invalidate_pauses_cache()
     contacts_store.invalidate_contacts_cache()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _compile_translations() -> None:
+    """Compile gitignored ``.mo`` catalogs from ``.po`` sources so i18n tests pass on fresh CI checkouts."""
+    translations_dir = Path(__file__).resolve().parent.parent / "translations"
+    for po_path in translations_dir.glob("*/LC_MESSAGES/*.po"):
+        mo_path = po_path.with_suffix(".mo")
+        if mo_path.exists() and mo_path.stat().st_mtime >= po_path.stat().st_mtime:
+            continue
+        with po_path.open("rb") as po_file:
+            catalog = read_po(po_file, locale=po_path.parents[1].name)
+        with mo_path.open("wb") as mo_file:
+            write_mo(mo_file, catalog)
 
 
 @pytest.fixture(autouse=True)
