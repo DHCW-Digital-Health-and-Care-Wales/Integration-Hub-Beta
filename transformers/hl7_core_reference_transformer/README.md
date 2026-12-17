@@ -37,7 +37,11 @@ or `SERVICE_BUS_NAMESPACE`, `HEALTH_CHECK_HOST`, `HEALTH_CHECK_PORT`), this tran
 
 | Env var | Purpose | Default |
 |---|---|---|
-| `WRDS_ENDPOINT_URL` | WRDS SOAP POST endpoint | *(required)* |
+| `CODE_TRANSLATION_SOURCE` | Code translation backend: `wrds` (WRDS SOAP) or `lookup` (`lookup_service` HTTP via `lookup_client_lib`) | `wrds` |
+| `LOOKUP_SERVICE_URL` | Base URL for `lookup_service` (required when `CODE_TRANSLATION_SOURCE=lookup`) | *(none)* |
+| `LOOKUP_TABLE_NAME` | Table name in `lookup_service` (e.g. `risp_to_mpi_codes` or `wds_to_cdr_codes`; required when `CODE_TRANSLATION_SOURCE=lookup`) | *(none)* |
+| `LOOKUP_SERVICE_AUDIENCE` | Optional Entra App ID URI for Managed Identity bearer tokens (leave unset locally) | *(none)* |
+| `WRDS_ENDPOINT_URL` | WRDS SOAP POST endpoint (required when `CODE_TRANSLATION_SOURCE=wrds`) | *(none)* |
 | `WRDS_TIMEOUT_SECONDS` | SOAP call timeout, in seconds | `30` |
 | `WRDS_CLIENT_CERT_PATH` | Optional PEM client cert path for mTLS | *(none)* |
 | `WRDS_LOOKUP_TABLE_NAME` | WRDS `LookupTable` name | `FioranoCodeTranslation` |
@@ -47,43 +51,6 @@ or `SERVICE_BUS_NAMESPACE`, `HEALTH_CHECK_HOST`, `HEALTH_CHECK_PORT`), this tran
 | `TARGET_RECEIVING_FACILITY` | Optional replacement value for `MSH-6.1` after WRDS translation | *(none)* |
 | `SUPPORTED_TRIGGER_EVENTS` | Comma-separated ADT trigger events to process (others pass through unchanged) | `A28,A31,A40` |
 | `SUPPORTED_REFERENCE_TYPES` | Optional comma-separated subset of reference types to translate (`Sex`, `Title`, `Language`, `Marital Status`, `Religion`, `Ethnicity`). Unlisted fields keep their original message values untouched (e.g. `Sex,Title` for WDS → CDR). | *(all 6 types)* |
-| `WRDS_LOCAL_FIXTURE_PATH` | Optional path to a local file containing a raw SOAP `GetResultSetResponse` body (e.g. captured from a real WRDS call). When set, `GetResultSet` parses this file instead of calling WRDS over the network — for local testing only. | *(none)* |
-
-### Local testing without a WRDS connection
-
-If the real WRDS endpoint isn't reachable from your machine/container (e.g. no VPN route), set
-`WRDS_LOCAL_FIXTURE_PATH` to a local file containing a raw SOAP `GetResultSetResponse` body, e.g.
-captured from a real WRDS call (logged by `WRDSService.get_result_set()` at `INFO` level) or a
-hand-authored example:
-
-```xml
-<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
-  <soap:Body>
-    <GetResultSetResponse xmlns="http://www.wales.nhs.uk/namespaces/MessageRelease2">
-      <Row>
-        <AttributeValuePair>
-          <Attribute><Id></Id><Name>FromCode</Name><Namespace>http://www.wales.nhs.uk/nrds</Namespace></Attribute>
-          <Value>1</Value>
-        </AttributeValuePair>
-        <AttributeValuePair>
-          <Attribute><Id></Id><Name>Type</Name><Namespace>http://www.wales.nhs.uk/nrds</Namespace></Attribute>
-          <Value>Sex</Value>
-        </AttributeValuePair>
-        <AttributeValuePair>
-          <Attribute><Id></Id><Name>ToCode</Name><Namespace>http://www.wales.nhs.uk/nrds</Namespace></Attribute>
-          <Value>M</Value>
-        </AttributeValuePair>
-      </Row>
-    </GetResultSetResponse>
-  </soap:Body>
-</soap:Envelope>
-```
-
-A starter fixture is checked out at `hl7_core_reference_transformer/wrds_local_fixture.xml` (gitignored
-— edit it freely, it will never be committed). `FromSystem`/`ToSystem` filtering is **not** applied in
-fixture mode; the whole file is parsed and returned as-is, and each PID field is still filtered
-client-side by `FromCode`/`Type` as normal. See `local/core-reference-hl7-transformer.env` for the
-commented-out compose wiring.
 
 ## Development
 

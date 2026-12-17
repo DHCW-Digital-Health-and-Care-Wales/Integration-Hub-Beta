@@ -344,7 +344,10 @@ services:
       - ./env/transformers/core-reference-hl7-transformer.env
     <<: *default-healthcheck
     depends_on:
-      - sb-emulator
+      sb-emulator:
+        condition: service_started
+      lookup-service:
+        condition: service_healthy
     profiles:
       - risp-to-mpi
       - everything
@@ -354,9 +357,10 @@ services:
         aliases:
           - "core-reference-hl7-transformer"
 
-  # Consumes WDS A28/A31 messages from local-inthub-mpi-sender-ingress, applies WRDS-based PID
-  # core reference translation (FromSystem=129, ToSystem=100), rewrites MSH.5.1/MSH.6.1 to 370,
-  # and publishes transformed messages onto local-inthub-wds-cdr-output for wds-cdr-sender.
+  # Consumes WDS A28/A31 messages from local-inthub-mpi-sender-ingress, applies PID
+  # core reference translation (Sex and Title only via lookup_service / wds_to_cdr_codes),
+  # rewrites MSH.5.1/MSH.6.1 to 370, and publishes transformed messages onto
+  # local-inthub-wds-cdr-output for wds-cdr-sender.
   wds-cdr-coreref-transformer:
     container_name: wds-cdr-coreref-transformer
     build:
@@ -368,7 +372,10 @@ services:
       - ./env/transformers/wds-cdr-coreref-transformer.env
     <<: *default-healthcheck
     depends_on:
-      - sb-emulator
+      sb-emulator:
+        condition: service_started
+      lookup-service:
+        condition: service_healthy
     profiles:
       - wds-to-cdr
       - everything
@@ -1372,6 +1379,8 @@ services:
       - lookup
       - everything
       - pims-to-mpi
+      - risp-to-mpi
+      - wds-to-cdr
     networks:
       integration-hub:
         aliases:
@@ -1410,6 +1419,8 @@ services:
       - dashboard
       - lookup
       - pims-to-mpi
+      - risp-to-mpi
+      - wds-to-cdr
       - everything
     networks:
       integration-hub:

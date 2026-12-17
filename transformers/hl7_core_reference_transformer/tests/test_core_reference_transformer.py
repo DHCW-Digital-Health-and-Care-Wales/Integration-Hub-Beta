@@ -1,13 +1,23 @@
-"""Tests for CoreReferenceTransformer — message-type filter and WRDSService wiring."""
+"""Tests for CoreReferenceTransformer — message-type filter and WRDS/lookup_service wiring."""
 from __future__ import annotations
 
+import os
 import unittest
 from unittest.mock import MagicMock, patch
 
 from hl7apy.parser import parse_message
 
-from hl7_core_reference_transformer.app_config import FlowConfig, WRDSConfig
+from hl7_core_reference_transformer.app_config import (
+    CODE_TRANSLATION_SOURCE_LOOKUP,
+    FlowConfig,
+    LookupServiceConfig,
+    WRDSConfig,
+)
 from hl7_core_reference_transformer.core_reference_transformer import CoreReferenceTransformer
+from hl7_core_reference_transformer.translators import (
+    LookupServiceCodeTranslator,
+    WRDSCodeTranslator,
+)
 from tests.messages import A04_NOT_IN_SCOPE, A28_ALL_FIELDS_POPULATED, A40_SEX_HL7_NULL
 
 _WRDS_CONFIG = WRDSConfig(
@@ -35,14 +45,14 @@ class TestCoreReferenceTransformer(unittest.TestCase):
 
             mock_apply.assert_called_once_with(
                 message,
-                transformer._wrds_service,
-                "FioranoCodeTranslation",
+                transformer._translator,
                 target_receiving_app=None,
                 target_receiving_facility=None,
                 override_from_system=None,
                 override_to_system=None,
                 supported_reference_types=None,
             )
+            self.assertIsInstance(transformer._translator, WRDSCodeTranslator)
             self.assertIs(result, message)
 
     @patch("hl7_core_reference_transformer.core_reference_transformer.WRDSService")
@@ -85,8 +95,7 @@ class TestCoreReferenceTransformer(unittest.TestCase):
             transformer.transform_message(a28_message)
             mock_apply.assert_called_once_with(
                 a28_message,
-                transformer._wrds_service,
-                "FioranoCodeTranslation",
+                transformer._translator,
                 target_receiving_app="370",
                 target_receiving_facility="370",
                 override_from_system="129",
@@ -102,7 +111,6 @@ class TestCoreReferenceTransformer(unittest.TestCase):
             endpoint_url="https://example.test/wrdssoapservice",
             timeout_seconds=30,
             client_cert_path=None,
-            fixture_file_path=None,
         )
 
     @patch("hl7_core_reference_transformer.core_reference_transformer.WRDSService")
@@ -110,6 +118,61 @@ class TestCoreReferenceTransformer(unittest.TestCase):
         transformer = CoreReferenceTransformer(wrds_config=_WRDS_CONFIG)
 
         self.assertEqual(transformer.transformer_name, "CoreReference")
+
+    @patch("hl7_core_reference_transformer.core_reference_transformer.LookupClient.from_env")
+    @patch("hl7_core_reference_transformer.core_reference_transformer.WRDSService")
+    def test_lookup_source_wires_lookup_translator_without_wrds_endpoint(
+        self,
+        mock_wrds_service_cls: MagicMock,
+        mock_lookup_from_env: MagicMock,
+    ) -> None:
+        mock_client = MagicMock()
+        mock_lookup_from_env.return_value = mock_client
+        env = {
+            "CODE_TRANSLATION_SOURCE": CODE_TRANSLATION_SOURCE_LOOKUP,
+            "LOOKUP_SERVICE_URL": "http://lookup-service:8080",
+            "LOOKUP_TABLE_NAME": "wds_to_cdr_codes",
+            "TARGET_RECEIVING_APP": "370",
+            "TARGET_RECEIVING_FACILITY": "370",
+            "SUPPORTED_TRIGGER_EVENTS": "A28,A31",
+            "SUPPORTED_REFERENCE_TYPES": "Sex,Title",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            os.environ.pop("WRDS_ENDPOINT_URL", None)
+            transformer = CoreReferenceTransformer()
+
+        mock_wrds_service_cls.assert_not_called()
+        mock_lookup_from_env.assert_called_once_with()
+        self.assertIsInstance(transformer._translator, LookupServiceCodeTranslator)
+        self.assertEqual(transformer._lookup_config, LookupServiceConfig(table_name="wds_to_cdr_codes"))
+        self.assertEqual(transformer._flow_config.supported_reference_types, frozenset({"Sex", "Title"}))
+
+    def test_lookup_source_with_injected_client_translates_message(self) -> None:
+        mock_client = MagicMock()
+        mock_client.get.side_effect = lambda table, key: {
+            ("Sex", "1"): "M",
+            ("Title", "Mr."): "Mr",
+        }[key]
+        cdr_flow_config = FlowConfig(
+            target_receiving_app="370",
+            target_receiving_facility="370",
+            supported_trigger_events=frozenset({"A28", "A31"}),
+            supported_reference_types=frozenset({"Sex", "Title"}),
+        )
+        transformer = CoreReferenceTransformer(
+            flow_config=cdr_flow_config,
+            lookup_config=LookupServiceConfig(table_name="wds_to_cdr_codes"),
+            lookup_client=mock_client,
+        )
+        message = parse_message(A28_ALL_FIELDS_POPULATED)
+
+        result = transformer.transform_message(message)
+
+        self.assertEqual(result.pid.pid_8.value, "M")
+        self.assertEqual(result.pid.pid_5.xpn_5.value, "Mr")
+        self.assertEqual(result.pid.pid_15.ce_1.value, "EN")
+        self.assertEqual(result.msh.msh_5.hd_1.value, "370")
+        self.assertEqual(result.msh.msh_6.hd_1.value, "370")
 
 
 if __name__ == "__main__":
