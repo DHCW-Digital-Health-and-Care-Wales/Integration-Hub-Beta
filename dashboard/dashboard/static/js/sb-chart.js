@@ -19,6 +19,19 @@
   // CONFIGURATION
   // ═══════════════════════════════════════════════════════════════════════════
 
+  function t(key, fallback) {
+    var dict = window.DASHBOARD_I18N;
+    return (dict && typeof dict[key] === 'string' && dict[key]) ? dict[key] : fallback;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function isLightTheme() {
     return document.documentElement.getAttribute('data-theme') === 'light';
   }
@@ -271,7 +284,7 @@
         chartData = null;
         cachedLayer = null;
         fetchState = 'error';
-        errorMessage = 'Failed to load metrics';
+        errorMessage = t('chartFailedToLoadMetrics', 'Failed to load metrics');
         baseDirty = true;
         if (loader) loader.style.display = 'none';
         draw();
@@ -291,10 +304,10 @@
 
     el.innerHTML =
       legendDot(COLORS.incoming) +
-      'Incoming&ensp;<strong style="color:' + COLORS.incoming + '">' + formatNumber(inTotal) + '</strong>&emsp;' +
+      escapeHtml(t('chartIncoming', 'Incoming')) + '&ensp;<strong style="color:' + COLORS.incoming + '">' + formatNumber(inTotal) + '</strong>&emsp;' +
       legendDot(COLORS.outgoing) +
-      'Outgoing&ensp;<strong style="color:' + COLORS.outgoing + '">' + formatNumber(outTotal) + '</strong>' +
-      (zoomedRange ? '&emsp;<span style="color:' + COLORS.zoomedHint + ';font-size:0.7rem;">zoomed — double-click to reset</span>' : '');
+      escapeHtml(t('chartOutgoing', 'Outgoing')) + '&ensp;<strong style="color:' + COLORS.outgoing + '">' + formatNumber(outTotal) + '</strong>' +
+      (zoomedRange ? '&emsp;<span style="color:' + COLORS.zoomedHint + ';font-size:0.7rem;">' + escapeHtml(t('chartZoomedHint', 'zoomed — double-click to reset')) + '</span>' : '');
   }
 
   function legendDot(color) {
@@ -318,7 +331,7 @@
     ctx.font = '13px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(msg || 'No data', w / 2, h / 2);
+    ctx.fillText(msg || t('chartNoData', 'No data'), w / 2, h / 2);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -393,7 +406,7 @@
     if (w <= 0 || h <= 0) return;
 
     if (fetchState === 'error') {
-      drawEmpty(errorMessage || 'Failed to load metrics');
+      drawEmpty(errorMessage || t('chartFailedToLoadMetrics', 'Failed to load metrics'));
       return;
     }
     if (!chartData) return;
@@ -403,7 +416,7 @@
     }
 
     if (!cachedLayer || !cachedLayer.hasData) {
-      drawEmpty('No message data for this period');
+      drawEmpty(t('chartNoMessageDataForPeriod', 'No message data for this period'));
       return;
     }
 
@@ -426,7 +439,7 @@
       ctx.font = '10px sans-serif';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'top';
-      ctx.fillText('drag to zoom · dbl-click to reset', w - PAD.right - 4, PAD.top + 5);
+      ctx.fillText(t('chartDragToZoomHint', 'drag to zoom · dbl-click to reset'), w - PAD.right - 4, PAD.top + 5);
     }
   }
 
@@ -648,8 +661,8 @@
     var timeStr = formatTime(timestamp, currentHours, true);
     var lines = [
       { text: timeStr },
-      { dot: COLORS.incoming, label: 'Incoming', value: inValue },
-      { dot: COLORS.outgoing, label: 'Outgoing', value: outValue }
+      { dot: COLORS.incoming, label: t('chartIncoming', 'Incoming'), value: inValue },
+      { dot: COLORS.outgoing, label: t('chartOutgoing', 'Outgoing'), value: outValue }
     ];
 
     var lineHeight = 20;
@@ -738,7 +751,7 @@
       ctx.font = '10px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText('Release to zoom', (x1 + x2) / 2, PAD.top - 3);
+      ctx.fillText(t('chartReleaseToZoom', 'Release to zoom'), (x1 + x2) / 2, PAD.top - 3);
     }
   }
 
@@ -906,8 +919,14 @@
     }
 
     var day = String(d.getDate()).padStart(2, '0');
-    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    var mon = months[d.getMonth()];
+    var locale = document.documentElement.lang === 'cy' ? 'cy-GB' : 'en-GB';
+    var mon;
+    try {
+      mon = d.toLocaleDateString(locale, { month: 'short' });
+    } catch (e) {
+      var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      mon = months[d.getMonth()];
+    }
 
     return full ? day + ' ' + mon + ' ' + hh + ':' + mm : day + ' ' + mon;
   }

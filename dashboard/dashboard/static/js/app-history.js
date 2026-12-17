@@ -13,6 +13,11 @@
 
   // ----- chart drawing -----------------------------------------------------
 
+  function t(key, fallback) {
+    var dict = window.DASHBOARD_I18N;
+    return (dict && typeof dict[key] === 'string' && dict[key]) ? dict[key] : fallback;
+  }
+
   function getCssVar(name, fallback) {
     var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return v || fallback;
@@ -48,7 +53,7 @@
       ctx.fillStyle = muted;
       ctx.font = '11px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('No data', cssW / 2, cssH / 2);
+      ctx.fillText(t('chartNoData', 'No data'), cssW / 2, cssH / 2);
       return;
     }
 
@@ -114,12 +119,13 @@
 
   function formatTimestamp(iso, hours) {
     try {
+      var locale = document.documentElement.lang === 'cy' ? 'cy-GB' : 'en-GB';
       var d = new Date(iso);
       if (hours <= 24) {
-        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
       }
-      return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) +
-             ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return d.toLocaleDateString(locale, { month: 'short', day: 'numeric' }) +
+             ' ' + d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     } catch (e) { return ''; }
   }
 
@@ -159,7 +165,7 @@
     function show(data) {
       renderCharts(panel, hours, data);
       var n = (data && data.timestamps && data.timestamps.length) || 0;
-      status.textContent = n ? (n + ' points') : 'no data';
+      status.textContent = n ? (n + ' ' + t('chartPoints', 'points')) : t('chartNoDataLower', 'no data');
     }
 
     var reqId = (card._historyReqId || 0) + 1;
@@ -183,7 +189,7 @@
       fetchOpts.signal = card._historyAbortController.signal;
     }
 
-    status.textContent = 'Loading…';
+    status.textContent = t('chartLoading', 'Loading…');
     fetch('/api/container-app/' + encodeURIComponent(name) + '/history?hours=' + hours, fetchOpts)
       .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
       .then(function (data) {
@@ -194,7 +200,7 @@
       .catch(function (err) {
         if (card._historyReqId !== reqId || (err && err.name === 'AbortError')) return;
         console.error('history fetch failed', err);
-        status.textContent = 'error';
+        status.textContent = t('chartError', 'error');
         renderCharts(panel, hours, { timestamps: [], cpu: [], memory_mb: [] });
       });
   }
