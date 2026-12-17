@@ -63,6 +63,7 @@ class TestFlowConfig(unittest.TestCase):
             "SUPPORTED_TRIGGER_EVENTS": "A28, A31",
             "WRDS_FROM_SYSTEM": "129",
             "WRDS_TO_SYSTEM": "100",
+            "SUPPORTED_REFERENCE_TYPES": "Sex, Title",
         }
         with patch.dict(os.environ, env, clear=False):
             config = FlowConfig.read_env_config()
@@ -72,6 +73,18 @@ class TestFlowConfig(unittest.TestCase):
         self.assertEqual(config.supported_trigger_events, frozenset({"A28", "A31"}))
         self.assertEqual(config.wrds_from_system, "129")
         self.assertEqual(config.wrds_to_system, "100")
+        self.assertEqual(config.supported_reference_types, frozenset({"Sex", "Title"}))
+
+    def test_reads_supported_reference_types_case_insensitively(self) -> None:
+        with patch.dict(os.environ, {"SUPPORTED_REFERENCE_TYPES": "sex, TITLE"}, clear=False):
+            config = FlowConfig.read_env_config()
+
+        self.assertEqual(config.supported_reference_types, frozenset({"Sex", "Title"}))
+
+    def test_invalid_supported_reference_type_raises(self) -> None:
+        with patch.dict(os.environ, {"SUPPORTED_REFERENCE_TYPES": "Sex, UnknownType"}, clear=False):
+            with self.assertRaises(ValueError):
+                FlowConfig.read_env_config()
 
     def test_applies_defaults_when_flow_env_vars_missing(self) -> None:
         with patch.dict(os.environ, {}, clear=False):
@@ -81,6 +94,7 @@ class TestFlowConfig(unittest.TestCase):
                 "SUPPORTED_TRIGGER_EVENTS",
                 "WRDS_FROM_SYSTEM",
                 "WRDS_TO_SYSTEM",
+                "SUPPORTED_REFERENCE_TYPES",
             ):
                 os.environ.pop(key, None)
 
@@ -91,6 +105,7 @@ class TestFlowConfig(unittest.TestCase):
         self.assertEqual(config.supported_trigger_events, frozenset({"A28", "A31", "A40"}))
         self.assertIsNone(config.wrds_from_system)
         self.assertIsNone(config.wrds_to_system)
+        self.assertIsNone(config.supported_reference_types)
 
 
 if __name__ == "__main__":

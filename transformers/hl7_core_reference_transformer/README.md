@@ -41,6 +41,12 @@ or `SERVICE_BUS_NAMESPACE`, `HEALTH_CHECK_HOST`, `HEALTH_CHECK_PORT`), this tran
 | `WRDS_TIMEOUT_SECONDS` | SOAP call timeout, in seconds | `30` |
 | `WRDS_CLIENT_CERT_PATH` | Optional PEM client cert path for mTLS | *(none)* |
 | `WRDS_LOOKUP_TABLE_NAME` | WRDS `LookupTable` name | `FioranoCodeTranslation` |
+| `WRDS_FROM_SYSTEM` | Optional override for WRDS `FromSystem` (defaults to `MSH-3.1`) | *(none)* |
+| `WRDS_TO_SYSTEM` | Optional override for WRDS `ToSystem` (defaults to `MSH-5.1`) | *(none)* |
+| `TARGET_RECEIVING_APP` | Optional replacement value for `MSH-5.1` after WRDS translation | *(none)* |
+| `TARGET_RECEIVING_FACILITY` | Optional replacement value for `MSH-6.1` after WRDS translation | *(none)* |
+| `SUPPORTED_TRIGGER_EVENTS` | Comma-separated ADT trigger events to process (others pass through unchanged) | `A28,A31,A40` |
+| `SUPPORTED_REFERENCE_TYPES` | Optional comma-separated subset of reference types to translate (`Sex`, `Title`, `Language`, `Marital Status`, `Religion`, `Ethnicity`). Unlisted fields keep their original message values untouched (e.g. `Sex,Title` for WDS → CDR). | *(all 6 types)* |
 | `WRDS_LOCAL_FIXTURE_PATH` | Optional path to a local file containing a raw SOAP `GetResultSetResponse` body (e.g. captured from a real WRDS call). When set, `GetResultSet` parses this file instead of calling WRDS over the network — for local testing only. | *(none)* |
 
 ### Local testing without a WRDS connection
