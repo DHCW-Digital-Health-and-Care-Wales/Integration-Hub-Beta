@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 09:48+0000\n"
+"POT-Creation-Date: 2026-12-17 10:41+0000\n"
 "PO-Revision-Date: 2026-04-30 14:50+0100\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: cy\n"
@@ -69,7 +69,7 @@ msgstr "Bydd data’r neges ddiwethaf yn dangos fel"
 #: dashboard/templates/alarms_overview.html:192 dashboard/templates/alarms_overview.html:277
 #: dashboard/templates/flows.html:724 dashboard/templates/flows.html:766 dashboard/templates/flows.html:808
 #: dashboard/templates/index.html:73 dashboard/templates/index.html:258 dashboard/templates/index.html:277
-#: dashboard/templates/index.html:357 dashboard/templates/index.html:390
+#: dashboard/templates/index.html:317 dashboard/templates/index.html:358 dashboard/templates/index.html:391
 msgid "Unknown"
 msgstr "Anhysbys"
 
@@ -98,7 +98,7 @@ msgstr "Wedi’u Monitro"
 #: dashboard/templates/alarms_overview.html:180 dashboard/templates/alarms_overview.html:250
 #: dashboard/templates/alarms_overview.html:265 dashboard/templates/base.html:201 dashboard/templates/flows.html:720
 #: dashboard/templates/flows.html:762 dashboard/templates/flows.html:804 dashboard/templates/index.html:68
-#: dashboard/templates/index.html:255 dashboard/templates/index.html:353 dashboard/templates/index.html:368
+#: dashboard/templates/index.html:255 dashboard/templates/index.html:354 dashboard/templates/index.html:369
 msgid "In Alarm"
 msgstr "Mewn Larwm"
 
@@ -109,7 +109,7 @@ msgstr "Mewn Larwm"
 #: dashboard/templates/alarms_overview.html:184 dashboard/templates/alarms_overview.html:251
 #: dashboard/templates/alarms_overview.html:269 dashboard/templates/base.html:202 dashboard/templates/flows.html:721
 #: dashboard/templates/flows.html:763 dashboard/templates/flows.html:805 dashboard/templates/index.html:69
-#: dashboard/templates/index.html:256 dashboard/templates/index.html:354 dashboard/templates/index.html:372
+#: dashboard/templates/index.html:256 dashboard/templates/index.html:355 dashboard/templates/index.html:373
 msgid "Suppressed"
 msgstr "Wedi’i Atal"
 
@@ -120,7 +120,7 @@ msgstr "Wedi’i Atal"
 #: dashboard/templates/alarms_overview.html:188 dashboard/templates/alarms_overview.html:252
 #: dashboard/templates/alarms_overview.html:273 dashboard/templates/flows.html:722 dashboard/templates/flows.html:764
 #: dashboard/templates/flows.html:806 dashboard/templates/index.html:72 dashboard/templates/index.html:257
-#: dashboard/templates/index.html:355 dashboard/templates/index.html:376
+#: dashboard/templates/index.html:356 dashboard/templates/index.html:377
 msgid "Paused"
 msgstr "Wedi’i Seibio"
 
@@ -128,7 +128,7 @@ msgstr "Wedi’i Seibio"
 #: dashboard/templates/alarms_overview.html:111 dashboard/templates/alarms_overview.html:196
 #: dashboard/templates/alarms_overview.html:281 dashboard/templates/flows.html:68 dashboard/templates/flows.html:95
 #: dashboard/templates/index.html:74 dashboard/templates/index.html:259 dashboard/templates/index.html:288
-#: dashboard/templates/index.html:380
+#: dashboard/templates/index.html:381
 msgid "Healthy"
 msgstr "Iach"
 
@@ -319,7 +319,7 @@ msgid "Alarm 3 Rules"
 msgstr "Rheolau Larwm 3"
 
 #: dashboard/templates/alarm3.html:138 dashboard/templates/alarms_by_flow.html:270 dashboard/templates/flows.html:800
-#: dashboard/templates/flows.html:826 dashboard/templates/index.html:77 dashboard/templates/index.html:387
+#: dashboard/templates/flows.html:826 dashboard/templates/index.html:77 dashboard/templates/index.html:388
 msgid "Failures"
 msgstr "Methiannau"
 
@@ -912,13 +912,13 @@ msgstr "Adnewyddu awtomatig yn weithredol"
 
 #: dashboard/templates/alarms_overview.html:83 dashboard/templates/alarms_overview.html:168
 #: dashboard/templates/alarms_overview.html:253 dashboard/templates/base.html:203 dashboard/templates/index.html:70
-#: dashboard/templates/index.html:356
+#: dashboard/templates/index.html:357
 msgid "All OK"
 msgstr "Popeth yn Iawn"
 
 #: dashboard/templates/alarms_overview.html:84 dashboard/templates/alarms_overview.html:169
 #: dashboard/templates/alarms_overview.html:254 dashboard/templates/base.html:204 dashboard/templates/index.html:71
-#: dashboard/templates/index.html:260 dashboard/templates/index.html:358
+#: dashboard/templates/index.html:260 dashboard/templates/index.html:359
 msgid "Not Configured"
 msgstr "Heb ei Ffurfweddu"
 
@@ -947,7 +947,7 @@ msgid "Flows"
 msgstr "Llifau"
 
 #: dashboard/templates/base.html:79 dashboard/templates/help.html:174 dashboard/templates/index.html:48
-#: dashboard/templates/index.html:477 dashboard/templates/index.html:535 dashboard/templates/service_bus.html:3
+#: dashboard/templates/index.html:478 dashboard/templates/index.html:536 dashboard/templates/service_bus.html:3
 msgid "Service Bus"
 msgstr "Service Bus"
 
@@ -957,7 +957,8 @@ msgstr "Service Bus"
 msgid "Exceptions"
 msgstr "Eithriadau"
 
-#: dashboard/templates/base.html:95 dashboard/templates/help.html:175 dashboard/templates/messages.html:3
+#: dashboard/templates/base.html:95 dashboard/templates/base.html:215 dashboard/templates/help.html:175
+#: dashboard/templates/messages.html:3
 msgid "Messages"
 msgstr "Negeseuon"
 
@@ -972,7 +973,7 @@ msgid "Contacts"
 msgstr "Cysylltiadau"
 
 #: dashboard/templates/base.html:119 dashboard/templates/flows.html:703 dashboard/templates/help.html:204
-#: dashboard/templates/index.html:36 dashboard/templates/index.html:225 dashboard/templates/index.html:349
+#: dashboard/templates/index.html:36 dashboard/templates/index.html:225 dashboard/templates/index.html:350
 msgid "Alarms"
 msgstr "Larymau"
 
@@ -1053,7 +1054,7 @@ msgid "Observed"
 msgstr "Gwelwyd"
 
 #: dashboard/templates/base.html:209 dashboard/templates/index.html:66 dashboard/templates/index.html:278
-#: dashboard/templates/index.html:317
+#: dashboard/templates/index.html:318
 msgid "Unavailable"
 msgstr "Dim ar gael"
 
@@ -1061,23 +1062,103 @@ msgstr "Dim ar gael"
 msgid "Metric unavailable"
 msgstr "Metrig dim ar gael"
 
-#: dashboard/templates/base.html:412
+#: dashboard/templates/base.html:211
+msgid "Incoming"
+msgstr "Tuag Mewn"
+
+#: dashboard/templates/base.html:212 dashboard/templates/index.html:76 dashboard/templates/index.html:387
+msgid "Outgoing"
+msgstr "Tuag Allan"
+
+#: dashboard/templates/base.html:213
+msgid "Received"
+msgstr "Derbyniwyd"
+
+#: dashboard/templates/base.html:214
+msgid "Sent"
+msgstr "Anfonwyd"
+
+#: dashboard/templates/base.html:216
+msgid "No data"
+msgstr "Dim data"
+
+#: dashboard/templates/base.html:217
+msgid "No data available"
+msgstr "Dim data ar gael"
+
+#: dashboard/templates/base.html:218
+msgid "No message data for this period"
+msgstr "Dim data negeseuon ar gyfer y cyfnod hwn"
+
+#: dashboard/templates/base.html:219
+msgid "Failed to load metrics"
+msgstr "Methwyd llwytho metrigau"
+
+#: dashboard/templates/base.html:220
+msgid "drag to zoom · dbl-click to reset"
+msgstr "llusgwch i chwyddo · cliciwch ddwywaith i ailosod"
+
+#: dashboard/templates/base.html:221
+msgid "zoomed — double-click to reset"
+msgstr "wedi chwyddo — cliciwch ddwywaith i ailosod"
+
+#: dashboard/templates/base.html:222
+msgid "Release to zoom"
+msgstr "Rhyddhewch i chwyddo"
+
+#: dashboard/templates/base.html:223 dashboard/templates/network_test.html:226
+msgid "Failed"
+msgstr "Methodd"
+
+#: dashboard/templates/base.html:224
+msgid "Min"
+msgstr "Isafswm"
+
+#: dashboard/templates/base.html:225 dashboard/templates/service_bus.html:118
+msgid "Max"
+msgstr "Uchafswm"
+
+#: dashboard/templates/base.html:226 dashboard/templates/network_test.html:107 dashboard/templates/network_test.html:135
+msgid "Loss"
+msgstr "Colled"
+
+#: dashboard/templates/base.html:227
+msgid "Avg"
+msgstr "Cyf."
+
+#: dashboard/templates/base.html:228
+msgid "Loading…"
+msgstr "Yn llwytho…"
+
+#: dashboard/templates/base.html:229
+msgid "points"
+msgstr "pwyntiau"
+
+#: dashboard/templates/base.html:230
+msgid "no data"
+msgstr "dim data"
+
+#: dashboard/templates/base.html:231
+msgid "error"
+msgstr "gwall"
+
+#: dashboard/templates/base.html:433
 msgid "Unsaved Changes"
 msgstr "Newidiadau Heb eu Cadw"
 
-#: dashboard/templates/base.html:415
+#: dashboard/templates/base.html:436
 msgid "You have changes that haven't been saved yet."
 msgstr "Mae gennych newidiadau nad ydynt wedi’u cadw eto."
 
-#: dashboard/templates/base.html:422
+#: dashboard/templates/base.html:443
 msgid "Would you like to stay on this page and save your changes, or leave and discard them?"
 msgstr "Hoffech chi aros ar y dudalen hon a chadw’ch newidiadau, neu adael a’u taflu?"
 
-#: dashboard/templates/base.html:434
+#: dashboard/templates/base.html:455
 msgid "Leave without saving"
 msgstr "Gadael heb gadw"
 
-#: dashboard/templates/base.html:442
+#: dashboard/templates/base.html:463
 msgid "Stay & save"
 msgstr "Aros a chadw"
 
@@ -1451,7 +1532,7 @@ msgstr "Critigol"
 msgid "Search flows, systems, or ports…"
 msgstr "Chwilio llifau, systemau neu byrth…"
 
-#: dashboard/templates/flows.html:94 dashboard/templates/index.html:641 dashboard/templates/index.html:652
+#: dashboard/templates/flows.html:94 dashboard/templates/index.html:642 dashboard/templates/index.html:653
 msgid "All"
 msgstr "Y cyfan"
 
@@ -1463,7 +1544,7 @@ msgstr "Ehangu’r cyfan"
 msgid "Collapse all"
 msgstr "Cyfangu’r cyfan"
 
-#: dashboard/templates/flows.html:108 dashboard/templates/index.html:60 dashboard/templates/index.html:611
+#: dashboard/templates/flows.html:108 dashboard/templates/index.html:60 dashboard/templates/index.html:612
 msgid "No flows match your search."
 msgstr "Nid oes unrhyw lifau yn cyd-fynd â’ch chwiliad."
 
@@ -1518,7 +1599,7 @@ msgstr "Tanysgrifiadau"
 
 #: dashboard/templates/flows.html:245 dashboard/templates/flows.html:382 dashboard/templates/flows.html:405
 #: dashboard/templates/flows.html:433 dashboard/templates/flows.html:456 dashboard/templates/flows.html:560
-#: dashboard/templates/flows.html:588 dashboard/templates/index.html:327 dashboard/templates/service_bus.html:113
+#: dashboard/templates/flows.html:588 dashboard/templates/index.html:328 dashboard/templates/service_bus.html:113
 #: dashboard/templates/service_bus.html:164 dashboard/templates/service_bus.html:210
 msgid "Active"
 msgstr "Gweithredol"
@@ -1527,7 +1608,7 @@ msgstr "Gweithredol"
 #: dashboard/templates/flows.html:437 dashboard/templates/flows.html:460 dashboard/templates/flows.html:564
 #: dashboard/templates/flows.html:592 dashboard/templates/index.html:31 dashboard/templates/index.html:37
 #: dashboard/templates/index.html:173 dashboard/templates/index.html:192 dashboard/templates/index.html:231
-#: dashboard/templates/index.html:331 dashboard/templates/index.html:445 dashboard/templates/index.html:482
+#: dashboard/templates/index.html:332 dashboard/templates/index.html:446 dashboard/templates/index.html:483
 #: dashboard/templates/service_bus.html:114 dashboard/templates/service_bus.html:165
 #: dashboard/templates/service_bus.html:211
 msgid "DLQ"
@@ -1550,7 +1631,7 @@ msgid "SUBSCRIPTION"
 msgstr "TANYSGRIFIAD"
 
 #: dashboard/templates/flows.html:298 dashboard/templates/flows.html:323 dashboard/templates/flows.html:345
-#: dashboard/templates/flows.html:494 dashboard/templates/flows.html:521 dashboard/templates/index.html:481
+#: dashboard/templates/flows.html:494 dashboard/templates/flows.html:521 dashboard/templates/index.html:482
 msgid "active"
 msgstr "gweithredol"
 
@@ -1636,7 +1717,7 @@ msgid "Hide contacts"
 msgstr "Cuddio cysylltiadau"
 
 #: dashboard/templates/flows.html:716 dashboard/templates/flows.html:743 dashboard/templates/index.html:75
-#: dashboard/templates/index.html:385
+#: dashboard/templates/index.html:386
 msgid "Inactivity"
 msgstr "Anweithgarwch"
 
@@ -2214,7 +2295,7 @@ msgstr "Agor Larymau"
 msgid "Open Service Bus"
 msgstr "Agor Service Bus"
 
-#: dashboard/templates/index.html:42 dashboard/templates/index.html:196 dashboard/templates/index.html:540
+#: dashboard/templates/index.html:42 dashboard/templates/index.html:196 dashboard/templates/index.html:541
 msgid "View Exceptions"
 msgstr "Gweld Eithriadau"
 
@@ -2222,39 +2303,39 @@ msgstr "Gweld Eithriadau"
 msgid "View All Flows"
 msgstr "Gweld Pob Llif"
 
-#: dashboard/templates/index.html:44 dashboard/templates/index.html:468
+#: dashboard/templates/index.html:44 dashboard/templates/index.html:469
 msgid "Inspect"
 msgstr "Archwilio"
 
-#: dashboard/templates/index.html:45 dashboard/templates/index.html:468
+#: dashboard/templates/index.html:45 dashboard/templates/index.html:469
 msgid "Hide"
 msgstr "Cuddio"
 
-#: dashboard/templates/index.html:46 dashboard/templates/index.html:440
+#: dashboard/templates/index.html:46 dashboard/templates/index.html:441
 msgid "queued"
 msgstr "mewn ciw"
 
-#: dashboard/templates/index.html:47 dashboard/templates/index.html:455 dashboard/templates/index.html:499
+#: dashboard/templates/index.html:47 dashboard/templates/index.html:456 dashboard/templates/index.html:500
 msgid "Retry wait"
 msgstr "Aros am ailgais"
 
-#: dashboard/templates/index.html:49 dashboard/templates/index.html:490
+#: dashboard/templates/index.html:49 dashboard/templates/index.html:491
 msgid "Alarms & Retries"
 msgstr "Larymau ac Ailgeisiadau"
 
-#: dashboard/templates/index.html:50 dashboard/templates/index.html:511
+#: dashboard/templates/index.html:50 dashboard/templates/index.html:512
 msgid "Recent Exceptions (1h)"
 msgstr "Eithriadau Diweddar (1a)"
 
-#: dashboard/templates/index.html:51 dashboard/templates/index.html:527
+#: dashboard/templates/index.html:51 dashboard/templates/index.html:528
 msgid "Flow Pipeline"
 msgstr "Piblinell Llif"
 
-#: dashboard/templates/index.html:52 dashboard/templates/index.html:530
+#: dashboard/templates/index.html:52 dashboard/templates/index.html:531
 msgid "Alarm Rules"
 msgstr "Rheolau Larwm"
 
-#: dashboard/templates/index.html:53 dashboard/templates/index.html:544
+#: dashboard/templates/index.html:53 dashboard/templates/index.html:545
 msgid "Open Trace"
 msgstr "Agor Olrhain"
 
@@ -2270,23 +2351,23 @@ msgstr "O fewn yr amlder arferol"
 msgid "No Service Bus entities associated"
 msgstr "Dim endidau Service Bus cysylltiedig"
 
-#: dashboard/templates/index.html:57 dashboard/templates/index.html:566
+#: dashboard/templates/index.html:57 dashboard/templates/index.html:567
 msgid "Healthy Flows"
 msgstr "Llifau Iach"
 
-#: dashboard/templates/index.html:58 dashboard/templates/index.html:568
+#: dashboard/templates/index.html:58 dashboard/templates/index.html:569
 msgid "Other Flows"
 msgstr "Llifau Eraill"
 
-#: dashboard/templates/index.html:59 dashboard/templates/index.html:556
+#: dashboard/templates/index.html:59 dashboard/templates/index.html:557
 msgid "No issues match the selected filter."
 msgstr "Nid oes unrhyw faterion yn cyfateb i’r hidlydd a ddewiswyd."
 
-#: dashboard/templates/index.html:61 dashboard/templates/index.html:603
+#: dashboard/templates/index.html:61 dashboard/templates/index.html:604
 msgid "No flow data available — check Azure credentials."
 msgstr "Dim data llif ar gael — gwiriwch fanylion adnabod Azure."
 
-#: dashboard/templates/index.html:62 dashboard/templates/index.html:628
+#: dashboard/templates/index.html:62 dashboard/templates/index.html:629
 msgid "Show chart"
 msgstr "Dangos siart"
 
@@ -2301,10 +2382,6 @@ msgstr "Pob un yn Iach"
 #: dashboard/templates/index.html:67
 msgid "Attention"
 msgstr "Angen Sylw"
-
-#: dashboard/templates/index.html:76 dashboard/templates/index.html:386
-msgid "Outgoing"
-msgstr "Tuag Allan"
 
 #: dashboard/templates/index.html:91
 msgid "Monitoring Dashboard"
@@ -2348,7 +2425,7 @@ msgstr "Crynodebau ar yr olwg gyntaf"
 msgid "Open Flows page"
 msgstr "Agor tudalen Llifau"
 
-#: dashboard/templates/index.html:300 dashboard/templates/index.html:339 dashboard/templates/service_bus.html:116
+#: dashboard/templates/index.html:300 dashboard/templates/index.html:340 dashboard/templates/service_bus.html:116
 #: dashboard/templates/service_bus.html:212
 msgid "Total"
 msgstr "Cyfanswm"
@@ -2357,91 +2434,91 @@ msgstr "Cyfanswm"
 msgid "Queues"
 msgstr "Ciwiau"
 
-#: dashboard/templates/index.html:319
+#: dashboard/templates/index.html:320
 msgid "Open Service Bus page"
 msgstr "Agor tudalen Service Bus"
 
-#: dashboard/templates/index.html:335
+#: dashboard/templates/index.html:336
 msgid "In Alert"
 msgstr "Mewn Rhybudd"
 
-#: dashboard/templates/index.html:360
+#: dashboard/templates/index.html:361
 msgid "Open Alarms Overview"
 msgstr "Agor Trosolwg Larymau"
 
-#: dashboard/templates/index.html:409
+#: dashboard/templates/index.html:410
 msgid "Needs Attention"
 msgstr "Angen Sylw"
 
-#: dashboard/templates/index.html:412
+#: dashboard/templates/index.html:413
 msgid "Select any item to inspect details and drill down"
 msgstr "Dewiswch unrhyw eitem i archwilio manylion a chloddio’n ddyfnach"
 
-#: dashboard/templates/index.html:500
+#: dashboard/templates/index.html:501
 msgid "attempt"
 msgstr "ymgais"
 
-#: dashboard/templates/index.html:576
+#: dashboard/templates/index.html:577
 msgid "Quick-find flow or port…"
 msgstr "Chwilio’n gyflym am lif neu borth…"
 
-#: dashboard/templates/index.html:578
+#: dashboard/templates/index.html:579
 msgid "Quick-find flow or port"
 msgstr "Chwilio’n gyflym am lif neu borth"
 
-#: dashboard/templates/index.html:580
+#: dashboard/templates/index.html:581
 msgid "Full Flows View"
 msgstr "Golwg Lawn ar Lifau"
 
-#: dashboard/templates/index.html:595
+#: dashboard/templates/index.html:596
 msgid "Alarm paused"
 msgstr "Larwm wedi’i seibio"
 
-#: dashboard/templates/index.html:605
+#: dashboard/templates/index.html:606
 msgid "All flows currently appear in Needs Attention above."
 msgstr "Mae pob llif yn ymddangos yn Angen Sylw uchod ar hyn o bryd."
 
-#: dashboard/templates/index.html:616 dashboard/templates/index.html:624
+#: dashboard/templates/index.html:617 dashboard/templates/index.html:625
 msgid "HL7 Message Throughput"
 msgstr "Trwybwn Negeseuon HL7"
 
-#: dashboard/templates/index.html:625
+#: dashboard/templates/index.html:626
 msgid "— collapsed by default to keep overview focused"
 msgstr "— wedi’i grebachu yn ddiofyn i gadw ffocws ar y trosolwg"
 
-#: dashboard/templates/index.html:637
+#: dashboard/templates/index.html:638
 msgid "Health Board:"
 msgstr "Bwrdd Iechyd:"
 
-#: dashboard/templates/index.html:648
+#: dashboard/templates/index.html:649
 msgid "Service:"
 msgstr "Gwasanaeth:"
 
-#: dashboard/templates/index.html:660
+#: dashboard/templates/index.html:661
 msgid "Time Range:"
 msgstr "Ystod Amser:"
 
-#: dashboard/templates/index.html:662
+#: dashboard/templates/index.html:663
 msgid "24h"
 msgstr "24a"
 
-#: dashboard/templates/index.html:663
+#: dashboard/templates/index.html:664
 msgid "3d"
 msgstr "3d"
 
-#: dashboard/templates/index.html:664
+#: dashboard/templates/index.html:665
 msgid "7d"
 msgstr "7d"
 
-#: dashboard/templates/index.html:665
+#: dashboard/templates/index.html:666
 msgid "14d"
 msgstr "14d"
 
-#: dashboard/templates/index.html:666
+#: dashboard/templates/index.html:667
 msgid "30d"
 msgstr "30d"
 
-#: dashboard/templates/index.html:673 dashboard/templates/messages.html:96
+#: dashboard/templates/index.html:674 dashboard/templates/messages.html:96
 msgid "Loading metrics…"
 msgstr "Yn llwytho metrigau…"
 
@@ -2617,10 +2694,6 @@ msgstr "Canlyniad Diweddaraf"
 msgid "Avg Latency"
 msgstr "Hwyrni Cyfartalog"
 
-#: dashboard/templates/network_test.html:107 dashboard/templates/network_test.html:135
-msgid "Loss"
-msgstr "Colled"
-
 #: dashboard/templates/network_test.html:111
 msgid "DNS Resolution"
 msgstr "Datrys DNS"
@@ -2644,10 +2717,6 @@ msgstr "Profwyd Ddiwethaf"
 #: dashboard/templates/network_test.html:146
 msgid "No endpoints tested yet — run a test above."
 msgstr "Dim pwyntiau terfyn wedi’u profi eto — rhedwch brawf uchod."
-
-#: dashboard/templates/network_test.html:226
-msgid "Failed"
-msgstr "Methodd"
 
 #: dashboard/templates/network_test.html:230
 msgid "Attempts"
@@ -2847,10 +2916,6 @@ msgstr "Wedi’u Trefnu"
 #: dashboard/templates/service_bus.html:117
 msgid "Size"
 msgstr "Maint"
-
-#: dashboard/templates/service_bus.html:118
-msgid "Max"
-msgstr "Uchafswm"
 
 #: dashboard/templates/service_bus.html:120 dashboard/templates/service_bus.html:169
 msgid "Health"
@@ -3543,106 +3608,4 @@ msgstr "Canslo’r seibiant hwn sydd wedi’i drefnu? Ni fydd larymau’n cael e
 #: dashboard/templates/partials/pause_modal.html:191
 msgid "End this pause now? Alarms will resume immediately."
 msgstr "Gorffen y seibiant hwn nawr? Bydd larymau’n ailddechrau ar unwaith."
-
-#~ msgid "flows"
-#~ msgstr ""
-
-#~ msgid "flow"
-#~ msgstr ""
-
-#~ msgid "Real-time view of all HL7 integration flows"
-#~ msgstr ""
-
-#~ msgid "Active Messages"
-#~ msgstr ""
-
-#~ msgid "Dead-Letter Messages"
-#~ msgstr ""
-
-#~ msgid "Exceptions (1h)"
-#~ msgstr ""
-
-#~ msgid "Flows Healthy"
-#~ msgstr ""
-
-#~ msgid "Flows Warning"
-#~ msgstr ""
-
-#~ msgid "Flows Critical"
-#~ msgstr ""
-
-#~ msgid "Detailed View"
-#~ msgstr ""
-
-#~ msgid "Route"
-#~ msgstr ""
-
-#~ msgid "All Alarms"
-#~ msgstr ""
-
-#~ msgid "Message Inactivity"
-#~ msgstr ""
-
-#~ msgid "No rules configured."
-#~ msgstr ""
-
-#~ msgid "No data available."
-#~ msgstr ""
-
-#~ msgid "Processing Failures"
-#~ msgstr ""
-
-#~ msgid "Recent Exceptions"
-#~ msgstr ""
-
-#~ msgid "last hour"
-#~ msgstr ""
-
-#~ msgid "View All"
-#~ msgstr ""
-
-#~ msgid "Time"
-#~ msgstr ""
-
-#~ msgid "No exceptions in the last hour"
-#~ msgstr ""
-
-#~ msgid "Queue Health"
-#~ msgstr ""
-
-#~ msgid "Full View"
-#~ msgstr ""
-
-#~ msgid "Queue Name"
-#~ msgstr ""
-
-#~ msgid "Sched."
-#~ msgstr ""
-
-#~ msgid "Queue data unavailable — check Azure Service Bus credentials"
-#~ msgstr ""
-
-#~ msgid "Retry Delays"
-#~ msgstr ""
-
-#~ msgid "Shows flows with retry wait over 60 seconds observed in the last hour"
-#~ msgstr ""
-
-#~ msgid "Retry Wait by Flow (Last 1 Hour, Over 60s)"
-#~ msgstr ""
-
-#~ msgid "Flows Reporting:"
-#~ msgstr ""
-
-#~ msgid "Over 60s:"
-#~ msgstr ""
-
-#~ msgid "Current Wait"
-#~ msgstr ""
-
-#~ msgid "Attempt"
-#~ msgstr ""
-
-#~ msgid "Last Seen"
-#~ msgstr ""
 

@@ -312,6 +312,36 @@ a:hover { color: #60a5fa; }
   }
 }
 
+/* Gentle intermediate tier (1440px–1599px) so longer Welsh nav labels never crowd the right-side controls */
+@media (min-width: 1440px) and (max-width: 1599.98px) {
+  .navbar {
+    padding: 0 1rem;
+  }
+  .navbar-brand .brand-logo {
+    height: 36px;
+  }
+  .navbar .navbar-nav {
+    gap: 0.15rem !important;
+  }
+  .navbar .nav-link {
+    font-size: 0.81rem;
+    padding: 0.38rem 0.56rem !important;
+    gap: 0.3rem;
+  }
+  html[lang="cy"] .navbar .nav-link {
+    font-size: 0.78rem;
+    padding: 0.36rem 0.48rem !important;
+    gap: 0.25rem;
+  }
+  html[lang="cy"] .nav-utilities {
+    gap: 0.45rem !important;
+  }
+  html[lang="cy"] .nav-health-badge {
+    font-size: 0.66rem;
+    padding: 0.18rem 0.52rem;
+  }
+}
+
 /* Keep all 8 nav links + right-side controls visible without clipping on 1200px–1439px viewports */
 @media (min-width: 1200px) and (max-width: 1439.98px) {
   .navbar {
@@ -335,6 +365,19 @@ a:hover { color: #60a5fa; }
     padding: 0.35rem 0.48rem !important;
     gap: 0.25rem;
   }
+  html[lang="cy"] .navbar .navbar-nav .nav-link i {
+    display: none;
+  }
+  html[lang="cy"] .navbar .nav-link {
+    font-size: 0.76rem;
+    padding: 0.34rem 0.42rem !important;
+  }
+  html[lang="cy"] .navbar-brand .brand-logo {
+    height: 30px;
+  }
+  html[lang="cy"] .navbar-brand .brand-title {
+    font-size: 0.76rem;
+  }
   .nav-utilities {
     gap: 0.4rem !important;
   }
@@ -347,7 +390,7 @@ a:hover { color: #60a5fa; }
   }
 }
 
-/* On narrow desktop windows (1200px–1339px), hide decorative nav icons so even Welsh labels fit with room to spare */
+/* On narrow desktop windows (1200px–1339px), hide decorative nav icons so all labels fit with room to spare */
 @media (min-width: 1200px) and (max-width: 1339.98px) {
   .navbar .navbar-nav .nav-link i {
     display: none;
@@ -371,6 +414,8 @@ a:hover { color: #60a5fa; }
   padding: 0.2rem 0.6rem;
   border-radius: 20px;
   text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .nav-health-badge.healthy  { background: var(--glow-green); color: var(--accent-green); border: 1px solid var(--accent-green); }

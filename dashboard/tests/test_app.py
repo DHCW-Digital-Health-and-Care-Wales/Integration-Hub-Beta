@@ -2071,3 +2071,43 @@ class TestPhase3HardeningAndHygiene:
             assert "Minecraft Classic" not in po_text
             assert "Critical (Sev 4)" in po_text
             assert "Alarm 2 — Outgoing Inactivity" in po_text
+
+    def test_chart_i18n_labels_render_in_welsh_and_wire_into_chart_scripts(self, client: FlaskClient) -> None:
+        with client.session_transaction() as sess:
+            sess["lang"] = "cy"
+
+        with (
+            patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
+            patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
+            patch("dashboard.routes.pages.get_container_apps_metrics", return_value=EMPTY_CONTAINER_METRICS),
+        ):
+            index_html = client.get("/").get_data(as_text=True)
+        with patch("dashboard.routes.pages.cache.cached_nowait", return_value=[]):
+            messages_html = client.get("/messages").get_data(as_text=True)
+
+        for html in (index_html, messages_html):
+            assert 'chartIncoming: "Tuag Mewn"' in html
+            assert 'chartOutgoing: "Tuag Allan"' in html
+            assert 'chartReceived: "Derbyniwyd"' in html
+            assert 'chartSent: "Anfonwyd"' in html
+            assert 'chartMessages: "Negeseuon"' in html
+            assert 'chartFailed: "Methodd"' in html
+            assert 'chartLoss: "Colled"' in html
+
+        js_dir = Path(app_module.__file__).resolve().parent / "static" / "js"
+        sb_js = (js_dir / "sb-chart.js").read_text(encoding="utf-8")
+        hl7_js = (js_dir / "hl7-throughput-chart.js").read_text(encoding="utf-8")
+        net_js = (js_dir / "network-test-chart.js").read_text(encoding="utf-8")
+        app_hist_js = (js_dir / "app-history.js").read_text(encoding="utf-8")
+
+        assert "t('chartIncoming', 'Incoming')" in sb_js
+        assert "t('chartOutgoing', 'Outgoing')" in sb_js
+        assert "t('chartReceived', 'Received')" in hl7_js
+        assert "t('chartSent', 'Sent')" in hl7_js
+        assert "t('chartMessages', 'Messages')" in hl7_js
+        assert "t('chartFailed', 'Failed')" in net_js
+        assert "t('chartNoData', 'No data')" in app_hist_js
+
+        css = (Path(app_module.__file__).resolve().parent / "static" / "css" / "style.css").read_text(encoding="utf-8")
+        assert 'html[lang="cy"] .navbar .navbar-nav .nav-link i' in css
+        assert "white-space: nowrap;" in css.split("\n.nav-health-badge {", 1)[1].split("}", 1)[0]
