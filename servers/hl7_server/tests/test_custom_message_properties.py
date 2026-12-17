@@ -203,6 +203,61 @@ class TestCustomMessageProperties(unittest.TestCase):
 
             self.assertEqual(props["AssigningAuthorities"], "|NHS|")
 
+    def test_build_mpi_properties_normalises_date_death(self) -> None:
+        mock_msg = MagicMock(spec=Message)
+        mock_msg.pid = SimpleNamespace(pid_2=[], pid_3=[])
+
+        cases = [
+            ("", ""),
+            ("   ", ""),
+            ('""', ""),
+            ('  ""  ', ""),
+            ("RESURREC", ""),
+            ("resurrec", ""),
+            ("  Resurrec  ", ""),
+            ("  2023-01-15  ", "2023-01-15"),
+            ("20241231000000", "20241231000000"),
+        ]
+
+        for raw_value, expected in cases:
+            with self.subTest(raw_value=raw_value):
+                with patch("hl7_server.custom_message_properties.get_hl7_field_value") as mock_get_field:
+                    mock_get_field.side_effect = lambda msg, path, val=raw_value: {
+                        "msh.msh_9.msh_9_2": "A31",
+                        "pid.pid_29.ts_1": val,
+                        "pid.pid_30": "",
+                    }.get(path, "")
+
+                    props = build_mpi_properties(mock_msg)
+
+                self.assertEqual(props["DateDeath"], expected)
+
+    def test_build_mpi_properties_normalises_reason_death(self) -> None:
+        mock_msg = MagicMock(spec=Message)
+        mock_msg.pid = SimpleNamespace(pid_2=[], pid_3=[])
+
+        cases = [
+            ("", ""),
+            ("   ", ""),
+            ('""', ""),
+            ('  ""  ', ""),
+            (" Y ", "Y"),
+            ("N", "N"),
+        ]
+
+        for raw_value, expected in cases:
+            with self.subTest(raw_value=raw_value):
+                with patch("hl7_server.custom_message_properties.get_hl7_field_value") as mock_get_field:
+                    mock_get_field.side_effect = lambda msg, path, val=raw_value: {
+                        "msh.msh_9.msh_9_2": "A31",
+                        "pid.pid_29.ts_1": "",
+                        "pid.pid_30": val,
+                    }.get(path, "")
+
+                    props = build_mpi_properties(mock_msg)
+
+                self.assertEqual(props["ReasonDeath"], expected)
+
     def test_wds_flow_uses_same_custom_property_shape_as_mpi(self) -> None:
         mock_msg = MagicMock(spec=Message)
         mock_msg.pid = SimpleNamespace(
