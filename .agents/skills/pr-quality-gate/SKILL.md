@@ -43,11 +43,22 @@ The script mirrors `pipeline-ado/pr-validation.yml` and
 
 1. **Ruff:** `uv run ruff check .`
 2. **Bandit:** `uv run bandit -r <pkg> tests --severity-level medium`
-3. **Dependency audit:** `uv audit --locked --ignore GHSA-5239-wwwm-4pmq`
+3. **Dependency audit:** `uv audit --locked --ignore GHSA-5239-wwwm-4pmq` *(temporary ignore for no-fix transitive Pygments advisory — review periodically and remove once upstream fixes it)*
 4. **MyPy (package + tests):** `uv run mypy <pkg> tests --ignore-missing-imports`
 5. **Unit tests:** `pytest tests -v` for `dashboard` and `mock_receivers/http_mock_receiver`;
    `python -m unittest discover tests -v` for all other apps and shared libs
-6. **JavaScript syntax (if `.js` files exist):** `node --check` on modified `.js` files
+6. **Security diff scan:** `python3 .agents/skills/pr-quality-gate/scripts/check-security-diff.py --scope <app_dir> --include-untracked`
+   — checks added lines for hardcoded secrets/private keys/Azure keys, TLS bypasses (`verify=False`, `COSMOS_DISABLE_SSL_VERIFY=true` outside `local/`/`tests/`), unsafe exec/deserialisation, XSS sinks (`|safe`, `innerHTML`), raw XML parsers, new `# nosec`/CVE `--ignore` suppressions, and Dockerfile non-root `USER` hygiene.
+   Also runs `gitleaks` and `hadolint` automatically when installed locally.
+7. **JavaScript syntax (if `.js` files exist):** `node --check` on modified `.js` files
+
+For whole-branch security diff validation before opening a PR (including changes outside a single Python app directory):
+
+```bash
+python3 .agents/skills/pr-quality-gate/scripts/check-security-diff.py --base origin/main
+```
+
+If the diff touches ingress servers, `dashboard/` routes/UI, auth/secrets, SQL/Cosmos queries, XML/HL7 parsers, Dockerfiles, or Terraform, also run the `security-review` skill (or `code-review`, which includes the Security axis).
 
 ### Companion Terraform Checks (if `Integration-Hub-Terraform` was modified)
 
@@ -55,6 +66,9 @@ The script mirrors `pipeline-ado/pr-validation.yml` and
 cd ../Integration-Hub-Terraform
 terraform fmt -check <modified_tf_files>
 uv run --python 3.13 python -m unittest discover -s scripts/generate-flows/tests
+# Run IaC security scan if trivy or checkov is installed:
+command -v trivy >/dev/null && trivy config --severity HIGH,CRITICAL .
+command -v checkov >/dev/null && checkov -d . --quiet --compact
 ```
 
 ## 3. Git & Pull Request Hygiene

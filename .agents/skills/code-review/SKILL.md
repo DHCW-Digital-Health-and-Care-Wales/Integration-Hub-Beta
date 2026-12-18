@@ -1,16 +1,17 @@
 ---
 name: code-review
-description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
+description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along three axes: Standards (does the code follow this repo's documented coding standards?), Spec (does the code match what the originating issue/spec asked for?), and Security (does the code introduce PHI leakage, auth, injection, TLS, or container/IaC risks?). Runs all three reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
 ---
 
-Two-axis review of the changes since a fixed point the user supplies (committed `HEAD`, or the working tree for work-in-progress reviews):
+Three-axis review of the changes since a fixed point the user supplies (committed `HEAD`, or the working tree for work-in-progress reviews):
 
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
+- **Security**: does the change introduce security, clinical data (PHI/PII), auth, injection, TLS, or container/IaC risks?
 
-Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
+All three axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
 
-Mechanical CI checks (`ruff`, `bandit`, `mypy`, `uv audit`, unit tests) are covered by the `pr-quality-gate` skill — don't duplicate them here.
+Mechanical CI checks (`ruff`, `bandit`, `mypy`, `uv audit`, `check-security-diff.py`, unit tests) are covered by the `pr-quality-gate` skill — don't duplicate them here.
 
 ## Process
 
@@ -25,7 +26,7 @@ First confirm the fixed point resolves (`git rev-parse <fixed-point>`). Then cho
 
 Also note the list of commits via `git log <fixed-point>..HEAD --oneline` (may be empty for uncommitted-only WIP).
 
-Before going further, confirm there is something to review (the diff is non-empty, or at least one intended untracked file is included). A bad ref or empty review surface should fail here, not inside two parallel sub-agents.
+Before going further, confirm there is something to review (the diff is non-empty, or at least one intended untracked file is included). A bad ref or empty review surface should fail here, not inside parallel sub-agents.
 
 ### 2. Identify the spec source
 
@@ -60,9 +61,9 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 - **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
 - **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
 
-### 4. Spawn both sub-agents in parallel
+### 4. Spawn sub-agents in parallel
 
-Issue both sub-agent calls together, in the foreground, and aggregate the reports they return.
+Issue all sub-agent calls together, in the foreground, and aggregate the reports they return.
 
 **Standards sub-agent prompt** should include:
 
@@ -78,17 +79,23 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
+**Security sub-agent prompt** should include:
+
+- The full diff command (plus any intended untracked file paths for WIP reviews) and commit list.
+- Instruction to read and apply the checklist in `.agents/skills/security-review/SKILL.md` against the diff (evaluating only the categories relevant to the touched files).
+- The brief: "Report concrete security findings grouped by severity (`Critical` / `High` / `Medium` / `Low` / `Hardening`) with `file:line`, attack/leakage scenario, and minimal fix. Pay special attention to NHS Wales clinical data (PHI/PII) logging or error leakage, authn/authz/CSRF, XXE/SQL/Cosmos/XSS injection, SSRF, TLS bypasses, `# nosec` suppressions, Dockerfile hardening, and Terraform exposure. Skip mechanical linter output already caught by `pr-quality-gate`. If clean, list the categories checked and report no findings. Under 400 words."
+
 ### 5. Aggregate
 
-Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
+Present the three reports under `## Standards`, `## Spec`, and `## Security` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the three axes are deliberately separate (see _Why separate axes_).
 
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
-## Why two axes
+## Why separate axes
 
-A change can pass one axis and fail the other:
+A change can pass some axes and fail another:
 
-- Code that follows every standard but implements the wrong thing → **Standards pass, Spec fail.**
-- Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
+- Code that follows every standard and is secure but implements the wrong thing → **Standards pass, Security pass, Spec fail.**
+- Code that matches the spec and style conventions but logs raw HL7 `PID` segments or skips auth on a new dashboard route → **Standards pass, Spec pass, Security fail.**
 
-Reporting them separately stops one axis from masking the other.
+Reporting them separately stops one axis from masking another.

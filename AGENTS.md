@@ -124,9 +124,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_LINK_M
 # RUN update-ca-certificates
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 COPY service_name/ /app/service_name/
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 ENV PATH="/app/.venv/bin:$PATH"
 RUN adduser -u 5678 --disabled-password --gecos "" appuser && chown -R appuser /app
 USER appuser
@@ -243,7 +243,8 @@ The app degrades gracefully — all pages return data (or empty state) when Azur
 
 ## Development Conventions
 
-- **Design before building**: before planning or creating a new service, sender, server, transformer, or major feature, run the `feature-challenge` skill (`.agents/skills/feature-challenge/SKILL.md`) to check whether an existing component can be extended via configuration or whether a better approach/library exists
+- **Design before building**: before planning or creating a new service, sender, server, transformer, or major feature, run the `feature-challenge` skill (`.agents/skills/feature-challenge/SKILL.md`) to check whether an existing component can be extended via configuration, verify security/PHI boundaries, or see whether a better approach/library exists
+- **Security review**: run the `security-review` skill (`.agents/skills/security-review/SKILL.md`) — or `code-review`, which includes it as its Security axis — on changes touching ingress servers, `dashboard/` routes/UI, auth/secrets, SQL/Cosmos persistence, XML/HL7 parsers, Dockerfiles, or Terraform
 - **Package manager**: `uv` — always use `uv add`, `uv run`, `uv sync`, never `pip`
 - **Python version**: 3.13 (except dashboard which uses 3.14 locally via `.python-version`)
 - **Imports**: absolute only — `from dashboard.services.flows import ...`, never relative

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Security Review"
+  short_description: "Review a diff for PHI leakage, auth, injection, TLS, and container/IaC risks"

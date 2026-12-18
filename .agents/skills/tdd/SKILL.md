@@ -29,6 +29,14 @@ Ask: "What's the public interface, and which seams should we test?" Give each pr
 
 When the shape of that interface is itself in question (how deep the module is, where the seam belongs, what the interface should expose), call the Skill tool with "codebase-design" for the vocabulary. It is the shared source of the module, interface, depth, seam, adapter, leverage and locality terms, and it is a reference to consult, not a session to run.
 
+### Security & abuse-case seams
+
+When a seam crosses a trust boundary — ingress servers (`servers/`), web routes (`dashboard/`), HL7/XML/SOAP/FHIR parsers (`transformers/`), SQL/Cosmos queries (`message_processing/`, `senders/db_*`, `cosmos_store.py`), or outbound clients (`senders/`) — include at least one negative/abuse-case slice alongside happy-path tests:
+
+- **Auth / access control**: missing or invalid credentials/role returns `401`/`403` (never silently succeeds).
+- **Hostile or malformed input**: oversized payload, broken MLLP/HL7 framing, XML DTD/XXE payload, SQL/NoSQL injection string, or HTML/script payload in `dashboard/` inputs is rejected or safely escaped.
+- **No PHI / secret leakage on failure**: error responses and emitted log records on invalid input do not echo raw HL7 patient segments (`PID`/`OBX`/`NTE`), clinical XML bodies, or credentials.
+
 ## Anti-patterns
 
 - **Implementation-coupled**: mocks internal collaborators, tests private methods, or verifies through a side channel (querying the database instead of using the interface). The tell: the test breaks when you refactor but behavior hasn't changed.

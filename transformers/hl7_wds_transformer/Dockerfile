@@ -17,10 +17,10 @@ WORKDIR /app/transformers/hl7_wds_transformer
 COPY --from=shared_libs . /app/shared_libs
 
 COPY pyproject.toml uv.lock ./
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 COPY hl7_wds_transformer/ /app/transformers/hl7_wds_transformer/hl7_wds_transformer
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 ENV PATH="/app/transformers/hl7_wds_transformer/.venv/bin:$PATH"
 
