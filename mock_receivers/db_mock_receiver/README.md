@@ -6,14 +6,32 @@
 
 It also hosts a mock TRRR `Clinical_Results` database (procedure `dbo.spProcessIdUpdate`, tables
 `dbo.TRRRIdentifierUpdate` and `dbo.TRRRIdentifierMerge`) so `senders/db_sender_trrr` can be exercised in the
-`lims-to-trrr` flows. The procedure simply inserts its arguments (no scenarios): a 3-argument NHS-ID update call goes to
+`lims-to-trrr` and `cav-pms-to-trrr` flows. The procedure inserts its arguments: a 3-argument NHS-ID update call goes to
 `TRRRIdentifierUpdate` and a 4-argument merge call to `TRRRIdentifierMerge`. Check results with
 `SELECT * FROM Clinical_Results.dbo.TRRRIdentifierUpdate` (host port `14334`).
 
 It also hosts a mock WCRS `NDR` database (table `dbo.IdentifierUpdate`, procedure `dbo.spUpdateIdentifier`) for the
-`cav-pms-to-wcrs` flow. The real procedure's definition is not available, so the mock only inserts its three
-inputs (`OldIdentifier`, `OldIdentifierAssigningAuthority`, `NewIdentifier`); check results with
+`cav-pms-to-wcrs` flow. The real procedure's definition is not available, so apart from the `MOCK_ERROR` scenario below
+the mock only inserts its three inputs (`OldIdentifier`, `OldIdentifierAssigningAuthority`, `NewIdentifier`); check results with
 `SELECT * FROM NDR.dbo.IdentifierUpdate`. Revisit once the real signature is known.
+
+### Identifier procedure scenarios
+
+Selected per call by the new identifier value. Any other value is stored as normal.
+
+| Procedure | New identifier argument | `MOCK_ERROR` | `MOCK_REJECT` | `MOCK_TIMEOUT` |
+|---|---|---|---|---|
+| `DRS.dbo.prQueueIdUpdate` (WRRS) | `@NewIdentifier` | yes | yes | yes |
+| `NDR.dbo.spUpdateIdentifier` (WCRS) | `@NewIdentifier` | yes | no | no |
+| `Clinical_Results.dbo.spProcessIdUpdate` (TRRR) | `@Param2` (3-arg NHS-ID update), `@Param3` (4-arg merge) | yes | no | no |
+
+- `MOCK_ERROR`: `THROW 50001` (SQL error), nothing stored. The sender dead-letters the message with reason
+  `StoredProcedureExecutionFailed`.
+- `MOCK_REJECT`: `RETURN 55555`, nothing stored. The sender treats this as fatal and dead-letters the message.
+- `MOCK_TIMEOUT`: delays longer than the sender's default 60s `DB_COMMAND_TIMEOUT`. The sender treats this as
+  transient and abandons the message for retry.
+
+`prQueueIdUpdate` also honours the global `dbo.MockControl` switch. The other two procedures do not.
 
 ## Contract of the mock procedure
 
