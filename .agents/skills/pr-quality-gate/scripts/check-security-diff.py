@@ -94,9 +94,24 @@ TOKEN_PATTERNS = [
 AZURE_CONN_KEY_RE = re.compile(
     r"(?i)\b(?:AccountKey|SharedAccessKey)\s*=\s*([A-Za-z0-9+/=_-]{16,})"
 )
-SECRET_ASSIGN_RE = re.compile(
-    r"(?i)\b(?:AZURE_CLIENT_SECRET|FLASK_SECRET_KEY|COSMOS_KEY|API_KEY|CLIENT_SECRET|SECRET_KEY|PRIVATE_KEY|DB_PASSWORD|SQL_PASSWORD)\s*[:=]\s*(['\"]?)([^\s'\"#,;]{8,})\1"
+CODE_SUFFIXES = {".py", ".js", ".ts"}
+
+SECRET_KEY_NAMES = (
+    r"(?:AZURE_CLIENT_SECRET|FLASK_SECRET_KEY|COSMOS_KEY|API_KEY|CLIENT_SECRET|"
+    r"SECRET_KEY|PRIVATE_KEY|DB_PASSWORD|SQL_PASSWORD)"
 )
+# In Python/JS/TS source files, require a quoted literal to avoid flagging expressions
+# like `app.secret_key = config.FLASK_SECRET_KEY` or annotations like `api_key: Optional[str] = None`.
+SECRET_ASSIGN_QUOTED_RE = re.compile(
+    rf"(?i)\b{SECRET_KEY_NAMES}['\"]?\]?\s*[:=]\s*[rRbBuU]?(['\"])([^'\"\n]{{8,}})\1"
+)
+# In config formats (.env, YAML, Terraform, TOML, shell), also catch unquoted values.
+SECRET_ASSIGN_CONFIG_RE = re.compile(
+    rf"(?i)\b{SECRET_KEY_NAMES}\s*[:=]\s*(['\"]?)([^\s'\"#,;]{{8,}})\1"
+)
+
+DOCKER_FROM_RE = re.compile(r"(?i)^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?")
+DOCKER_USER_RE = re.compile(r"(?i)^USER\s+(\S+)")
 
 TLS_BYPASS_PATTERNS = [
     ("tls-bypass", re.compile(r"\bverify\s*=\s*False\b"), "TLS certificate verification disabled (`verify=False`)"),
@@ -185,7 +200,8 @@ def scan_added_line(file_path: str, line_no: int, line: str) -> list[Finding]:
             )
 
     if not test_file and not local_file and not doc_file:
-        for match in SECRET_ASSIGN_RE.finditer(line):
+        secret_re = SECRET_ASSIGN_QUOTED_RE if suffix in CODE_SUFFIXES else SECRET_ASSIGN_CONFIG_RE
+        for match in secret_re.finditer(line):
             val = match.group(2)
             if not is_placeholder_value(val):
                 findings.append(
@@ -249,34 +265,52 @@ def scan_dockerfile(repo_root: Path, rel_path: str) -> list[Finding]:
     if not full_path.is_file():
         return []
     findings: list[Finding] = []
-    users: list[tuple[int, str]] = []
+    stage_users: dict[str, tuple[int, str] | None] = {}
+    current_stage_name: str | None = None
+    current_stage_line = 1
+    current_user: tuple[int, str] | None = None
+
     for idx, raw_line in enumerate(full_path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         stripped = raw_line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        match = re.match(r"(?i)^USER\s+(\S+)", stripped)
-        if match:
-            users.append((idx, match.group(1)))
-    if not users:
+        from_match = DOCKER_FROM_RE.match(stripped)
+        if from_match:
+            base_name = from_match.group(1).lower()
+            stage_name = from_match.group(2).lower() if from_match.group(2) else None
+            current_stage_line = idx
+            current_user = stage_users.get(base_name)
+            current_stage_name = stage_name
+            if stage_name:
+                stage_users[stage_name] = current_user
+            continue
+        user_match = DOCKER_USER_RE.match(stripped)
+        if user_match:
+            current_user = (idx, user_match.group(1))
+            if current_stage_name:
+                stage_users[current_stage_name] = current_user
+
+    if current_user is None:
         findings.append(
             Finding(
                 "WARN",
                 rel_path,
-                1,
+                current_stage_line,
                 "dockerfile-nonroot",
-                "Dockerfile has no `USER` instruction (repo convention requires non-root `USER appuser`)",
+                "Final Dockerfile stage has no `USER` instruction (repo convention requires non-root `USER appuser`)",
             )
         )
     else:
-        last_line, last_user = users[-1]
-        if last_user.lower() in {"root", "0", "0:0"}:
+        last_line, last_user = current_user
+        user_part = last_user.split(":", 1)[0].lower()
+        if user_part in {"root", "0"}:
             findings.append(
                 Finding(
                     "ERROR",
                     rel_path,
                     last_line,
                     "dockerfile-root",
-                    "Final Dockerfile `USER` is root (repo convention requires non-root `USER appuser`)",
+                    "Final Dockerfile stage `USER` is root (repo convention requires non-root `USER appuser`)",
                 )
             )
     return findings
