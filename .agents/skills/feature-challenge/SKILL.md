@@ -5,7 +5,8 @@ description: >-
   planning or implementing any new feature, service, sender, server, transformer,
   or library—especially when the user asks to create something new. Checks the
   existing codebase for reusable or configurable equivalents, proposes simpler or
-  more efficient alternatives, and advises on suitable libraries or frameworks.
+  more efficient alternatives, checks security and clinical data boundaries, and
+  advises on suitable libraries or frameworks.
 ---
 
 # Feature Challenge (Think Before Building)
@@ -40,7 +41,29 @@ Step back from *what was asked* to the *underlying goal*:
   the requested approach?
 - Propose 1–2 concrete alternatives when a meaningfully better path exists.
 
-## 3. Advise on Libraries or Frameworks (Pragmatically)
+## 3. Security & Clinical Data Boundary Check
+
+Before committing to a design, verify the security posture proportional to the
+change:
+- **Data classification (PHI / PII)**: Will this component handle NHS Wales
+  clinical or patient-identifiable data (HL7 `PID`/`OBX`/`NTE`, XML/PROMS, FHIR)?
+  If yes, ensure raw payloads are excluded from logs (`event_logger_lib`),
+  traces (`otel_lib`), metrics, and HTTP/NACK error responses.
+- **Trust boundary & identity**: What calls this component and what does it call?
+  - Prefer Azure Managed Identity / RBAC over static keys or connection strings
+    in cloud deployments.
+  - Require explicit authentication and authorisation on any new HTTP/REST/SOAP
+    or `dashboard/` route (plus CSRF protection on state-changing web routes).
+  - Require verified TLS/mTLS in transit (never plan around `verify=False` or
+    `COSMOS_DISABLE_SSL_VERIFY=true` outside `local/`).
+- **Untrusted input & abuse surface**: How are hostile, malformed, or oversized
+  inputs contained?
+  - XML/SOAP parsing must use `defusedxml` or hardened parsers (no XXE / DTD).
+  - SQL and Cosmos queries must be parameterised.
+  - Inbound MLLP/HTTP servers must bound message size, read timeouts, and
+    concurrency; outbound HTTP/TCP senders must not allow SSRF via untrusted URLs.
+
+## 4. Advise on Libraries or Frameworks (Pragmatically)
 
 Consider whether an established library or framework would eliminate custom
 boilerplate or reduce risk (e.g. HTTP clients, retry/resilience, validation,
@@ -48,10 +71,11 @@ parsing, schema handling, or protocol support).
 - Weigh suggestions against repo constraints: Python 3.13, `uv` lockfiles,
   `uv audit` and `bandit` security gates, container image size, and avoiding new
   dependencies for trivial logic.
-- Only recommend a new dependency when it clearly outperforms stdlib or existing
-  `shared_libs/` utilities.
+- Prefer security-hardened libraries where relevant (e.g. `defusedxml` for
+  untrusted XML) and only recommend a new dependency when it clearly outperforms
+  stdlib or existing `shared_libs/` utilities.
 
-## 4. Present a Clear Recommendation
+## 5. Present a Clear Recommendation
 
 Keep the response concise and opinionated—give a strong recommendation rather
 than a passive menu:
@@ -60,8 +84,10 @@ than a passive menu:
    patterns found in the repo.
 2. **Extend existing vs. build new**: clear recommendation with concrete
    trade-offs.
-3. **Better alternatives / libraries**: only include when genuinely worthwhile.
-4. **Proposed next step**: state what you recommend doing and wait for user
+3. **Security & data boundary**: PHI exposure, auth/identity, transport, and
+   input-hardening requirements (one concise bullet when low-risk).
+4. **Better alternatives / libraries**: only include when genuinely worthwhile.
+5. **Proposed next step**: state what you recommend doing and wait for user
    confirmation before implementing if it differs from their original request.
 
 ## Guardrails
