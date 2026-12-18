@@ -6,12 +6,17 @@ from unittest.mock import MagicMock
 
 from field_utils_lib import get_hl7_field_value
 from hl7apy.parser import parse_message
+from lookup_client_lib import LookupNotFoundError
 
 from hl7_core_reference_transformer.mappers.pid_reference_mapper import (
     FIELD_TYPE_MAP,
     _is_empty_or_hl7_null,
     _set_field_value,
     apply_core_reference_mapping,
+)
+from hl7_core_reference_transformer.translators import (
+    LookupServiceCodeTranslator,
+    WRDSCodeTranslator,
 )
 from tests.messages import A28_ALL_FIELDS_POPULATED, A31_ALL_FIELDS_EMPTY, A40_SEX_HL7_NULL, MSH_ONLY_NO_PID
 
@@ -39,7 +44,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
             "",
         )
 
-        result = apply_core_reference_mapping(message, wrds_service, _LOOKUP_TABLE_NAME)
+        result = apply_core_reference_mapping(message, WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME))
 
         self.assertIs(result, message)  # same object, mutated in place
         self.assertEqual(get_hl7_field_value(result.pid, "pid_8"), "M")
@@ -55,7 +60,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
         wrds_service.get_result_set.return_value = []
         wrds_service.get_to_code.return_value = ""
 
-        apply_core_reference_mapping(message, wrds_service, _LOOKUP_TABLE_NAME)
+        apply_core_reference_mapping(message, WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME))
 
         wrds_service.get_result_set.assert_called_once_with(
             lookup_table_name=_LOOKUP_TABLE_NAME,
@@ -70,7 +75,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
         wrds_service.get_result_set.return_value = _rows_for_all_fields()
         wrds_service.get_to_code.return_value = "M"
 
-        apply_core_reference_mapping(message, wrds_service, _LOOKUP_TABLE_NAME)
+        apply_core_reference_mapping(message, WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME))
 
         # PID-5 family/given name components must be untouched — only xpn_5 (Title) changes.
         self.assertEqual(get_hl7_field_value(message.pid, "pid_5.xpn_1.fn_1"), "TEST")
@@ -82,7 +87,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
         message = parse_message(A31_ALL_FIELDS_EMPTY)
         wrds_service = MagicMock()
 
-        result = apply_core_reference_mapping(message, wrds_service, _LOOKUP_TABLE_NAME)
+        result = apply_core_reference_mapping(message, WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME))
 
         wrds_service.get_result_set.assert_not_called()
         wrds_service.get_to_code.assert_not_called()
@@ -92,7 +97,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
         message = parse_message(A40_SEX_HL7_NULL)
         wrds_service = MagicMock()
 
-        apply_core_reference_mapping(message, wrds_service, _LOOKUP_TABLE_NAME)
+        apply_core_reference_mapping(message, WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME))
 
         wrds_service.get_result_set.assert_not_called()
         self.assertEqual(get_hl7_field_value(message.pid, "pid_8"), '""')
@@ -103,7 +108,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
         wrds_service.get_result_set.return_value = []  # no rows returned at all
         wrds_service.get_to_code.return_value = ""
 
-        apply_core_reference_mapping(message, wrds_service, _LOOKUP_TABLE_NAME)
+        apply_core_reference_mapping(message, WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME))
 
         self.assertEqual(get_hl7_field_value(message.pid, "pid_8"), "")
 
@@ -111,7 +116,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
         message = parse_message(MSH_ONLY_NO_PID)
         wrds_service = MagicMock()
 
-        result = apply_core_reference_mapping(message, wrds_service, _LOOKUP_TABLE_NAME)
+        result = apply_core_reference_mapping(message, WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME))
 
         wrds_service.get_result_set.assert_not_called()
         self.assertIs(result, message)
@@ -127,8 +132,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
 
         result = apply_core_reference_mapping(
             message,
-            wrds_service,
-            _LOOKUP_TABLE_NAME,
+            WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME),
             target_receiving_app="370",
             target_receiving_facility="370",
             override_from_system="129",
@@ -150,8 +154,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
 
         result = apply_core_reference_mapping(
             message,
-            wrds_service,
-            _LOOKUP_TABLE_NAME,
+            WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME),
             target_receiving_app="370",
             target_receiving_facility="370",
         )
@@ -176,8 +179,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
 
         result = apply_core_reference_mapping(
             message,
-            wrds_service,
-            _LOOKUP_TABLE_NAME,
+            WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME),
             supported_reference_types=frozenset({"Sex", "Title"}),
         )
 
@@ -202,8 +204,7 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
 
         result = apply_core_reference_mapping(
             message,
-            wrds_service,
-            _LOOKUP_TABLE_NAME,
+            WRDSCodeTranslator(wrds_service, _LOOKUP_TABLE_NAME),
             target_receiving_app="370",
             target_receiving_facility="370",
             supported_reference_types=frozenset({"Sex", "Title"}),
@@ -215,6 +216,31 @@ class TestApplyCoreReferenceMapping(unittest.TestCase):
         self.assertEqual(get_hl7_field_value(result.pid, "pid_16.ce_1"), "11")
         self.assertEqual(get_hl7_field_value(result.pid, "pid_17.ce_1"), "22")
         self.assertEqual(get_hl7_field_value(result.pid, "pid_22.ce_1"), "33")
+        self.assertEqual(get_hl7_field_value(result.msh, "msh_5.hd_1"), "370")
+        self.assertEqual(get_hl7_field_value(result.msh, "msh_6.hd_1"), "370")
+
+    def test_lookup_service_translator_maps_and_blanks_missing_key(self) -> None:
+        message = parse_message(A28_ALL_FIELDS_POPULATED)
+        lookup_client = MagicMock()
+
+        def fake_get(table: str, key: tuple[str, str]) -> str:
+            if key == ("Sex", "1"):
+                return "M"
+            raise LookupNotFoundError("not found", table=table, error_code="key_not_found")
+
+        lookup_client.get.side_effect = fake_get
+
+        result = apply_core_reference_mapping(
+            message,
+            LookupServiceCodeTranslator(lookup_client, "wds_to_cdr_codes"),
+            target_receiving_app="370",
+            target_receiving_facility="370",
+            supported_reference_types=frozenset({"Sex", "Title"}),
+        )
+
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_8"), "M")
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_5.xpn_5"), "")
+        self.assertEqual(get_hl7_field_value(result.pid, "pid_15.ce_1"), "EN")
         self.assertEqual(get_hl7_field_value(result.msh, "msh_5.hd_1"), "370")
         self.assertEqual(get_hl7_field_value(result.msh, "msh_6.hd_1"), "370")
 
