@@ -29,11 +29,11 @@ COPY --from=shared_libs . /app/shared_libs
 COPY pyproject.toml uv.lock ./
 
 # Install the project's dependencies using the lockfile and settings
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 # Copy the rest of the project source code and install it
 COPY hl7_subscription_sender/ /app/senders/hl7_subscription_sender/hl7_subscription_sender
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 # Place executables in the environment at the front of the path
 ENV PATH="/app/senders/hl7_subscription_sender/.venv/bin:$PATH"
