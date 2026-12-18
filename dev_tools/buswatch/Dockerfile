@@ -21,11 +21,11 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 
 # Install the project's dependencies using the lockfile and settings
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 # Copy the application source
 COPY buswatch/ /app/buswatch/
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 # Place executables in the environment at the front of the path
 ENV PATH="/app/.venv/bin:$PATH"

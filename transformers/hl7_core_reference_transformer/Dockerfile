@@ -30,11 +30,11 @@ COPY --from=shared_libs . /app/shared_libs
 COPY pyproject.toml uv.lock ./
 
 # Install the project's dependencies using the lockfile and settings
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 # Copy the rest of the project source code and install it
 COPY hl7_core_reference_transformer/ /app/transformers/hl7_core_reference_transformer/hl7_core_reference_transformer
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 # Place executables in the environment at the front of the path
 ENV PATH="/app/transformers/hl7_core_reference_transformer/.venv/bin:$PATH"

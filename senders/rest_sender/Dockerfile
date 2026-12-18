@@ -15,10 +15,10 @@ WORKDIR /app/senders/rest_sender
 COPY --from=shared_libs . /app/shared_libs
 
 COPY pyproject.toml uv.lock ./
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 COPY rest_sender/ /app/senders/rest_sender/rest_sender/
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 ENV PATH="/app/senders/rest_sender/.venv/bin:$PATH"
 
