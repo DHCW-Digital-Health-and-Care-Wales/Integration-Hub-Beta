@@ -100,6 +100,20 @@ class TestLookupServiceCodeTranslator(unittest.TestCase):
                 to_system="100",
             )
 
+    def test_unclassified_not_found_raises(self) -> None:
+        lookup_client = MagicMock()
+        lookup_client.get.side_effect = LookupNotFoundError(
+            "not found", table="risp_to_mpi_codes", error_code=None
+        )
+
+        translator = LookupServiceCodeTranslator(lookup_client, "risp_to_mpi_codes")
+        with self.assertRaises(LookupNotFoundError):
+            translator.translate_fields(
+                {"pid_8": ("Sex", "M")},
+                from_system="349",
+                to_system="100",
+            )
+
     def test_backend_error_propagates(self) -> None:
         lookup_client = MagicMock()
         lookup_client.get.side_effect = LookupBackendError("service unavailable", status_code=503)

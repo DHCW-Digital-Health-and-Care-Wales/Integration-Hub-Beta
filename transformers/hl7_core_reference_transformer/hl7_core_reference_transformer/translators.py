@@ -92,11 +92,12 @@ class LookupServiceCodeTranslator:
                     (reference_type, raw_value),
                 )
             except LookupNotFoundError as exc:
-                if exc.error_code == "table_not_found":
+                if exc.error_code != "key_not_found":
                     logger.error(
-                        "Lookup table '%s' not found in lookup_service while translating reference type '%s'",
+                        "Lookup failed for table '%s', reference type '%s' (error_code=%r)",
                         self._table_name,
                         reference_type,
+                        exc.error_code,
                     )
                     raise
                 # key_not_found: match WRDS parity by clearing the PID field to empty string.
