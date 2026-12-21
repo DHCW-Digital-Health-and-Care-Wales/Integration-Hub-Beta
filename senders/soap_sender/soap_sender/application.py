@@ -15,7 +15,7 @@ import configparser
 import logging
 import os
 
-from azure.servicebus import ServiceBusMessage
+from azure.servicebus import NEXT_AVAILABLE_SESSION, ServiceBusMessage, ServiceBusSessionFilter
 from event_logger_lib import EventLogger
 from health_check_lib.health_check_server import TCPHealthCheckServer
 from hl7_validation import convert_er7_to_xml
@@ -95,10 +95,14 @@ def main() -> None:
         app_config.message_store_queue_name, app_config.microservice_id, app_config.peer_service
     )
 
+    ingress_name = app_config.ingress_queue_name or (
+        f"{app_config.ingress_topic_name}/{app_config.ingress_subscription_name}"
+    )
+
     logger.info(
-        "SOAP Sender starting — endpoint: %s, queue: %s, ws_security: %s, envelope_format: %s",
+        "SOAP Sender starting — endpoint: %s, ingress: %s, ws_security: %s, envelope_format: %s",
         app_config.soap_endpoint_url,
-        app_config.ingress_queue_name,
+        ingress_name,
         app_config.ws_security_enabled,
         app_config.soap_envelope_format,
     )
@@ -112,10 +116,32 @@ def main() -> None:
         health_check_server.start()
         processor_manager.register_shutdown_callback(health_check_server.stop)
 
+        # Accepting any available session lets multiple replicas of this consumer compete for
+        # distinct sessions concurrently (e.g. when several flows publish onto a shared sender
+        # topic/subscription under different session IDs), instead of every replica locking the
+        # one hardcoded session and leaving the others idle.
+        ingress_receiver_session_id: str | ServiceBusSessionFilter | None = (
+            NEXT_AVAILABLE_SESSION if app_config.ingress_accept_any_session else app_config.ingress_session_id
+        )
+
+        if app_config.ingress_queue_name:
+            receiver_client = factory.create_message_receiver_client(
+                app_config.ingress_queue_name, ingress_receiver_session_id
+            )
+        elif app_config.ingress_topic_name and app_config.ingress_subscription_name:
+            receiver_client = factory.create_subscription_receiver_client(
+                app_config.ingress_topic_name,
+                app_config.ingress_subscription_name,
+                ingress_receiver_session_id,
+            )
+        else:
+            raise RuntimeError(
+                "Missing required ingress configuration: set either INGRESS_QUEUE_NAME or "
+                "both INGRESS_TOPIC_NAME and INGRESS_SUBSCRIPTION_NAME."
+            )
+
         with (
-            factory.create_message_receiver_client(
-                app_config.ingress_queue_name, app_config.ingress_session_id
-            ) as receiver_client,
+            receiver_client,
             SOAPSenderClient(
                 app_config.soap_endpoint_url,
                 app_config.soap_timeout_seconds,
@@ -136,11 +162,11 @@ def main() -> None:
             def message_processor(message: ServiceBusMessage) -> bool:
                 return _process_message(
                     message, soap_sender_client, event_logger, metric_sender,
-                    throttler, message_store_client, app_config.ingress_session_id,
+                    throttler, message_store_client, app_config.message_store_session_id,
                 )
 
             wrapped_processor = processor_manager.wrap_handler(
-                message_processor, "soap-sender", app_config.ingress_queue_name
+                message_processor, "soap-sender", ingress_name
             )
             while processor_manager.is_running:
                 receiver_client.receive_messages(batch_size, wrapped_processor)
@@ -153,7 +179,7 @@ def _process_message(
     metric_sender: MetricSender,
     throttler: MessageThrottler,
     message_store_client: MessageStoreClient,
-    session_id: str,
+    fallback_session_id: str | None,
 ) -> bool:
     message_body = b"".join(message.body).decode("utf-8")
     metadata: dict[str, str] | None = extract_metadata(message)
@@ -177,7 +203,11 @@ def _process_message(
         logger.info("Message ID: %s", message_id)
 
         if _is_first_delivery_attempt(message):
-            _send_to_message_store(message_store_client, event_logger, message_body, metadata, session_id)
+            # Prefer the session the message actually arrived on (set by whichever flow published
+            # it) over the static per-deployment fallback, so replay routing stays correct when a
+            # single consumer accepts messages from multiple sessions (INGRESS_ACCEPT_ANY_SESSION).
+            resolved_session_id = message.session_id or fallback_session_id
+            _send_to_message_store(message_store_client, event_logger, message_body, metadata, resolved_session_id)
         else:
             logger.info(
                 "Skipping message store on retry — CorrelationId: %s, DeliveryCount: %s",
@@ -228,15 +258,23 @@ def _is_first_delivery_attempt(message: ServiceBusMessage) -> bool:
         return True
 
 
+def _normalise_session_id(session_id: str | None) -> str:
+    """Validate the replay-routing session ID before storing a message."""
+    if session_id is None or not session_id.strip():
+        raise ValueError("A non-empty replay-routing session ID is required")
+    return session_id
+
+
 def _send_to_message_store(
     message_store_client: MessageStoreClient,
     event_logger: EventLogger,
     message_body: str,
     metadata: dict[str, str] | None,
-    session_id: str,
+    session_id: str | None,
 ) -> None:
     try:
         incoming_metadata = metadata or {}
+        normalised_session_id = _normalise_session_id(session_id)
         xml_payload: str | None = None
         try:
             xml_payload = convert_er7_to_xml(message_body)
@@ -251,7 +289,7 @@ def _send_to_message_store(
             correlation_id=incoming_metadata.get(CORRELATION_ID_KEY, ""),
             source_system=incoming_metadata.get(SOURCE_SYSTEM_KEY, ""),
             raw_payload=message_body,
-            session_id=session_id,
+            session_id=normalised_session_id,
             xml_payload=xml_payload,
         )
     except Exception as e:
