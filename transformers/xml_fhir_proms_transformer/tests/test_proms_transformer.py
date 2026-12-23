@@ -796,7 +796,9 @@ class TestAppointment(unittest.TestCase):
         self.assertEqual(appointment.identifier[0].value, "ANK-7A22867974")
         coding = appointment.appointmentType.coding[0]
         self.assertEqual((coding.system, coding.code), (fc.APPOINTMENT_TYPE_SYSTEM, "ROUTINE"))
-        self.assertEqual(appointment.start, appointment.end)
+        utc = datetime.timezone.utc
+        self.assertEqual(appointment.start, datetime.datetime(2024, 10, 15, 11, 0, tzinfo=utc))
+        self.assertEqual(appointment.end, datetime.datetime(2024, 10, 15, 11, 30, tzinfo=utc))
         self.assertEqual(
             [(p.actor.type, p.status) for p in appointment.participant],
             [("Patient", "accepted"), ("Practitioner", "accepted")],
@@ -830,6 +832,34 @@ class TestAppointment(unittest.TestCase):
             [e.resource.get_resource_type() for e in bundle.entry], ["MessageHeader", "Patient", "Appointment"]
         )
         self.assertEqual([p.actor.type for p in resource_at(bundle, 2).participant], ["Patient"])
+
+    def test_cancelled_without_valid_start_is_rejected(self) -> None:
+        # IG Appointment.start is 1..1; Promptly would reject the bundle, so fail in the transformer.
+        date_tag, time_tag = "<appointmentDate>2024-10-15</appointmentDate>", "<appointmentTime>11:00</appointmentTime>"
+        cases = {
+            "both missing": CANCELLED_MESSAGE.replace(date_tag, "").replace(time_tag, ""),
+            "both blank": CANCELLED_MESSAGE.replace(date_tag, "<appointmentDate> </appointmentDate>").replace(
+                time_tag, "<appointmentTime></appointmentTime>"
+            ),
+            "unparseable": CANCELLED_MESSAGE.replace(date_tag, "<appointmentDate>not-a-date</appointmentDate>"),
+        }
+        for name, message in cases.items():
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(ValueError, "Appointment.start"):
+                    build(message)
+
+    def test_non_ig_appointment_without_start_is_accepted(self) -> None:
+        # Non-IG types (PREOP-AS/AR) keep the old lenient behaviour until they move to the IG.
+        message = PREOP_MESSAGE.replace("<appointmentDate>2024-08-15</appointmentDate>", "").replace(
+            "<appointmentTime>14:00</appointmentTime>", ""
+        )
+        appointment = resource_at(build(message), 2)
+        self.assertIsNone(appointment.start)
+        self.assertIsNone(appointment.end)
+
+    def test_non_ig_appointment_end_is_start_plus_default_duration(self) -> None:
+        appointment = resource_at(build(PREOP_MESSAGE), 2)
+        self.assertEqual(appointment.end - appointment.start, datetime.timedelta(minutes=30))
 
     def test_cancelled_without_activity_note_key_is_rejected(self) -> None:
         for replacement in ("", "<activityNotekey>   </activityNotekey>"):
