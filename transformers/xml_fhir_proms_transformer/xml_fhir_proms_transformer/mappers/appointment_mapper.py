@@ -7,6 +7,7 @@ WPAS IG; the rest keep the earlier UK Core shape until they are migrated.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fhir.resources.R4B.appointment import Appointment, AppointmentParticipant
@@ -26,9 +27,13 @@ from ..fhir_constants import (
 from ..message_types import MessageType
 from ..proms_parser import PromsMessage
 from .mapping_utils import profile_meta, to_fhir_datetime
+from .service_request_mapper import referral_based_on
 
 # WPAS sends no participant status; the spreadsheet hardcodes "accepted" for IG bundles.
 _IG_PARTICIPANT_STATUS = "accepted"
+
+# WPAS sends no end time or duration; 30 minutes matches every IG Appointment example.
+APPOINTMENT_DEFAULT_DURATION_MINUTES = 30
 
 
 def _patient_participant_status(message: PromsMessage) -> str:
@@ -62,6 +67,9 @@ def map_appointment(
       IG (1..1), so a missing/blank value raises ValueError.
     - participant.status: "accepted" for Patient and Practitioner.
     - appointmentType: ROUTINE.
+    - start: required; a missing or unparseable appointmentDate/Time raises ValueError.
+    - end: start + APPOINTMENT_DEFAULT_DURATION_MINUTES (all bundle types).
+    - basedOn: the referral, by its pathway identifier.
     """
     uses_ig = message_type.wpas_ig
     participants = [
@@ -101,6 +109,7 @@ def map_appointment(
         )
 
     if uses_ig:
+        appointment.basedOn = referral_based_on(message)
         appointment.appointmentType = CodeableConcept(
             coding=[
                 Coding(
@@ -120,17 +129,27 @@ def map_appointment(
             )
         ]
 
-    # start and end — from appointmentDate + appointmentTime
-    # SPEC GAP: WPAS supplies a single appointment time with no duration or end time.
-    # end is set equal to start as a placeholder until the spec owner confirms the
-    # intended appointment duration or a dedicated end time field is added.
-    date_raw = message.get("appointmentDate", "appointment_date")
-    time_raw = message.get("appointmentTime", "appointment_time")
-    combined = f"{date_raw} {time_raw}".strip() if (date_raw or time_raw) else None
-    if combined:
-        parsed = to_fhir_datetime(combined)
-        if parsed:
-            appointment.start = parsed
-            appointment.end = parsed
+    # start/end — WPAS sends one date/time (appointmentDate + appointmentTime) with no
+    # duration. The IG needs start (1..1), and FHIR app-2 then needs end too, so end is
+    # start + a fixed duration matching the IG examples (DHCW decision, 23 Dec 2026).
+    has_date = bool(message.get("appointmentDate", "appointment_date").strip())
+    has_time = bool(message.get("appointmentTime", "appointment_time").strip())
+    start = _appointment_start(message) if not uses_ig or (has_date and has_time) else None
+    if start:
+        appointment.start = start
+        appointment.end = start + timedelta(minutes=APPOINTMENT_DEFAULT_DURATION_MINUTES)
+    elif uses_ig:
+        raise ValueError(
+            f"{message_type.code} message has no valid appointmentDate/appointmentTime - "
+            "required for Appointment.start"
+        )
 
     return appointment
+
+
+def _appointment_start(message: PromsMessage) -> Optional[datetime]:
+    """Combine appointmentDate and appointmentTime; None if both are blank or unparseable."""
+    date_raw = message.get("appointmentDate", "appointment_date").strip()
+    time_raw = message.get("appointmentTime", "appointment_time").strip()
+    combined = f"{date_raw} {time_raw}".strip()
+    return to_fhir_datetime(combined) if combined else None

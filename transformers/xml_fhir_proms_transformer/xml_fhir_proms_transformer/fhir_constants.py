@@ -39,6 +39,8 @@ WPAS_IG_PATHWAY_SYSTEM = f"{WPAS_IG_BASE}/CodeSystem/wpas-proms-pathway"
 WPAS_IG_SERVICE_REQUEST_IDENTIFIER_SYSTEM = f"{WPAS_IG_BASE}/id/wpas-servicerequest"
 WPAS_IG_PRACTITIONER_ROLE_IDENTIFIER_SYSTEM = f"{WPAS_IG_BASE}/id/wpas-practitionerrole"
 WPAS_IG_PROCEDURE_IDENTIFIER_SYSTEM = f"{WPAS_IG_BASE}/id/wpas-procedure"
+# GP national code: the IG's Practitioner gmpNumber slice (Promptly, 22 Dec 2026).
+GMP_NUMBER_SYSTEM = "https://fhir.hl7.org.uk/Id/gmp-number"
 
 # National specialty list; PractitionerRole.specialty is sent only for codes in it.
 PRACTICE_SETTING_SYSTEM = "https://fhir.hl7.org.uk/CodeSystem/UKCore-PracticeSettingCode"

@@ -22,6 +22,7 @@ from ..fhir_constants import (
 )
 from ..proms_parser import PromsMessage
 from .mapping_utils import profile_meta, urn_uuid
+from .service_request_mapper import referral_based_on
 
 
 def map_procedure(
@@ -39,6 +40,7 @@ def map_procedure(
       taken place.
     - code: eventPathway under the PROMS pathway code system, as on the Referral
       ServiceRequest.
+    - basedOn: the referral, by its pathway identifier.
     - performer.actor: the consultant Practitioner, when there is one.
     - performedDateTime is not sent: WPAS has yet to add the surgery date to the
       payload (it is optional in the IG).
@@ -56,6 +58,7 @@ def map_procedure(
     if not activity_note_key:
         raise ValueError("SURGERY message has no activityNotekey - required for Procedure.identifier")
     procedure.identifier = [Identifier(system=WPAS_IG_PROCEDURE_IDENTIFIER_SYSTEM, value=activity_note_key)]
+    procedure.basedOn = referral_based_on(message)
 
     event_pathway = message.get("eventPathway", "event_pathway")
     if event_pathway:
