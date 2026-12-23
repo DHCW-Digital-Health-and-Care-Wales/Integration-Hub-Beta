@@ -26,6 +26,7 @@ from ..fhir_constants import (
 from ..message_types import MessageType
 from ..proms_parser import PromsMessage
 from .mapping_utils import profile_meta, to_fhir_datetime
+from .service_request_mapper import referral_based_on
 
 # WPAS sends no participant status; the spreadsheet hardcodes "accepted" for IG bundles.
 _IG_PARTICIPANT_STATUS = "accepted"
@@ -62,6 +63,7 @@ def map_appointment(
       IG (1..1), so a missing/blank value raises ValueError.
     - participant.status: "accepted" for Patient and Practitioner.
     - appointmentType: ROUTINE.
+    - basedOn: the referral, by its pathway identifier.
     """
     uses_ig = message_type.wpas_ig
     participants = [
@@ -101,6 +103,7 @@ def map_appointment(
         )
 
     if uses_ig:
+        appointment.basedOn = referral_based_on(message)
         appointment.appointmentType = CodeableConcept(
             coding=[
                 Coding(
