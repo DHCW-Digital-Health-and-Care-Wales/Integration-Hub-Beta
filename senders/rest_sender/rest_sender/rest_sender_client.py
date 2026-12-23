@@ -19,6 +19,8 @@ Shared retry policy (applies to every HTTP request):
   - 5xx / network errors / timeouts: exponential backoff, up to ``max_attempts``
   - 401: one retry with a fresh token when the auth provider supports it, otherwise fail
   - 400 / 403 / 404 / 409 / 422 and any other 4xx: never retried
+  - ``fhir_async`` only: a 404 from the status URL after a 202 is reported as unconfirmed, not
+    rejected, because the bundle was already accepted
 """
 from __future__ import annotations
 
@@ -201,6 +203,12 @@ class RestSenderClient:
             if response.status_code == 200:
                 if self._check_outcome(response):
                     return
+            elif response.status_code == 404:
+                # The bundle was already accepted (202); a missing status record (e.g. Promptly
+                # unavailable or the record expired) says nothing about whether it was rejected.
+                raise TransientDeliveryError(
+                    f"Status URL returned HTTP 404 - outcome unknown: {_summarise_outcome(response)}"
+                )
             elif response.status_code != 202:
                 self._raise_for_status(response)
 
