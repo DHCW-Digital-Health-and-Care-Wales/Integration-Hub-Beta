@@ -62,7 +62,7 @@ UK Core shape and are being migrated one bundle at a time:
 | `PREOP-VIS` | `OUTPATIENT_VISIT` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents an outpatient visit |
 | `PREOP-AR` | `APPOINTMENT_RESCHEDULE` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | Appointment carries the updated date/time |
 | `INPATIENT` | `INPATIENT_ADMISSION` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "in-progress"`, `class` = v3 ActCode `IMP`, `identifier` = `activityNotekey` (required — the transform fails without it); no `period` (not mapped) |
-| `CANCELLED` | `APPOINTMENT_CANCELLED` | MessageHeader, Patient, Appointment, Practitioner (consultant) | IG event `appointment`; `Appointment.status = "cancelled"`, `identifier` = `activityNotekey` (required), `appointmentType` = v2-0276 `ROUTINE`, `start` = `end` = `appointmentDate` + `appointmentTime` (omitted when blank), participants Patient + consultant both `accepted` (`CONFIRM_APPT` is ignored); Practitioner omitted when there are no consultant details |
+| `CANCELLED` | `APPOINTMENT_CANCELLED` | MessageHeader, Patient, Appointment, Practitioner (consultant) | IG event `appointment`; `Appointment.status = "cancelled"`, `identifier` = `activityNotekey` (required), `appointmentType` = v2-0276 `ROUTINE`, `start` = `appointmentDate` + `appointmentTime` (required; missing or unparseable raises an error), `end` = `start` + 30 minutes, participants Patient + consultant both `accepted` (`CONFIRM_APPT` is ignored); Practitioner omitted when there are no consultant details |
 | `TOCOMEIN` | `PREADMISSION` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "planned"`, `class` = v3 ActCode `PRENC`, `identifier` = `activityNotekey` (required); no `period`. Replaces the placeholder `PREREAD`, which is no longer routed |
 | `DISCHARGE` | `DISCHARGE` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "finished"`, `class` = v3 ActCode `IMP`, `identifier` = `activityNotekey` (required); no `period` or `hospitalization.dischargeDisposition` (not mapped from WPAS). Replaces the placeholder `SURGERY-DN`, which is no longer routed |
 
@@ -269,7 +269,9 @@ from the specification owner:
   participant has no confirmed business rule (only the patient participant's
   `CONFIRM_APPT` rule is documented); defaults to `"accepted"`.
 - WPAS supplies a single appointment date/time with no duration or end time,
-  so `Appointment.end` is set equal to `Appointment.start` as a placeholder.
+  so `Appointment.end` is `Appointment.start` + 30 minutes. The IG requires
+  `start`, and FHIR `app-2` then requires `end`; 30 minutes matches the IG
+  examples but is not a WPAS value (to confirm with Promptly).
 - Date/time formats are unconfirmed, so parsing is tolerant of several
   formats. FHIR requires timezone-aware datetimes, so UTC is assumed.
 
