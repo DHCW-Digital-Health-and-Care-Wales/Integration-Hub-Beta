@@ -129,7 +129,9 @@ def map_appointment(
     # start/end — WPAS sends one date/time (appointmentDate + appointmentTime) with no
     # duration. The IG needs start (1..1), and FHIR app-2 then needs end too, so end is
     # start + a fixed duration matching the IG examples (DHCW decision, 23 Dec 2026).
-    start = _appointment_start(message)
+    has_date = bool(message.get("appointmentDate", "appointment_date").strip())
+    has_time = bool(message.get("appointmentTime", "appointment_time").strip())
+    start = _appointment_start(message) if not uses_ig or (has_date and has_time) else None
     if start:
         appointment.start = start
         appointment.end = start + timedelta(minutes=APPOINTMENT_DEFAULT_DURATION_MINUTES)
