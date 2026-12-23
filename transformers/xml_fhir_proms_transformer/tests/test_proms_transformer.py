@@ -963,6 +963,50 @@ class TestEncounter(unittest.TestCase):
         self.assertEqual(encounter.subject.reference, f"urn:uuid:{patient.id}")
 
 
+class TestBasedOn(unittest.TestCase):
+    # Every IG event bundle links back to its referral by the WPAS pathway ID
+    # (Promptly, 17 and 22 December 2026). The resource sits at entry 2 in each.
+    IG_EVENTS = {
+        "SURGERY": (SURGERY_MESSAGE, "7A22867971"),
+        "INPATIENT": (INPATIENT_MESSAGE, "7A22867973"),
+        "CANCELLED": (CANCELLED_MESSAGE, "7A22867974"),
+        "TOCOMEIN": (TOCOMEIN_MESSAGE, "7A22867975"),
+        "DISCHARGE": (DISCHARGE_MESSAGE, "7A22867982"),
+    }
+
+    def test_ig_events_are_based_on_the_referral_pathway(self) -> None:
+        for code, (message, pathway) in self.IG_EVENTS.items():
+            with self.subTest(code=code):
+                based_on = resource_at(build(message), 2).basedOn
+                self.assertEqual(len(based_on), 1)
+                self.assertIsNone(based_on[0].reference)
+                self.assertEqual(
+                    (based_on[0].identifier.system, based_on[0].identifier.value),
+                    (fc.WPAS_IG_SERVICE_REQUEST_IDENTIFIER_SYSTEM, pathway),
+                )
+
+    def test_based_on_matches_the_referral_service_request_identifier(self) -> None:
+        referral = resource_at(build(REFERRAL_MESSAGE), 2)
+        event = SURGERY_MESSAGE.replace("<pathway>7A22867971</pathway>", "<pathway>7A22867970</pathway>")
+        based_on = resource_at(build(event), 2).basedOn[0].identifier
+        self.assertEqual(
+            (based_on.system, based_on.value), (referral.identifier[0].system, referral.identifier[0].value)
+        )
+
+    def test_based_on_omitted_when_pathway_missing_or_blank(self) -> None:
+        # basedOn is 0..* in the IG, so the bundle is still built without it.
+        for code, (message, pathway) in self.IG_EVENTS.items():
+            for replacement in ("", "<pathway>   </pathway>"):
+                with self.subTest(code=code, replacement=replacement):
+                    bundle = build(message.replace(f"<pathway>{pathway}</pathway>", replacement))
+                    self.assertIsNone(resource_at(bundle, 2).basedOn)
+
+    def test_non_ig_events_have_no_based_on(self) -> None:
+        for message in (PREOP_AS_MESSAGE, OUTPATIENT_MESSAGE):
+            with self.subTest(message=message[:80]):
+                self.assertIsNone(resource_at(build(message), 2).basedOn)
+
+
 class TestParsingRobustness(unittest.TestCase):
     def test_nesting_does_not_affect_field_lookup(self) -> None:
         bundle = build(NESTED_REFERRAL_MESSAGE)

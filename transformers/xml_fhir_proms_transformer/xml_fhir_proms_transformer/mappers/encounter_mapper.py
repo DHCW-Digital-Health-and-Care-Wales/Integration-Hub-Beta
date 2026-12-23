@@ -26,6 +26,7 @@ from ..fhir_constants import (
 from ..message_types import MessageType
 from ..proms_parser import PromsMessage
 from .mapping_utils import profile_meta
+from .service_request_mapper import referral_based_on
 
 # Map MessageType.name → (class code, class display, encounter status)
 # Confirmed by the WPAS PROMS Mapping - FHIR Review (By Profile v1-0 - Final)
@@ -55,6 +56,7 @@ def map_encounter(
       (1..1), so for IG bundle types a missing/blank value raises ValueError.
     - status/class: fixed per bundle type (see _ENCOUNTER_CLASS).
     - subject: the Patient entry.
+    - basedOn: the referral, by its pathway identifier (IG bundle types only).
     - period is not sent: the spreadsheet does not map it (0..1 in the IG).
     """
     type_name = message_type.name
@@ -81,5 +83,8 @@ def map_encounter(
     elif uses_ig:
         # Promptly rejects a bundle without it, so fail rather than forward a non-conformant bundle.
         raise ValueError(f"{message_type.code} message has no activityNotekey - required for Encounter.identifier")
+
+    if uses_ig:
+        encounter.basedOn = referral_based_on(message)
 
     return encounter
