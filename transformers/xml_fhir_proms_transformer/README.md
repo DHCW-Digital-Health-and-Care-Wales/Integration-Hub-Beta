@@ -252,6 +252,11 @@ from the specification owner:
 - `Organization` is the health board: `hb_code` (ODS code) and the health
   board name. `referrer_org` and `dhaCode` are not used; no `hb_code` means no
   Organization entry.
+- Referrer `Practitioner.identifier`: a GP national code (`G` + 7 digits) goes
+  under `https://fhir.hl7.org.uk/Id/gmp-number` (IG `gmpNumber` slice), even if
+  the board is unknown. Other codes (e.g. `P0000152`) stay under the board's
+  `wpas-referrer-code` system, which IG 0.3.0 does not allow yet, so Promptly may
+  reject them until Promptly and WPAS agree how they are sent.
 - `ServiceRequest.reasonCode` has no `display` yet (pending a WPAS ServicePoint
   lookup).
 - `ServiceRequest.identifier.value` uses `pathway`.
