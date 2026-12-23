@@ -66,6 +66,12 @@ UK Core shape and are being migrated one bundle at a time:
 | `TOCOMEIN` | `PREADMISSION` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "planned"`, `class` = v3 ActCode `PRENC`, `identifier` = `activityNotekey` (required); no `period`. Replaces the placeholder `PREREAD`, which is no longer routed |
 | `DISCHARGE` | `DISCHARGE` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "finished"`, `class` = v3 ActCode `IMP`, `identifier` = `activityNotekey` (required); no `period` or `hospitalization.dischargeDisposition` (not mapped from WPAS). Replaces the placeholder `SURGERY-DN`, which is no longer routed |
 
+Every IG event bundle (`SURGERY`, `INPATIENT`, `TOCOMEIN`, `DISCHARGE`, `CANCELLED`)
+links its Procedure, Encounter or Appointment to the referral via `basedOn`. This
+is a logical reference by identifier: the `wpas-servicerequest` system with the
+`pathway` value, the same identifier the `REFERRAL` sends on its ServiceRequest.
+`basedOn` is omitted when `pathway` is blank (it is `0..*` in the IG).
+
 **TEMP / placeholder values — pending WPAS/spec owner confirmation:**
 
 - `PREOP-AS`, `PREOP-VIS`,
@@ -252,9 +258,13 @@ from the specification owner:
 - `Organization` is the health board: `hb_code` (ODS code) and the health
   board name. `referrer_org` and `dhaCode` are not used; no `hb_code` means no
   Organization entry.
+- Referrer `Practitioner.identifier`: a GP national code (`G` + 7 digits) goes
+  under `https://fhir.hl7.org.uk/Id/gmp-number` (IG `gmpNumber` slice), even if
+  the board is unknown. Other codes (e.g. `P0000152`) stay under the board's
+  `wpas-referrer-code` system, which IG 0.3.0 does not allow yet, so Promptly may
+  reject them until Promptly and WPAS agree how they are sent.
 - `ServiceRequest.reasonCode` has no `display` yet (pending a WPAS ServicePoint
   lookup).
-- `ServiceRequest.identifier.value` uses `pathway`.
 - `Appointment`/`AppointmentParticipant.status` for the practitioner
   participant has no confirmed business rule (only the patient participant's
   `CONFIRM_APPT` rule is documented); defaults to `"accepted"`.
