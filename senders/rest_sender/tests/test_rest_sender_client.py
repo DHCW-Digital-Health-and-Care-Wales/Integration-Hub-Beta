@@ -282,6 +282,27 @@ class RestSenderClientFhirTests(unittest.TestCase):
         posts = [c for c in self.session.request.call_args_list if c.args[0] == "POST"]
         self.assertEqual(len(posts), 1)
 
+    def test_poll_404_is_unconfirmed_not_rejected(self) -> None:
+        # Seen when Promptly was unavailable after accepting the bundle; it must not be dead-lettered as rejected.
+        self.session.request.side_effect = [
+            _response(202, body={"traceId": "abc-123", "statusUrl": STATUS}),
+            _response(404, body=_outcome("error", "not found")),
+        ]
+        with self.assertRaises(UnconfirmedDeliveryError) as ctx:
+            self._client().send_bundle(BUNDLE)
+        self.assertEqual(ctx.exception.trace_id, "abc-123")
+        self.assertEqual(ctx.exception.status_url, STATUS)
+        self.assertIn("404", ctx.exception.detail)
+        self.assertEqual(self.session.request.call_count, 2)
+
+    def test_poll_4xx_other_than_404_is_still_permanent(self) -> None:
+        self.session.request.side_effect = [
+            _response(202, {"Content-Location": STATUS}),
+            _response(400, body=_outcome("error", "bad")),
+        ]
+        with self.assertRaises(PermanentDeliveryError):
+            self._client().send_bundle(BUNDLE)
+
     def test_400_409_and_404_are_not_retried(self) -> None:
         for status in (400, 404, 409):
             with self.subTest(status=status):
