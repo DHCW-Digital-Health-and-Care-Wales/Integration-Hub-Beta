@@ -67,6 +67,128 @@ class TestRedactHl7Message(unittest.TestCase):
         self.assertIn("ADT^A28", redacted)
         self.assertNotIn("SMITH", redacted)
 
+    def test_v27_five_char_encoding_characters_supported(self):
+        redacted = redact_hl7_message(
+            "MSH|^~\\&#|APP|FAC|RCV|RFAC|20250101||ADT^A28|ID1|P|2.7\rPID|1||9991234567||SMITH^JOHN"
+        )
+
+        self.assertIn("MSH|^~\\&#|APP|FAC|RCV|RFAC", redacted)
+        self.assertNotIn("SMITH", redacted)
+        self.assertNotIn("9991234567", redacted)
+
+    def test_custom_z_segments_preserve_id_and_mask_fields(self):
+        redacted = redact_hl7_message(
+            "MSH|^~\\&|APP|FAC|RCV|RFAC|20250101||ADT^A28|ID1|P|2.5\r"
+            "ZPD|1|SECRET_VALUE\r"
+            "Z01|2|ANOTHER_SECRET"
+        )
+
+        segments = redacted.split("\r")
+        self.assertEqual(segments[1], f"ZPD|{REDACTION_MASK}|{REDACTION_MASK}")
+        self.assertEqual(segments[2], f"Z01|{REDACTION_MASK}|{REDACTION_MASK}")
+
+    def test_multiline_field_continuation_lines_fully_masked(self):
+        msg = (
+            "MSH|^~\\&|APP|FAC|RCV|RFAC|20250101||ORU^R01|ID1|P|2.5\r"
+            "OBX|1|TX|NOTE||First line\n"
+            "Patient John Smith (NHS 9991234567) Cardiff\n"
+            "John Smith|NHS 9991234567|extra"
+        )
+
+        redacted = redact_hl7_message(msg)
+        segments = redacted.split("\r")
+
+        self.assertEqual(segments[1], f"OBX|{REDACTION_MASK}|{REDACTION_MASK}|{REDACTION_MASK}||{REDACTION_MASK}")
+        self.assertEqual(segments[2], REDACTION_MASK)
+        self.assertEqual(segments[3], REDACTION_MASK)
+        for pii in ("John", "Smith", "9991234567", "Cardiff", "extra"):
+            self.assertNotIn(pii, redacted)
+
+    def test_bare_three_char_continuation_line_without_delimiter_masked(self):
+        msg = (
+            "MSH|^~\\&|APP|FAC|RCV|RFAC|20250101||ORU^R01|ID1|P|2.5\r"
+            "OBX|1|TX|NOTE||Address line 1\n"
+            "CF1\n"
+            "NHS"
+        )
+
+        redacted = redact_hl7_message(msg)
+        segments = redacted.split("\r")
+
+        self.assertEqual(segments[2], REDACTION_MASK)
+        self.assertEqual(segments[3], REDACTION_MASK)
+        self.assertNotIn("CF1", redacted)
+        self.assertNotIn("NHS", redacted)
+
+    def test_malformed_non_three_char_segment_ids_masked(self):
+        for bad_segment in (
+            "PID SMITH^JOHN 19870101",
+            "PID1|1||123456||SMITH^JOHN",
+            "PI|1|SMITH",
+            "pid|1|SMITH",
+            "123|1|SMITH",
+            "P-D|1|SMITH",
+            "|SMITH|JOHN",
+        ):
+            with self.subTest(bad_segment=bad_segment):
+                msg = f"MSH|^~\\&|APP|FAC|RCV|RFAC|20250101||ADT^A28|ID1|P|2.5\r{bad_segment}"
+                redacted = redact_hl7_message(msg)
+                segments = redacted.split("\r")
+                self.assertEqual(segments[1], REDACTION_MASK)
+                self.assertNotIn("SMITH", redacted)
+                self.assertNotIn("JOHN", redacted)
+                self.assertNotIn("123456", redacted)
+
+    def test_continuation_line_starting_with_msh_does_not_leak_pii(self):
+        msg = (
+            "MSH|^~\\&|APP|FAC|RCV|RFAC|20250101||ORU^R01|ID1|P|2.5\r"
+            "OBX|1|TX|NOTE||Note\n"
+            "MSHPatient John Smith\n"
+            "MSH|John Smith|NHS 9991234567|Cardiff"
+        )
+
+        redacted = redact_hl7_message(msg)
+        segments = redacted.split("\r")
+
+        self.assertEqual(segments[2], REDACTION_MASK)
+        self.assertEqual(segments[3], f"MSH|{REDACTION_MASK}|{REDACTION_MASK}|{REDACTION_MASK}")
+        for pii in ("John", "Smith", "9991234567", "Cardiff"):
+            self.assertNotIn(pii, redacted)
+
+    def test_non_hl7_text_starting_with_msh_fully_masked(self):
+        for non_hl7 in (
+            "MSH",
+            "MSH error: Patient John Smith NHS 9991234567",
+            "MSH: Patient John Smith",
+            "MSH_ERROR: John Smith",
+            "MSH|1234|John Smith",
+            "MSH|....|John Smith",
+            "MSH|",
+        ):
+            with self.subTest(non_hl7=non_hl7):
+                self.assertEqual(redact_hl7_message(non_hl7), REDACTION_MASK)
+
+        # A valid minimal MSH header with proper encoding chars is still recognised.
+        self.assertEqual(redact_hl7_message("MSH|^~\\&"), "MSH|^~\\&")
+
+    def test_batch_with_second_valid_msh_retains_second_header_routing(self):
+        msg = (
+            "MSH|^~\\&|APP1|FAC1|RCV1|RFAC1|20250101||ADT^A28|ID1|P|2.5\r"
+            "PID|1||123456||SMITH^JOHN\r"
+            "MSH|^~\\&|APP2|FAC2|RCV2|RFAC2|20250102||ADT^A31|ID2|P|2.5\r"
+            "PID|1||654321||JONES^JANE"
+        )
+
+        redacted = redact_hl7_message(msg)
+        segments = redacted.split("\r")
+
+        self.assertIn("ADT^A28", segments[0])
+        self.assertIn("ADT^A31", segments[2])
+        self.assertNotIn("SMITH", redacted)
+        self.assertNotIn("JONES", redacted)
+        self.assertNotIn("123456", redacted)
+        self.assertNotIn("654321", redacted)
+
 
 class TestRedactWarningDetails(unittest.TestCase):
     def test_table_value_warning_is_fully_masked(self):
