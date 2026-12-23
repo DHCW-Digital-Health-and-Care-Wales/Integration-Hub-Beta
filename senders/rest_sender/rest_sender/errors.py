@@ -14,7 +14,7 @@ class DeliveryError(Exception):
 
 
 class PermanentDeliveryError(DeliveryError):
-    """Target API rejected the message (e.g. 400, 404, 409, 422) or reported an error OperationOutcome."""
+    """Target API rejected the message (e.g. 400, 404, 409, 422 on submission) or reported an error OperationOutcome."""
 
     def __init__(self, status_code: int, detail: str) -> None:
         super().__init__(f"HTTP {status_code}: {detail}")

@@ -27,7 +27,7 @@ Outbound HTTP/REST sender for Integration Hub. Supports consuming from either a 
 |---|---|
 | `200`/`201` (CDR with non-empty `name`) or `200`/`202` -> `200` non-error OperationOutcome (FHIR) | Message completed |
 | `202` -> poll returns wrapper `status` `VALIDATED` (any `currentStage`) | Message completed |
-| `202` -> outcome unconfirmed (poll timeout, poll 5xx/network/auth failure, no status URL) | Not resent; dead-lettered as `PromptlyUnconfirmed` with `traceId` + `statusUrl` for manual follow-up |
+| `202` -> outcome unconfirmed (poll timeout, poll 5xx/network/auth failure, poll 404, no status URL) | Not resent; dead-lettered as `PromptlyUnconfirmed` with `traceId` + `statusUrl` for manual follow-up |
 | `400`, `404`, `409`, `422`, any other 4xx, or error/fatal OperationOutcome | Not retried; message dead-lettered |
 | `401` | OAuth2 modes: one retry with a fresh token; otherwise treated as `403` |
 | `401` / `403` | `ALERT` logged, not retried; message abandoned (redrive after fixing credentials) |
