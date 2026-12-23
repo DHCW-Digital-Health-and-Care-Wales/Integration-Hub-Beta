@@ -1,0 +1,3 @@
+interface:
+  display_name: "Azure Cost Assessment"
+  short_description: "Estimate UK South GBP Azure run-rate and TCO for flows and architecture"

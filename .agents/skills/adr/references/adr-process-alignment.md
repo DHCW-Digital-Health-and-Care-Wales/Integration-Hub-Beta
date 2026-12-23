@@ -67,7 +67,7 @@ Any ADR referenced or spun out from an ADO should satisfy:
 2. **Exploration of Alternatives** (factual Options considered)
 3. **Documented Rationale and Trade-offs** (Options Analysis & Recommendation, pros/cons/consequences)
 4. **Documented Involvement** (Proposer, Authors, Stakeholders/Reviewers in metadata)
-5. **Financial Implications** (direct & indirect initial, ongoing, licensing, training, savings/avoidance)
+5. **Financial Implications** (direct & indirect initial, ongoing, licensing, training, savings/avoidance — for Integration Hub Azure decisions, use the `azure-cost-assessment` skill to price UK South / UK West GBP run-rate across persistent environments, marginal vs dedicated cost, and engineering TCO)
 6. **Stakeholder Engagement** (feedback sought & incorporated, or rationale if not)
 7. **Sufficient Context and Linkages** (related ADRs, GitHub issues, ADOs, standards)
 8. **Completeness and Clarity** (adheres to the approved DHCW ADR template and naming conventions: descriptive Title Case title without acronyms, kebab-case folder with `index.md` and `README.md -> index.md` symlink)

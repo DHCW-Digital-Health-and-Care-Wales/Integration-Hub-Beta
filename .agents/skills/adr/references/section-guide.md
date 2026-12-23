@@ -73,6 +73,7 @@ Sequence diagrams paired with brief step-by-step commentary work best here. *(No
 Document:
 - Environments (e.g., Development, Test/Staging, Pre-Production, Production, DR) and regions/landing zones.
 - Infrastructure topology (compute, storage, networking, ingress/egress, managed services) sufficient to show how Section 5 building blocks map to runtime infrastructure.
+- **Azure sizing & cost posture** *(Integration Hub Azure deployments)*: Summarise SKU/profile choices and marginal vs dedicated cost impact across environments (GBP, UK South / UK West) using the `azure-cost-assessment` skill so reviewers can see the whole-estate run-rate implications of the topology.
 - **Sensitivity check**: Never include specific private IP addresses, internal server hostnames, firewall internals, or secrets in documents that may be published publicly (see [adr-process-alignment.md](./adr-process-alignment.md)).
 
 ## 8. Crosscutting Concepts
@@ -91,7 +92,7 @@ Capture principles, patterns, and rules that span multiple building blocks:
 Document important, expensive, large-scale, or risky architectural decisions and their rationales. Avoid duplicating Section 4—reference it for high-level strategy and use Section 9 to link to formal ADRs and track decision evolution.
 
 - **Compliance with `Accepted` ADRs**: Explicitly note alignment with relevant DHCW `Accepted` ADRs and document rationale/mitigations for any proposed deviations (TDAG/TDA can challenge or reject unjustified deviations).
-- **9.1 New ADRs**: List every new or updated ADR required by this design in the table (`ID | Impact`). Include the ADR title/identifier (note DHCW ADR naming conventions use descriptive Title Case names / kebab-case folders rather than sequential numbers when working in `architecture-internal`), recommended **Decision Level (1–4)**, current status, and architectural/financial/governance impact.
+- **9.1 New ADRs**: List every new or updated ADR required by this design in the table (`ID | Impact`). Include the ADR title/identifier (note DHCW ADR naming conventions use descriptive Title Case names / kebab-case folders rather than sequential numbers when working in `architecture-internal`), recommended **Decision Level (1–4)**, current status, and architectural/financial/governance impact. For Integration Hub Azure service, SKU, datastore, or scaling decisions, ground the financial impact using the `azure-cost-assessment` skill (per-env monthly & whole-estate annual GBP, marginal vs dedicated cost, and engineering TCO).
 - **9.2 Design History**: Chronological log (`Date | Impact | Rationale`) recording significant design pivots, TDAG/TDA review caveats addressed, and major trade-off decisions made as the design evolved.
 
 See [adr-process-alignment.md](./adr-process-alignment.md) for the full DHCW ADR criteria, Decision Levels, and TDG/TDAG/TDA workflow.
