@@ -14,7 +14,7 @@ dependencies = [
     "wrds-service",
     "rest-server",
     "hl7-sender",
-    "fhir-sender",
+    "rest-sender",
 ]
 
 [dependency-groups]
@@ -35,4 +35,4 @@ hl7-core-reference-transformer = { path = "../../transformers/hl7_core_reference
 wrds-service         = { path = "../../shared_libs/wrds_service" }
 rest-server          = { path = "../../servers/rest_server", editable = true }
 hl7-sender           = { path = "../../senders/hl7_sender", editable = true }
-fhir-sender          = { path = "../../senders/fhir_sender", editable = true }
+rest-sender          = { path = "../../senders/rest_sender", editable = true }

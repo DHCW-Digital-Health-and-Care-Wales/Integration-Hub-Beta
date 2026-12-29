@@ -21,10 +21,10 @@ WORKDIR /app/senders/db_sender_trrr
 
 COPY --from=shared_libs . /app/shared_libs
 COPY pyproject.toml uv.lock ./
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 COPY db_sender_trrr/ /app/senders/db_sender_trrr/db_sender_trrr
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 ENV PATH="/app/senders/db_sender_trrr/.venv/bin:$PATH"
 RUN adduser -u 5678 --disabled-password --gecos "" appuser && chown -R appuser /app

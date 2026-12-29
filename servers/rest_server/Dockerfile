@@ -16,10 +16,10 @@ WORKDIR /app/servers/rest_server
 COPY --from=shared_libs . /app/shared_libs
 
 COPY pyproject.toml uv.lock ./
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 COPY rest_server/ /app/servers/rest_server/rest_server
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 ENV PATH="/app/servers/rest_server/.venv/bin:$PATH"
 

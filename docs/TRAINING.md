@@ -952,7 +952,7 @@ There are also numerous .env files that configure each service:
 
 **mpi-hl7-sender.env**: Configures the service that forwards transformed messages to MPI.
 
-**mpi-hl7-mock-receiver.env**: Configures a mock version of MPI that simulates **receiving messages** without requiring the actual MPI system.
+**mpi-hl7-topic-mock-receiver.env**: Configures a mock version of MPI that simulates **receiving messages** without requiring the actual MPI system.
 
 These environment files separate configuration from code, allowing the same service code to behave differently in different environments (local development, testing, production) just by changing configuration values.
 
@@ -1031,8 +1031,8 @@ The following environment variables are used across the Integration Hub services
 | -------------------------- | ---------------------------------- | --------------------------------- |
 | `INGRESS_QUEUE_NAME`       | Queue to receive messages from     | `local-inthub-mpi-sender-ingress` |
 | `INGRESS_SESSION_ID`       | Service Bus session ID for input   | `mpi`                             |
-| `RECEIVER_MLLP_HOST`       | Target system hostname             | `mpi-hl7-mock-receiver`           |
-| `RECEIVER_MLLP_PORT`       | Target system port                 | `2576`                            |
+| `RECEIVER_MLLP_HOST`       | Target system hostname             | `mpi-hl7-topic-mock-receiver`     |
+| `RECEIVER_MLLP_PORT`       | Target system port                 | `2581`                            |
 | `ACK_TIMEOUT_SECONDS`      | Timeout waiting for acknowledgment | `30`                              |
 | `MAX_MESSAGES_PER_MINUTE`  | Rate limit for outgoing messages   | `30`, `60`                        |
 | `MESSAGE_STORE_QUEUE_NAME` | Message store queue name           | `local-messagestore`              |

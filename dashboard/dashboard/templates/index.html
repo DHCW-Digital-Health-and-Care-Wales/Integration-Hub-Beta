@@ -61,6 +61,20 @@
     noFlowData:        {{ _("No flow data available — check Azure credentials.") | tojson }},
     showChart:         {{ _("Show chart") | tojson }},
     hideChart:         {{ _("Collapse") | tojson }},
+    allHealthyLabel:   {{ _("All Healthy") | tojson }},
+    warningLabel:      {{ _("Warning") | tojson }},
+    unavailableLabel:  {{ _("Unavailable") | tojson }},
+    attentionLabel:    {{ _("Attention") | tojson }},
+    inAlarmLabel:      {{ _("In Alarm") | tojson }},
+    suppressedLabel:   {{ _("Suppressed") | tojson }},
+    allOkLabel:        {{ _("All OK") | tojson }},
+    notConfiguredLabel: {{ _("Not Configured") | tojson }},
+    pausedLabel:       {{ _("Paused") | tojson }},
+    unknownLabel:      {{ _("Unknown") | tojson }},
+    healthyLabel:      {{ _("Healthy") | tojson }},
+    inactivityLabel:   {{ _("Inactivity") | tojson }},
+    outgoingLabel:     {{ _("Outgoing") | tojson }},
+    failuresLabel:     {{ _("Failures") | tojson }},
   };
 </script>
 {% endblock %}
@@ -231,6 +245,161 @@
       {% endif %}
       {% endif %}
     </div>
+  </section>
+
+  <!-- ======================== Top 3-Card Summary Strip (Flows / Queues / Alarms) ======================== -->
+  {% set ov_f = overview_summary.flows %}
+  {% set ov_q = overview_summary.queues %}
+  {% set ov_a = overview_summary.alarms %}
+  {% set pill_state_labels = {
+    'critical': _('In Alarm'),
+    'warning': _('Suppressed'),
+    'info': _('Paused'),
+    'unknown': _('Unknown'),
+    'healthy': _('Healthy'),
+    'muted': _('Not Configured'),
+  } %}
+
+  <section id="overview-summary-strip" class="overview-summary-grid" aria-label="{{ _('At-a-glance summaries') }}">
+
+    <!-- 1. Flows Summary -->
+    <div id="overview-flows-summary" class="ov-sum-card ov-sum-card--{{ ov_f.state }}">
+      <div class="ov-sum-head">
+        <div class="ov-sum-title">
+          <i class="bi bi-diagram-3-fill" style="color:var(--accent-blue);" aria-hidden="true"></i>
+          <span>{{ _("Flows") }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span id="ov-flows-badge" class="status-badge {{ ov_f.state }}">
+            {%- if ov_f.critical > 0 -%}{{ ov_f.critical }} {{ _("Critical") }}
+            {%- elif ov_f.warning > 0 -%}{{ ov_f.warning }} {{ _("Warning") }}
+            {%- elif ov_f.state == 'healthy' -%}{{ _("All Healthy") }}
+            {%- elif ov_f.total > 0 -%}{{ _("Unknown") }}
+            {%- else -%}{{ _("Unavailable") }}{%- endif -%}
+          </span>
+          <a href="{{ url_for('flows_page') }}" class="ov-sum-link" title="{{ _('Open Flows page') }}" aria-label="{{ _('Open Flows page') }}">
+            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          </a>
+        </div>
+      </div>
+      <div class="ov-sum-metrics">
+        <div class="ov-sum-metric">
+          <div id="ov-flows-healthy" class="ov-sum-num ov-sum-green">{{ ov_f.healthy }}</div>
+          <div class="ov-sum-lbl">{{ _("Healthy") }}</div>
+        </div>
+        <div class="ov-sum-metric">
+          <div id="ov-flows-warning" class="ov-sum-num{% if ov_f.warning > 0 %} ov-sum-amber{% endif %}">{{ ov_f.warning }}</div>
+          <div class="ov-sum-lbl">{{ _("Warning") }}</div>
+        </div>
+        <div class="ov-sum-metric">
+          <div id="ov-flows-critical" class="ov-sum-num{% if ov_f.critical > 0 %} ov-sum-red{% endif %}">{{ ov_f.critical }}</div>
+          <div class="ov-sum-lbl">{{ _("Critical") }}</div>
+        </div>
+        <div class="ov-sum-metric">
+          <div id="ov-flows-total" class="ov-sum-num">{{ ov_f.total }}</div>
+          <div class="ov-sum-lbl">{{ _("Total") }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Queues Summary -->
+    <div id="overview-queues-summary" class="ov-sum-card ov-sum-card--{{ ov_q.state }}">
+      <div class="ov-sum-head">
+        <div class="ov-sum-title">
+          <i class="bi bi-stack" style="color:var(--accent-cyan);" aria-hidden="true"></i>
+          <span>{{ _("Queues") }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span id="ov-queues-badge" class="status-badge {{ ov_q.state }}">
+            {%- if ov_q.critical > 0 -%}{{ ov_q.critical }} {{ _("Critical") }}
+            {%- elif ov_q.alerts > 0 -%}{{ ov_q.alerts }} {{ _("Warning") }}
+            {%- elif ov_q.state == 'healthy' -%}{{ _("All Healthy") }}
+            {%- elif ov_q.total > 0 -%}{{ _("Unknown") }}
+            {%- else -%}{{ _("Unavailable") }}{%- endif -%}
+          </span>
+          <a href="{{ url_for('service_bus_page') }}" class="ov-sum-link" title="{{ _('Open Service Bus page') }}" aria-label="{{ _('Open Service Bus page') }}">
+            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          </a>
+        </div>
+      </div>
+      <div class="ov-sum-metrics">
+        <div class="ov-sum-metric">
+          <div id="ov-queues-active" class="ov-sum-num{% if ov_q.critical > 0 %} ov-sum-red{% elif ov_q.warning > 0 %} ov-sum-amber{% endif %}">{{ ov_q.active }}</div>
+          <div class="ov-sum-lbl">{{ _("Active") }}</div>
+        </div>
+        <div class="ov-sum-metric">
+          <div id="ov-queues-dlq" class="ov-sum-num{% if ov_q.dlq >= dlq_warning_threshold %} ov-sum-amber{% endif %}">{{ ov_q.dlq }}</div>
+          <div class="ov-sum-lbl">{{ _("DLQ") }}</div>
+        </div>
+        <div class="ov-sum-metric">
+          <div id="ov-queues-alerts" class="ov-sum-num{% if ov_q.critical > 0 %} ov-sum-red{% elif ov_q.alerts > 0 %} ov-sum-amber{% endif %}">{{ ov_q.alerts }}</div>
+          <div class="ov-sum-lbl">{{ _("In Alert") }}</div>
+        </div>
+        <div class="ov-sum-metric">
+          <div id="ov-queues-total" class="ov-sum-num">{{ ov_q.total }}</div>
+          <div class="ov-sum-lbl">{{ _("Total") }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Alarms Summary -->
+    <div id="overview-alarms-summary" class="ov-sum-card ov-sum-card--{{ ov_a.state }}">
+      <div class="ov-sum-head">
+        <div class="ov-sum-title">
+          <i class="bi bi-bell-fill" style="color:var(--accent-amber);" aria-hidden="true"></i>
+          <span>{{ _("Alarms") }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span id="ov-alarms-badge" class="status-badge {{ ov_a.state }}">
+            {%- if ov_a.critical > 0 -%}{{ ov_a.critical }} {{ _("In Alarm") }}
+            {%- elif ov_a.suppressed > 0 -%}{{ ov_a.suppressed }} {{ _("Suppressed") }}
+            {%- elif ov_a.state == 'paused' -%}{{ _("Paused") }}
+            {%- elif ov_a.state == 'healthy' -%}{{ _("All OK") }}
+            {%- elif ov_a.total > 0 -%}{{ _("Unknown") }}
+            {%- else -%}{{ _("Not Configured") }}{%- endif -%}
+          </span>
+          <a href="{{ url_for('alarms_overview_page') }}" class="ov-sum-link" title="{{ _('Open Alarms Overview') }}" aria-label="{{ _('Open Alarms Overview') }}">
+            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          </a>
+        </div>
+      </div>
+      <div class="ov-sum-metrics">
+        <div class="ov-sum-metric">
+          <div id="ov-alarms-critical" class="ov-sum-num{% if ov_a.critical > 0 %} ov-sum-red{% endif %}">{{ ov_a.critical }}</div>
+          <div class="ov-sum-lbl">{{ _("In Alarm") }}</div>
+        </div>
+        <div class="ov-sum-metric">
+          <div id="ov-alarms-suppressed" class="ov-sum-num{% if ov_a.suppressed > 0 %} ov-sum-amber{% endif %}">{{ ov_a.suppressed }}</div>
+          <div class="ov-sum-lbl">{{ _("Suppressed") }}</div>
+        </div>
+        <div class="ov-sum-metric">
+          <div id="ov-alarms-paused" class="ov-sum-num{% if ov_a.paused > 0 %} ov-sum-cyan{% endif %}">{{ ov_a.paused }}</div>
+          <div class="ov-sum-lbl">{{ _("Paused") }}</div>
+        </div>
+        <div class="ov-sum-metric">
+          <div id="ov-alarms-healthy" class="ov-sum-num ov-sum-green">{{ ov_a.healthy }}</div>
+          <div class="ov-sum-lbl">{{ _("Healthy") }}</div>
+        </div>
+      </div>
+      <div class="ov-sum-pills">
+        {% set pill_defs = [
+          ('ov-alarm1-pill', url_for('alarm_page'), 'A1 ' ~ _('Inactivity'), ov_a.pills.alarm1),
+          ('ov-alarm2-pill', url_for('alarm2_page'), 'A2 ' ~ _('Outgoing'), ov_a.pills.alarm2),
+          ('ov-alarm3-pill', url_for('alarm3_page'), 'A3 ' ~ _('Failures'), ov_a.pills.alarm3),
+        ] %}
+        {% for pill_id, pill_url, pill_label, p in pill_defs %}
+        {% set p_status_text = pill_state_labels.get(p.state, _('Unknown')) %}
+        <a id="{{ pill_id }}"
+           href="{{ pill_url }}"
+           class="ov-mini-pill ov-mini-pill--{{ p.state }}"
+           title="{{ pill_label }} — {{ p_status_text }}"
+           aria-label="{{ pill_label }} — {{ p_status_text }}">
+          <span class="ov-mini-dot" aria-hidden="true"></span>{{ pill_label }}{% if p.critical > 0 %} ({{ p.critical }}){% endif %}
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+
   </section>
 
   <!-- ======================== Needs Attention Feed ======================== -->
@@ -512,6 +681,141 @@
 </div><!-- /page-wrapper -->
 
 <style>
+  /* ── Compact Top 3-Card Summary Strip (Flows / Queues / Alarms) ── */
+  .overview-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin: 0.9rem 0 1rem;
+  }
+  @media (max-width: 991.98px) {
+    .overview-summary-grid { grid-template-columns: 1fr; }
+  }
+  .ov-sum-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-top: 3px solid var(--border-color);
+    border-radius: 10px;
+    padding: 0.8rem 1rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  .ov-sum-card--healthy    { border-top-color: var(--accent-green); }
+  .ov-sum-card--warning,
+  .ov-sum-card--suppressed { border-top-color: var(--accent-amber); }
+  .ov-sum-card--critical   { border-top-color: var(--accent-red); }
+  .ov-sum-card--paused     { border-top-color: var(--accent-cyan); }
+
+  .ov-sum-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .ov-sum-title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .ov-sum-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+  .ov-sum-link:hover,
+  .ov-sum-link:focus-visible {
+    color: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+    background: rgba(18, 163, 201, 0.08);
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 1px;
+  }
+  .ov-sum-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+  @media (max-width: 1199.98px) and (min-width: 992px), (max-width: 479.98px) {
+    .ov-sum-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .ov-sum-metric { min-width: 0; }
+  .ov-sum-num {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ov-sum-red   { color: var(--accent-red); }
+  .ov-sum-amber { color: var(--accent-amber); }
+  .ov-sum-green { color: var(--accent-green); }
+  .ov-sum-cyan  { color: var(--accent-cyan); }
+  .ov-sum-lbl {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+    margin-top: 2px;
+    line-height: 1.2;
+    overflow-wrap: break-word;
+  }
+  .ov-sum-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding-top: 0.45rem;
+    border-top: 1px dashed var(--border-color);
+  }
+  .ov-mini-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--text-muted);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+  }
+  .ov-mini-pill:hover,
+  .ov-mini-pill:focus-visible {
+    border-color: var(--accent-cyan);
+    color: var(--text-primary);
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 1px;
+  }
+  .ov-mini-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+  .ov-mini-pill--healthy  .ov-mini-dot { background: var(--accent-green); }
+  .ov-mini-pill--warning  .ov-mini-dot { background: var(--accent-amber); }
+  .ov-mini-pill--critical .ov-mini-dot { background: var(--accent-red); }
+  .ov-mini-pill--critical {
+    color: var(--accent-red);
+    border-color: var(--accent-red);
+    border-color: color-mix(in srgb, var(--accent-red) 45%, transparent);
+  }
+  .ov-mini-pill--info     .ov-mini-dot { background: var(--accent-cyan); }
+  .ov-mini-pill--unknown  .ov-mini-dot { background: var(--text-muted); }
+
   /* ── Splash screen (pinned to DHCW Navy so the white DHCW logo stays legible in both themes) ── */
   #splash-screen {
     position: fixed;

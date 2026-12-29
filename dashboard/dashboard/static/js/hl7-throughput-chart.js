@@ -17,6 +17,19 @@
   // CONFIGURATION
   // ═══════════════════════════════════════════════════════════════════════════
 
+  function t(key, fallback) {
+    var dict = window.DASHBOARD_I18N;
+    return (dict && typeof dict[key] === 'string' && dict[key]) ? dict[key] : fallback;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function isLightTheme() {
     return document.documentElement.getAttribute('data-theme') === 'light';
   }
@@ -264,7 +277,7 @@
         preparedData = null;
         cachedRefBins = [];
         fetchState = 'error';
-        errorMessage = 'Failed to load metrics';
+        errorMessage = t('chartFailedToLoadMetrics', 'Failed to load metrics');
         baseDirty = true;
         if (loader) loader.style.display = 'none';
         draw();
@@ -284,10 +297,10 @@
 
     el.innerHTML =
       legendDot(COLORS.incomingLine) +
-      'Received&ensp;<strong style="color:' + COLORS.incomingLine + '">' + formatNumber(inTotal) + '</strong>' +
+      escapeHtml(t('chartReceived', 'Received')) + '&ensp;<strong style="color:' + COLORS.incomingLine + '">' + formatNumber(inTotal) + '</strong>' +
       '<span style="margin:0 0.75rem"></span>' +
       legendDot(COLORS.outgoingLine) +
-      'Sent&ensp;<strong style="color:' + COLORS.outgoingLine + '">' + formatNumber(outTotal) + '</strong>';
+      escapeHtml(t('chartSent', 'Sent')) + '&ensp;<strong style="color:' + COLORS.outgoingLine + '">' + formatNumber(outTotal) + '</strong>';
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -367,7 +380,7 @@
     if (fetchState === 'error') {
       ctx.fillStyle = COLORS.canvasBg;
       ctx.fillRect(0, 0, w, h);
-      drawEmpty(errorMessage || 'Failed to load metrics');
+      drawEmpty(errorMessage || t('chartFailedToLoadMetrics', 'Failed to load metrics'));
       return;
     }
 
@@ -376,7 +389,7 @@
     if (incoming.length === 0 && outgoing.length === 0) {
       ctx.fillStyle = COLORS.canvasBg;
       ctx.fillRect(0, 0, w, h);
-      drawEmpty('No data available');
+      drawEmpty(t('chartNoDataAvailable', 'No data available'));
       return;
     }
 
@@ -421,7 +434,7 @@
     targetCtx.fillStyle = COLORS.axisText;
     targetCtx.font = '0.7rem system-ui';
     targetCtx.textAlign = 'center';
-    targetCtx.fillText('Messages', 0, 0);
+    targetCtx.fillText(t('chartMessages', 'Messages'), 0, 0);
     targetCtx.restore();
 
     // Y-axis gridlines and labels
@@ -577,8 +590,8 @@
     var outVal = bin.outVal;
 
     var line1 = formatDateTime(binTime);
-    var line2 = 'Received: ' + formatNumber(inVal);
-    var line3 = 'Sent: ' + formatNumber(outVal);
+    var line2 = t('chartReceived', 'Received') + ': ' + formatNumber(inVal);
+    var line3 = t('chartSent', 'Sent') + ': ' + formatNumber(outVal);
 
     // Measure widest line
     ctx.font = '0.72rem system-ui';

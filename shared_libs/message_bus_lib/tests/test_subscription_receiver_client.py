@@ -258,34 +258,46 @@ class TestAutoLockRenewerLifecycle(unittest.TestCase):
 
     @patch("message_bus_lib.message_receiver_client.AutoLockRenewer")
     @patch("time.sleep", return_value=None)
-    def test_autolock_renewer_closed_after_processing(self, _sleep: MagicMock, mock_renewer_cls: MagicMock) -> None:
-        """AutoLockRenewer must be closed regardless of whether processing succeeds,
-        returns False, or raises an exception."""
+    def test_autolock_renewer_closed_on_failure_and_reused_on_success(
+        self, _sleep: MagicMock, mock_renewer_cls: MagicMock
+    ) -> None:
+        """Persistent subscription receiver/renewer stay open across successful polls and close on failure/shutdown."""
 
         def raising_processor(msg: Any) -> bool:
             raise RuntimeError("Unexpected processing error")
 
-        cases = [
-            ("success", lambda msg: True),
-            ("failure", lambda msg: False),
-            ("exception", raising_processor),
-        ]
-
-        for scenario, processor in cases:
+        for scenario, processor in [("failure", lambda msg: False), ("exception", raising_processor)]:
             with self.subTest(scenario=scenario):
                 mock_renewer = MagicMock()
                 mock_renewer_cls.reset_mock()
                 mock_renewer_cls.return_value = mock_renewer
 
-                # Reset retry state so _apply_delay_and_check_if_its_retry_time
-                # does not short-circuit before AutoLockRenewer is created.
                 self.subscription_receiver_client.next_retry_time = None
                 self.subscription_receiver_client.retry_attempt = 0
-                self.service_bus_client.receive_messages.return_value = [create_message("1")]
+                self.service_bus_receiver_client.receive_messages.return_value = [create_message("1")]
 
                 self.subscription_receiver_client.receive_messages(1, processor)
 
-                mock_renewer.close.assert_called_once()
+                mock_renewer.close.assert_called_once_with(wait=True)
+
+        # Consecutive successful polls reuse the same receiver and renewer until close().
+        mock_renewer = MagicMock()
+        mock_renewer_cls.reset_mock()
+        mock_renewer_cls.return_value = mock_renewer
+        self.service_bus_client.get_subscription_receiver.reset_mock()
+        self.subscription_receiver_client.next_retry_time = None
+        self.subscription_receiver_client.retry_attempt = 0
+        self.service_bus_receiver_client.receive_messages.return_value = [create_message("1")]
+
+        for _ in range(3):
+            self.subscription_receiver_client.receive_messages(1, lambda msg: True)
+
+        self.service_bus_client.get_subscription_receiver.assert_called_once()
+        mock_renewer_cls.assert_called_once()
+        mock_renewer.close.assert_not_called()
+
+        self.subscription_receiver_client.close()
+        mock_renewer.close.assert_called_once_with(wait=True)
 
 
     @patch("message_bus_lib.message_receiver_client.AutoLockRenewer")

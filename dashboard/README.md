@@ -5,6 +5,15 @@ NOC monitoring dashboard for the NHS Wales Integration Hub.
 Provides real-time visibility of all HL7 integration flows, Azure Service Bus queue depths,
 dead-letter alerts, Application Insights exceptions, and Container Apps metrics.
 
+## Overview page (`/`)
+
+The Overview (*Mission Control*) uses a lightweight, exception-first layout updated automatically via `/api/status`:
+
+1. **Hero status banner** — overall hub health and issue-category filter chips.
+2. **3-card summary strip** — compact at-a-glance totals for **Flows** (Healthy / Warning / Critical / Total), **Queues** (Active / DLQ / In Alert / Total), and **Alarms** (In Alarm / Suppressed / Paused / Healthy + clickable A1 / A2 / A3 pills) linking directly to `/flows`, `/service-bus`, and `/alarms`.
+3. **Needs Attention feed** — expandable cards previewing critical/warning issues with drill-down links to Flow Pipelines, Alarm Rules, Service Bus, Exceptions, and Distributed Traces.
+4. **Healthy Flows strip & collapsible HL7 Throughput chart** — keeps the page focused while preserving quick access to all flows and metrics.
+
 ## Running locally
 
 ```bash

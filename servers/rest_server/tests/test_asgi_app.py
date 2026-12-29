@@ -1,7 +1,11 @@
+import asyncio
+import time
 import unittest
+from typing import Any
 from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
+from starlette.types import Message
 
 from rest_server.asgi_app import build_fastapi_app
 
@@ -70,6 +74,123 @@ class TestIngestEndpoint(unittest.TestCase):
         self.assertEqual(response.status_code, 413)
         self.assertIn("exceeds configured limit", response.text)
         processor.process.assert_not_called()
+
+    def test_oversized_chunked_stream_stops_reading_early(self) -> None:
+        processor = MagicMock()
+        processor.content_type = "application/xml; charset=utf-8"
+        processor.content_adapter.build_error_response.side_effect = (
+            lambda code, message: f"<error><code>{code}</code><message>{message}</message></error>"
+        )
+        app = build_fastapi_app(
+            processor=processor,
+            endpoint_path="/ingest",
+            max_request_size_bytes=10,
+            content_adapter_name="xml-raw",
+            validator_type="none",
+            output_format="raw",
+        )
+
+        chunks_sent = 0
+        status = 0
+
+        async def run() -> None:
+            nonlocal chunks_sent, status
+
+            async def receive() -> dict[str, Any]:
+                nonlocal chunks_sent
+                chunks_sent += 1
+                return {"type": "http.request", "body": b"x" * 6, "more_body": chunks_sent < 10}
+
+            async def send(message: Message) -> None:
+                nonlocal status
+                if message["type"] == "http.response.start":
+                    status = message["status"]
+
+            scope: dict[str, Any] = {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/ingest",
+                "raw_path": b"/ingest",
+                "query_string": b"",
+                "headers": [],
+            }
+            await app(scope, receive, send)
+
+        asyncio.run(run())
+        self.assertEqual(status, 413)
+        self.assertEqual(chunks_sent, 2)  # Stopped as soon as 12 > 10 bytes arrived
+        processor.process.assert_not_called()
+
+    def test_slow_processor_does_not_block_health_endpoint(self) -> None:
+        """Synchronous processor work must run in a threadpool so /health stays responsive."""
+        processor = MagicMock()
+        processor.content_type = "application/xml; charset=utf-8"
+
+        def slow_process(_body: str) -> tuple[int, str]:
+            time.sleep(0.4)
+            return 200, "<ack/>"
+
+        processor.process.side_effect = slow_process
+        app = build_fastapi_app(
+            processor=processor,
+            endpoint_path="/ingest",
+            max_request_size_bytes=1024,
+            content_adapter_name="xml-raw",
+            validator_type="none",
+            output_format="raw",
+        )
+
+        async def call_asgi(method: str, path: str, body: bytes = b"") -> int:
+            status = 0
+            sent = False
+
+            async def receive() -> dict[str, Any]:
+                nonlocal sent
+                if not sent:
+                    sent = True
+                    return {"type": "http.request", "body": body, "more_body": False}
+                return {"type": "http.disconnect"}
+
+            async def send(message: Message) -> None:
+                nonlocal status
+                if message["type"] == "http.response.start":
+                    status = message["status"]
+
+            scope: dict[str, Any] = {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": method,
+                "scheme": "http",
+                "path": path,
+                "raw_path": path.encode(),
+                "query_string": b"",
+                "headers": [],
+            }
+            await app(scope, receive, send)
+            return status
+
+        async def run() -> tuple[int, int, float]:
+            t0 = time.perf_counter()
+
+            async def probe_health() -> tuple[int, float]:
+                await asyncio.sleep(0.05)
+                code = await call_asgi("GET", "/health")
+                return code, time.perf_counter() - t0
+
+            ingest_code, (health_code, health_elapsed) = await asyncio.gather(
+                call_asgi("POST", "/ingest", b"<Document/>"),
+                probe_health(),
+            )
+            return ingest_code, health_code, health_elapsed
+
+        ingest_code, health_code, health_elapsed = asyncio.run(run())
+        self.assertEqual(ingest_code, 200)
+        self.assertEqual(health_code, 200)
+        self.assertLess(health_elapsed, 0.25)
 
 
 class TestHealthEndpoint(unittest.TestCase):

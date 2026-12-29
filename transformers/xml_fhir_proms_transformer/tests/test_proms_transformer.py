@@ -29,12 +29,10 @@ from tests.wpas_messages import (
     OUTPATIENT_MESSAGE,
     PREOP_AS_MESSAGE,
     PREOP_MESSAGE,
-    PREREAD_MESSAGE,
     REFERRAL_MESSAGE,
     RESCHEDULE_MESSAGE,
     SURGERY_MESSAGE,
-    SURGERY_PERF_MESSAGE,
-    SURGERY_PROC_MESSAGE,
+    TOCOMEIN_MESSAGE,
     UNROUTABLE_MESSAGE,
 )
 from xml_fhir_proms_transformer import fhir_constants as fc
@@ -79,42 +77,43 @@ class TestMessageTypeRouting(unittest.TestCase):
     def test_routes_all_wpas_event_codes(self) -> None:
         for event_code, expected_name in (
             ("REFERRAL", "REFERRAL"),
-            ("SURGERY", "PROCEDURE_PERFORMED"),  # legacy fallback
-            ("SURGERY-PROC", "PROCEDURE_PERFORMED"),
-            ("SURGERY-PERF", "SURGERY_PERFORMED"),
-            ("SURGERY-DN", "DISCHARGE"),
+            ("SURGERY", "SURGERY_PERFORMED"),
+            ("DISCHARGE", "DISCHARGE"),
             ("PREOP", "APPOINTMENT_SCHEDULED"),  # legacy fallback
             ("PREOP-AS", "APPOINTMENT_SCHEDULED"),
             ("PREOP-VIS", "OUTPATIENT_VISIT"),
             ("PREOP-AR", "APPOINTMENT_RESCHEDULE"),
             ("INPATIENT", "INPATIENT_ADMISSION"),
             ("CANCELLED", "APPOINTMENT_CANCELLED"),
-            ("PREREAD", "PREADMISSION"),
+            ("TOCOMEIN", "PREADMISSION"),
         ):
             with self.subTest(event_code=event_code):
                 mt = resolve_message_type(event_code, "PromsEventRequest")
                 self.assertEqual(mt.name, expected_name)
+
+    def test_retired_placeholder_codes_are_not_routed(self) -> None:
+        for event_code in ("SURGERY-PROC", "SURGERY-PERF", "PREREAD", "SURGERY-DN"):
+            with self.subTest(event_code=event_code), self.assertRaises(ValueError):
+                resolve_message_type(event_code, "PromsEventRequest")
 
     def test_explicit_event_code_field_overrides_root_tag(self) -> None:
         # SURGERY routed even though root element is <WpasMessage>
         bundle = build(EXPLICIT_EVENT_CODE_MESSAGE)
         self.assertEqual(bundle.type, "message")
         header = resource_at(bundle, 0)
-        self.assertEqual(header.eventCoding.code, "SURGERY")
+        self.assertEqual(header.eventCoding.code, "procedure")
 
     def test_legacy_message_type_field_accepted_as_fallback(self) -> None:
         bundle = build(LEGACY_MESSAGE_TYPE_MESSAGE)
         header = resource_at(bundle, 0)
         self.assertEqual(header.eventCoding.code, "referral")
 
-    def test_legacy_message_type_surgery_preserves_raw_code(self) -> None:
-        # Regression test: a legacy payload routed via <MESSAGE_TYPE>SURGERY</MESSAGE_TYPE>
-        # (no <eventCode> field) must still route to PROCEDURE_PERFORMED, but
-        # eventCoding.code must preserve the supplied "SURGERY" value rather than
-        # being silently rewritten to the canonical "SURGERY-PROC" placeholder code.
+    def test_legacy_message_type_surgery_routes_to_surgery_bundle(self) -> None:
+        # A payload routed via <MESSAGE_TYPE>SURGERY</MESSAGE_TYPE> (no <eventCode>)
+        # still builds the IG Surgery bundle with the IG event code.
         bundle = build(LEGACY_MESSAGE_TYPE_SURGERY_MESSAGE)
         header = resource_at(bundle, 0)
-        self.assertEqual(header.eventCoding.code, "SURGERY")
+        self.assertEqual(header.eventCoding.code, "procedure")
         types = [e.resource.get_resource_type() for e in bundle.entry]
         self.assertIn("Procedure", types)
 
@@ -155,22 +154,27 @@ class TestBundleEnvelope(unittest.TestCase):
     def test_referral_bundle_declares_ig_message_bundle_profile(self) -> None:
         self.assertEqual(build(REFERRAL_MESSAGE).meta.profile, [fc.WPAS_IG_MESSAGE_BUNDLE_PROFILE])
 
-    def test_non_referral_bundle_has_no_profile(self) -> None:
-        self.assertIsNone(build(SURGERY_MESSAGE).meta)
+    def test_surgery_bundle_declares_ig_message_bundle_profile(self) -> None:
+        self.assertEqual(build(SURGERY_MESSAGE).meta.profile, [fc.WPAS_IG_MESSAGE_BUNDLE_PROFILE])
+
+    def test_inpatient_bundle_declares_ig_message_bundle_profile(self) -> None:
+        self.assertEqual(build(INPATIENT_MESSAGE).meta.profile, [fc.WPAS_IG_MESSAGE_BUNDLE_PROFILE])
+
+    def test_non_ig_bundle_has_no_profile(self) -> None:
+        self.assertIsNone(build(OUTPATIENT_MESSAGE).meta)
 
     def test_surgery_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(SURGERY_MESSAGE).entry]
-        self.assertEqual(
-            types,
-            ["MessageHeader", "Patient", "Procedure", "Practitioner", "Organization", "Location"],
-        )
+        self.assertEqual(types, ["MessageHeader", "Patient", "Procedure", "Practitioner"])
 
-    def test_surgery_proc_entry_order_matches_spec(self) -> None:
-        types = [e.resource.get_resource_type() for e in build(SURGERY_PROC_MESSAGE).entry]
-        self.assertEqual(
-            types,
-            ["MessageHeader", "Patient", "Procedure", "Practitioner", "Organization", "Location"],
+    def test_surgery_omits_practitioner_without_consultant_details(self) -> None:
+        message = SURGERY_MESSAGE.replace("<consultant_code>JONMG</consultant_code>", "").replace(
+            "<clinicianName>Morgan, James</clinicianName>", ""
         )
+        bundle = build(message)
+        types = [e.resource.get_resource_type() for e in bundle.entry]
+        self.assertEqual(types, ["MessageHeader", "Patient", "Procedure"])
+        self.assertIsNone(resource_at(bundle, 2).performer)
 
     def test_preop_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(PREOP_MESSAGE).entry]
@@ -188,38 +192,19 @@ class TestBundleEnvelope(unittest.TestCase):
 
     def test_inpatient_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(INPATIENT_MESSAGE).entry]
-        self.assertEqual(
-            types,
-            ["MessageHeader", "Patient", "Encounter", "Practitioner", "Organization", "Location"],
-        )
+        self.assertEqual(types, ["MessageHeader", "Patient", "Encounter"])
 
     def test_cancelled_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(CANCELLED_MESSAGE).entry]
-        self.assertEqual(
-            types,
-            ["MessageHeader", "Patient", "Appointment", "Practitioner", "Organization", "Location"],
-        )
+        self.assertEqual(types, ["MessageHeader", "Patient", "Appointment", "Practitioner"])
 
-    def test_preread_entry_order_matches_spec(self) -> None:
-        types = [e.resource.get_resource_type() for e in build(PREREAD_MESSAGE).entry]
-        self.assertEqual(
-            types,
-            ["MessageHeader", "Patient", "Encounter", "Practitioner", "Organization", "Location"],
-        )
-
-    def test_surgery_performed_entry_order_matches_spec(self) -> None:
-        types = [e.resource.get_resource_type() for e in build(SURGERY_PERF_MESSAGE).entry]
-        self.assertEqual(
-            types,
-            ["MessageHeader", "Patient", "Procedure", "Practitioner", "Organization", "Location"],
-        )
+    def test_tocomein_entry_order_matches_spec(self) -> None:
+        types = [e.resource.get_resource_type() for e in build(TOCOMEIN_MESSAGE).entry]
+        self.assertEqual(types, ["MessageHeader", "Patient", "Encounter"])
 
     def test_discharge_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(DISCHARGE_MESSAGE).entry]
-        self.assertEqual(
-            types,
-            ["MessageHeader", "Patient", "Encounter", "Practitioner", "Organization", "Location"],
-        )
+        self.assertEqual(types, ["MessageHeader", "Patient", "Encounter"])
 
     def test_outpatient_visit_entry_order_matches_spec(self) -> None:
         types = [e.resource.get_resource_type() for e in build(OUTPATIENT_MESSAGE).entry]
@@ -236,17 +221,26 @@ class TestBundleEnvelope(unittest.TestCase):
         )
 
     def test_every_entry_has_urn_uuid_full_url_matching_its_resource_id(self) -> None:
-        for name, xml in (("REFERRAL", REFERRAL_MESSAGE), ("SURGERY", SURGERY_MESSAGE)):
+        for name, xml in (
+            ("REFERRAL", REFERRAL_MESSAGE),
+            ("SURGERY", SURGERY_MESSAGE),
+            ("INPATIENT", INPATIENT_MESSAGE),
+        ):
             bundle = build(xml)
             for i, entry in enumerate(bundle.entry):
                 with self.subTest(message=name, index=i):
                     self.assertEqual(entry.fullUrl, f"urn:uuid:{entry.resource.id}")
 
     def test_every_resource_carries_a_profile(self) -> None:
-        bundle = build(REFERRAL_MESSAGE)
-        for i, entry in enumerate(bundle.entry):
-            with self.subTest(index=i):
-                self.assertTrue(entry.resource.meta.profile)
+        for name, xml in (
+            ("REFERRAL", REFERRAL_MESSAGE),
+            ("SURGERY", SURGERY_MESSAGE),
+            ("INPATIENT", INPATIENT_MESSAGE),
+        ):
+            bundle = build(xml)
+            for i, entry in enumerate(bundle.entry):
+                with self.subTest(message=name, index=i):
+                    self.assertTrue(entry.resource.meta.profile)
 
     def test_resource_ids_are_unique(self) -> None:
         bundle = build(REFERRAL_MESSAGE)
@@ -262,30 +256,48 @@ class TestMessageHeader(unittest.TestCase):
         self.assertEqual(header.eventCoding.code, "referral")
         self.assertIsNone(header.definition)
 
-    def test_non_referral_header_keeps_definition_and_legacy_system(self) -> None:
-        header = resource_at(build(SURGERY_MESSAGE), 0)
+    def test_non_ig_header_keeps_definition_and_legacy_system(self) -> None:
+        header = resource_at(build(OUTPATIENT_MESSAGE), 0)
         self.assertEqual(header.eventCoding.system, fc.WPAS_EVENT_SYSTEM)
         self.assertTrue(header.definition)
 
-    def test_surgery_event_coding(self) -> None:
-        header = resource_at(build(SURGERY_MESSAGE), 0)
-        self.assertEqual(header.eventCoding.code, "SURGERY")
+    def test_inpatient_event_coding_uses_ig_encounter_code(self) -> None:
+        header = resource_at(build(INPATIENT_MESSAGE), 0)
+        self.assertEqual(header.meta.profile, [fc.WPAS_IG_MESSAGE_HEADER_PROFILE])
+        self.assertEqual(header.eventCoding.system, fc.WPAS_IG_EVENT_SYSTEM)
+        self.assertEqual(header.eventCoding.code, "encounter")
+        self.assertEqual(header.eventCoding.display, "Encounter")
+        self.assertIsNone(header.definition)
+        self.assertIsNone(header.sender)
 
-    def test_surgery_proc_event_coding(self) -> None:
-        header = resource_at(build(SURGERY_PROC_MESSAGE), 0)
-        self.assertEqual(header.eventCoding.code, "SURGERY-PROC")
+    def test_inpatient_focus_is_patient_and_encounter(self) -> None:
+        bundle = build(INPATIENT_MESSAGE)
+        focus = [ref.reference for ref in resource_at(bundle, 0).focus]
+        self.assertEqual(focus, [f"urn:uuid:{resource_at(bundle, i).id}" for i in (1, 2)])
+
+    def test_surgery_event_coding_uses_ig_procedure_code(self) -> None:
+        header = resource_at(build(SURGERY_MESSAGE), 0)
+        self.assertEqual(header.meta.profile, [fc.WPAS_IG_MESSAGE_HEADER_PROFILE])
+        self.assertEqual(header.eventCoding.system, fc.WPAS_IG_EVENT_SYSTEM)
+        self.assertEqual(header.eventCoding.code, "procedure")
+        self.assertEqual(header.eventCoding.display, "Procedure")
+        self.assertIsNone(header.definition)
+
+    def test_surgery_header_has_no_sender(self) -> None:
+        # The Surgery bundle carries no Organization for the sender to reference.
+        self.assertIsNone(resource_at(build(SURGERY_MESSAGE), 0).sender)
 
     def test_preop_as_event_coding(self) -> None:
         header = resource_at(build(PREOP_AS_MESSAGE), 0)
         self.assertEqual(header.eventCoding.code, "PREOP-AS")
 
-    def test_surgery_performed_event_coding(self) -> None:
-        header = resource_at(build(SURGERY_PERF_MESSAGE), 0)
-        self.assertEqual(header.eventCoding.code, "SURGERY-PERF")
-
-    def test_discharge_event_coding(self) -> None:
+    def test_discharge_event_coding_uses_ig_encounter_code(self) -> None:
         header = resource_at(build(DISCHARGE_MESSAGE), 0)
-        self.assertEqual(header.eventCoding.code, "SURGERY-DN")
+        self.assertEqual(header.meta.profile, [fc.WPAS_IG_MESSAGE_HEADER_PROFILE])
+        self.assertEqual(header.eventCoding.system, fc.WPAS_IG_EVENT_SYSTEM)
+        self.assertEqual(header.eventCoding.code, "encounter")
+        self.assertIsNone(header.definition)
+        self.assertIsNone(header.sender)
 
     def test_outpatient_visit_event_coding(self) -> None:
         header = resource_at(build(OUTPATIENT_MESSAGE), 0)
@@ -334,26 +346,19 @@ class TestMessageHeader(unittest.TestCase):
             [f.type for f in header.focus], ["Patient", "ServiceRequest", "Practitioner", "PractitionerRole"]
         )
 
-    def test_surgery_focus_includes_procedure(self) -> None:
+    def test_surgery_focus_is_patient_and_procedure(self) -> None:
         bundle = build(SURGERY_MESSAGE)
         header = resource_at(bundle, 0)
-        procedure = resource_at(bundle, 2)
-        focus_refs = [f.reference for f in header.focus]
-        self.assertIn(f"urn:uuid:{procedure.id}", focus_refs)
+        self.assertEqual(
+            [f.reference for f in header.focus],
+            [f"urn:uuid:{resource_at(bundle, 1).id}", f"urn:uuid:{resource_at(bundle, 2).id}"],
+        )
+        self.assertEqual([f.type for f in header.focus], ["Patient", "Procedure"])
 
-    def test_surgery_performed_focus_includes_procedure(self) -> None:
-        bundle = build(SURGERY_PERF_MESSAGE)
-        header = resource_at(bundle, 0)
-        procedure = resource_at(bundle, 2)
-        focus_refs = [f.reference for f in header.focus]
-        self.assertIn(f"urn:uuid:{procedure.id}", focus_refs)
-
-    def test_discharge_focus_includes_encounter(self) -> None:
+    def test_discharge_focus_is_patient_and_encounter(self) -> None:
         bundle = build(DISCHARGE_MESSAGE)
-        header = resource_at(bundle, 0)
-        encounter = resource_at(bundle, 2)
-        focus_refs = [f.reference for f in header.focus]
-        self.assertIn(f"urn:uuid:{encounter.id}", focus_refs)
+        focus = [ref.reference for ref in resource_at(bundle, 0).focus]
+        self.assertEqual(focus, [f"urn:uuid:{resource_at(bundle, i).id}" for i in (1, 2)])
 
     def test_outpatient_visit_focus_includes_encounter(self) -> None:
         bundle = build(OUTPATIENT_MESSAGE)
@@ -578,20 +583,51 @@ class TestPractitionerRole(unittest.TestCase):
 
 
 class TestPractitioner(unittest.TestCase):
-    def test_referrer_uses_board_specific_referrer_code_system_and_name(self) -> None:
+    GP_CODE_TAG = "<referrer_code>G7654321</referrer_code>"
+
+    @staticmethod
+    def with_referrer_code(code: str, message: str = REFERRAL_MESSAGE) -> str:
+        return message.replace(TestPractitioner.GP_CODE_TAG, f"<referrer_code>{code}</referrer_code>")
+
+    def test_gp_national_code_referrer_uses_gmp_number_and_name(self) -> None:
         practitioner = resource_at(build(REFERRAL_MESSAGE), 3)
         self.assertEqual(practitioner.meta.profile, [fc.WPAS_IG_PRACTITIONER_PROFILE])
-        self.assertEqual(
-            {i.system: i.value for i in practitioner.identifier},
-            {"https://fhir.hduhb.nhs.wales/Id/wpas-referrer-code": "G7654321"},
-        )
+        self.assertEqual({i.system: i.value for i in practitioner.identifier}, {fc.GMP_NUMBER_SYSTEM: "G7654321"})
         # The name is kept as free text, not parsed into parts
         self.assertEqual(practitioner.name[0].text, "ARDERN-JONES L")
         self.assertIsNone(practitioner.name[0].family)
 
-    def test_referrer_identifier_omitted_for_unknown_board_but_name_kept(self) -> None:
+    def test_gp_national_code_is_trimmed(self) -> None:
+        practitioner = resource_at(build(self.with_referrer_code("  G7654321 ")), 3)
+        self.assertEqual({i.system: i.value for i in practitioner.identifier}, {fc.GMP_NUMBER_SYSTEM: "G7654321"})
+
+    def test_gp_national_code_kept_for_unknown_board(self) -> None:
+        # gmp-number is national, so it does not need the sending Health Board.
         message = REFERRAL_MESSAGE.replace("<system_id>149</system_id>", "<system_id>999</system_id>")
         practitioner = resource_at(build(message), 3)
+        self.assertEqual({i.system: i.value for i in practitioner.identifier}, {fc.GMP_NUMBER_SYSTEM: "G7654321"})
+
+    def test_other_referrer_codes_keep_board_specific_referrer_code_system(self) -> None:
+        # P-codes and anything not exactly G + 7 digits stay on the board's system until
+        # Promptly and WPAS agree otherwise (DHCW decision, 23 Dec 2026).
+        for code in ("P0000152", "g7654321", "G765432", "G76543210", "G765432A", "X7654321"):
+            with self.subTest(code=code):
+                practitioner = resource_at(build(self.with_referrer_code(code)), 3)
+                self.assertEqual(
+                    {i.system: i.value for i in practitioner.identifier},
+                    {"https://fhir.hduhb.nhs.wales/Id/wpas-referrer-code": code},
+                )
+
+    def test_other_referrer_code_omitted_for_unknown_board_but_name_kept(self) -> None:
+        message = self.with_referrer_code("P0000152").replace(
+            "<system_id>149</system_id>", "<system_id>999</system_id>"
+        )
+        practitioner = resource_at(build(message), 3)
+        self.assertIsNone(practitioner.identifier)
+        self.assertEqual(practitioner.name[0].text, "ARDERN-JONES L")
+
+    def test_referrer_without_code_keeps_name_only(self) -> None:
+        practitioner = resource_at(build(REFERRAL_MESSAGE.replace(self.GP_CODE_TAG, "")), 3)
         self.assertIsNone(practitioner.identifier)
         self.assertEqual(practitioner.name[0].text, "ARDERN-JONES L")
 
@@ -612,11 +648,17 @@ class TestPractitioner(unittest.TestCase):
         )
 
     def test_betsi_uses_central_pas_identifier_for_referrer_and_consultant(self) -> None:
-        message = REFERRAL_MESSAGE.replace("<system_id>149</system_id>", "<system_id>109</system_id>")
+        message = self.with_referrer_code("P0000152").replace(
+            "<system_id>149</system_id>", "<system_id>109</system_id>"
+        )
         bundle = build(message)
         expected = "https://fhir.bcuhb.nhs.wales/Id/central-pas-identifier"
         self.assertEqual(resource_at(bundle, 3).identifier[0].system, expected)
         self.assertEqual(resource_at(bundle, 5).identifier[0].system, expected)
+
+    def test_betsi_gp_national_code_referrer_uses_gmp_number(self) -> None:
+        message = REFERRAL_MESSAGE.replace("<system_id>149</system_id>", "<system_id>109</system_id>")
+        self.assertEqual(resource_at(build(message), 3).identifier[0].system, fc.GMP_NUMBER_SYSTEM)
 
     def test_consultant_identifier_omitted_for_unknown_board_but_name_kept(self) -> None:
         message = REFERRAL_MESSAGE.replace("<system_id>149</system_id>", "<system_id>999</system_id>")
@@ -625,7 +667,7 @@ class TestPractitioner(unittest.TestCase):
         self.assertEqual(practitioner.name[0].text, "Jones, Hannah")
 
     def test_practitioners_resolve_board_from_hbcode_when_system_id_absent(self) -> None:
-        message = REFERRAL_MESSAGE.replace("<system_id>149</system_id>", "").replace(
+        message = self.with_referrer_code("P0000152").replace("<system_id>149</system_id>", "").replace(
             "<hbCode>X98</hbCode>", "<hbCode>149</hbCode>"
         )
         bundle = build(message)
@@ -636,10 +678,13 @@ class TestPractitioner(unittest.TestCase):
             resource_at(bundle, 5).identifier[0].system, "https://fhir.hduhb.nhs.wales/Id/wpas-consultant-code"
         )
 
-    def test_surgery_uses_consultant_code_and_clinician_name(self) -> None:
+    def test_surgery_consultant_uses_health_board_system_and_ig_profile(self) -> None:
         practitioner = resource_at(build(SURGERY_MESSAGE), 3)
+        self.assertEqual(practitioner.meta.profile, [fc.WPAS_IG_PRACTITIONER_PROFILE])
         self.assertEqual(len(practitioner.identifier), 1)
-        self.assertEqual(practitioner.identifier[0].system, fc.WPAS_PRACTITIONER_SYSTEM)
+        self.assertEqual(
+            practitioner.identifier[0].system, "https://fhir.hduhb.nhs.wales/Id/wpas-consultant-code"
+        )
         self.assertEqual(practitioner.identifier[0].value, "JONMG")
         self.assertEqual(practitioner.name[0].text, "Morgan, James")
 
@@ -722,15 +767,45 @@ class TestLocation(unittest.TestCase):
 
 
 class TestProcedure(unittest.TestCase):
-    def test_status_is_completed(self) -> None:
+    def test_profile_and_status_completed(self) -> None:
         procedure = resource_at(build(SURGERY_MESSAGE), 2)
-        self.assertEqual(procedure.meta.profile, [fc.PROCEDURE_PROFILE])
+        self.assertEqual(procedure.meta.profile, [fc.WPAS_IG_PROCEDURE_PROFILE])
         self.assertEqual(procedure.status, "completed")
 
-    def test_surgery_performed_status_is_completed(self) -> None:
-        procedure = resource_at(build(SURGERY_PERF_MESSAGE), 2)
-        self.assertEqual(procedure.status, "completed")
+    def test_identifier_is_activity_note_key_under_ig_system(self) -> None:
+        procedure = resource_at(build(SURGERY_MESSAGE), 2)
+        self.assertEqual(len(procedure.identifier), 1)
+        self.assertEqual(procedure.identifier[0].system, fc.WPAS_IG_PROCEDURE_IDENTIFIER_SYSTEM)
+        self.assertEqual(procedure.identifier[0].value, "31689171")
 
+    def test_missing_or_blank_activity_note_key_is_rejected(self) -> None:
+        for replacement in ("", "<activityNotekey>   </activityNotekey>"):
+            with self.subTest(replacement=replacement):
+                message = SURGERY_MESSAGE.replace("<activityNotekey>31689171</activityNotekey>", replacement)
+                with self.assertRaisesRegex(ValueError, "activityNotekey"):
+                    build(message)
+
+    def test_code_is_event_pathway_under_pathway_system(self) -> None:
+        coding = resource_at(build(SURGERY_MESSAGE), 2).code.coding
+        self.assertEqual(len(coding), 1)
+        self.assertEqual(coding[0].system, fc.WPAS_IG_PATHWAY_SYSTEM)
+        self.assertEqual(coding[0].code, "ORTHO")
+
+    def test_performer_is_consultant_practitioner(self) -> None:
+        bundle = build(SURGERY_MESSAGE)
+        procedure = resource_at(bundle, 2)
+        practitioner = resource_at(bundle, 3)
+        self.assertEqual(len(procedure.performer), 1)
+        self.assertEqual(procedure.performer[0].actor.reference, f"urn:uuid:{practitioner.id}")
+        self.assertEqual(procedure.performer[0].actor.type, "Practitioner")
+
+    def test_performed_is_not_sent(self) -> None:
+        # WPAS has yet to add the surgery date; the appointment date must not stand in for it.
+        message = SURGERY_MESSAGE.replace(
+            "</PromsEventRequest>",
+            "<appointmentDate>2024-07-20</appointmentDate><appointmentTime>09:30</appointmentTime></PromsEventRequest>",
+        )
+        self.assertIsNone(resource_at(build(message), 2).performedDateTime)
     def test_subject_references_patient(self) -> None:
         bundle = build(SURGERY_MESSAGE)
         procedure = resource_at(bundle, 2)
@@ -749,9 +824,89 @@ class TestAppointment(unittest.TestCase):
         self.assertEqual(appointment.identifier[0].system, fc.APPOINTMENT_IDENTIFIER_SYSTEM)
         self.assertEqual(appointment.identifier[0].value, "ANK-7A22867972")
 
-    def test_cancelled_status_is_cancelled(self) -> None:
-        appointment = resource_at(build(CANCELLED_MESSAGE), 2)
+    def test_cancelled_ig_appointment(self) -> None:
+        bundle = build(CANCELLED_MESSAGE)
+        appointment, practitioner = resource_at(bundle, 2), resource_at(bundle, 3)
+        self.assertEqual(appointment.meta.profile, [fc.WPAS_IG_APPOINTMENT_PROFILE])
         self.assertEqual(appointment.status, "cancelled")
+        self.assertEqual(appointment.identifier[0].system, fc.APPOINTMENT_IDENTIFIER_SYSTEM)
+        self.assertEqual(appointment.identifier[0].value, "ANK-7A22867974")
+        coding = appointment.appointmentType.coding[0]
+        self.assertEqual((coding.system, coding.code), (fc.APPOINTMENT_TYPE_SYSTEM, "ROUTINE"))
+        utc = datetime.timezone.utc
+        self.assertEqual(appointment.start, datetime.datetime(2024, 10, 15, 11, 0, tzinfo=utc))
+        self.assertEqual(appointment.end, datetime.datetime(2024, 10, 15, 11, 30, tzinfo=utc))
+        self.assertEqual(
+            [(p.actor.type, p.status) for p in appointment.participant],
+            [("Patient", "accepted"), ("Practitioner", "accepted")],
+        )
+        self.assertEqual(appointment.participant[1].actor.reference, f"urn:uuid:{practitioner.id}")
+
+    def test_cancelled_ig_header(self) -> None:
+        bundle = build(CANCELLED_MESSAGE)
+        header = resource_at(bundle, 0)
+        self.assertEqual(bundle.meta.profile, [fc.WPAS_IG_MESSAGE_BUNDLE_PROFILE])
+        self.assertEqual(header.meta.profile, [fc.WPAS_IG_MESSAGE_HEADER_PROFILE])
+        self.assertEqual(header.eventCoding.system, fc.WPAS_IG_EVENT_SYSTEM)
+        self.assertEqual(header.eventCoding.code, "appointment")
+        self.assertIsNone(header.definition)
+        self.assertIsNone(header.sender)
+        focus = [ref.reference for ref in header.focus]
+        self.assertEqual(focus, [f"urn:uuid:{resource_at(bundle, i).id}" for i in (1, 2)])
+
+    def test_cancelled_participant_status_ignores_confirm_appt(self) -> None:
+        message = CANCELLED_MESSAGE.replace(
+            "</PromsEventRequest>", "<CONFIRM_APPT>N</CONFIRM_APPT></PromsEventRequest>"
+        )
+        self.assertEqual(resource_at(build(message), 2).participant[0].status, "accepted")
+
+    def test_cancelled_without_consultant_omits_practitioner(self) -> None:
+        message = CANCELLED_MESSAGE.replace("<consultant_code>HANJO</consultant_code>", "").replace(
+            "<clinicianName>Jones, Hannah</clinicianName>", ""
+        )
+        bundle = build(message)
+        self.assertEqual(
+            [e.resource.get_resource_type() for e in bundle.entry], ["MessageHeader", "Patient", "Appointment"]
+        )
+        self.assertEqual([p.actor.type for p in resource_at(bundle, 2).participant], ["Patient"])
+
+    def test_cancelled_without_valid_start_is_rejected(self) -> None:
+        # IG Appointment.start is 1..1; Promptly would reject the bundle, so fail in the transformer.
+        date_tag, time_tag = "<appointmentDate>2024-10-15</appointmentDate>", "<appointmentTime>11:00</appointmentTime>"
+        cases = {
+            "both missing": CANCELLED_MESSAGE.replace(date_tag, "").replace(time_tag, ""),
+            "both blank": CANCELLED_MESSAGE.replace(date_tag, "<appointmentDate> </appointmentDate>").replace(
+                time_tag, "<appointmentTime></appointmentTime>"
+            ),
+            "unparseable": CANCELLED_MESSAGE.replace(date_tag, "<appointmentDate>not-a-date</appointmentDate>"),
+        }
+        for name, message in cases.items():
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(ValueError, "Appointment.start"):
+                    build(message)
+
+    def test_non_ig_appointment_without_start_is_accepted(self) -> None:
+        # Non-IG types (PREOP-AS/AR) keep the old lenient behaviour until they move to the IG.
+        message = PREOP_MESSAGE.replace("<appointmentDate>2024-08-15</appointmentDate>", "").replace(
+            "<appointmentTime>14:00</appointmentTime>", ""
+        )
+        appointment = resource_at(build(message), 2)
+        self.assertIsNone(appointment.start)
+        self.assertIsNone(appointment.end)
+
+    def test_non_ig_appointment_end_is_start_plus_default_duration(self) -> None:
+        appointment = resource_at(build(PREOP_MESSAGE), 2)
+        self.assertEqual(appointment.end - appointment.start, datetime.timedelta(minutes=30))
+
+    def test_cancelled_without_activity_note_key_is_rejected(self) -> None:
+        for replacement in ("", "<activityNotekey>   </activityNotekey>"):
+            with self.subTest(replacement=replacement):
+                message = CANCELLED_MESSAGE.replace("<activityNotekey>ANK-7A22867974</activityNotekey>", replacement)
+                with self.assertRaisesRegex(ValueError, "activityNotekey"):
+                    build(message)
+
+    def test_non_ig_appointment_has_no_appointment_type(self) -> None:
+        self.assertIsNone(resource_at(build(PREOP_AS_MESSAGE), 2).appointmentType)
 
     def test_patient_is_a_participant(self) -> None:
         bundle = build(PREOP_MESSAGE)
@@ -791,35 +946,132 @@ class TestAppointment(unittest.TestCase):
 
 
 class TestEncounter(unittest.TestCase):
-    def test_inpatient_class_is_imp(self) -> None:
+    def test_inpatient_profile_status_and_class(self) -> None:
         encounter = resource_at(build(INPATIENT_MESSAGE), 2)
-        self.assertEqual(encounter.meta.profile, [fc.ENCOUNTER_PROFILE])
+        self.assertEqual(encounter.meta.profile, [fc.WPAS_IG_ENCOUNTER_PROFILE])
         self.assertEqual(encounter.status, "in-progress")
+        self.assertEqual(encounter.class_fhir.system, fc.ENCOUNTER_CLASS_SYSTEM)
+        self.assertEqual(encounter.class_fhir.code, "IMP")
+
+    def test_inpatient_has_no_period(self) -> None:
+        self.assertIsNone(resource_at(build(INPATIENT_MESSAGE), 2).period)
+
+    def test_non_ig_encounter_keeps_uk_core_profile(self) -> None:
+        self.assertEqual(resource_at(build(OUTPATIENT_MESSAGE), 2).meta.profile, [fc.ENCOUNTER_PROFILE])
 
     def test_identifier_from_activity_note_key(self) -> None:
         encounter = resource_at(build(INPATIENT_MESSAGE), 2)
+        self.assertEqual(len(encounter.identifier), 1)
         self.assertEqual(encounter.identifier[0].system, fc.ENCOUNTER_IDENTIFIER_SYSTEM)
         self.assertEqual(encounter.identifier[0].value, "ANK-7A22867973")
 
-    def test_preread_class_is_prenc(self) -> None:
-        encounter = resource_at(build(PREREAD_MESSAGE), 2)
+    def test_inpatient_missing_or_blank_activity_note_key_is_rejected(self) -> None:
+        for replacement in ("", "<activityNotekey>   </activityNotekey>"):
+            with self.subTest(replacement=replacement):
+                message = INPATIENT_MESSAGE.replace("<activityNotekey>ANK-7A22867973</activityNotekey>", replacement)
+                with self.assertRaisesRegex(ValueError, "activityNotekey"):
+                    build(message)
+
+    def test_non_ig_encounter_without_activity_note_key_is_accepted(self) -> None:
+        message = OUTPATIENT_MESSAGE.replace("<activityNotekey>", "<unused>").replace("</activityNotekey>", "</unused>")
+        self.assertIsNone(resource_at(build(message), 2).identifier)
+
+    def test_tocomein_profile_status_and_class(self) -> None:
+        encounter = resource_at(build(TOCOMEIN_MESSAGE), 2)
+        self.assertEqual(encounter.meta.profile, [fc.WPAS_IG_ENCOUNTER_PROFILE])
         self.assertEqual(encounter.status, "planned")
+        self.assertEqual(encounter.class_fhir.system, fc.ENCOUNTER_CLASS_SYSTEM)
+        self.assertEqual(encounter.class_fhir.code, "PRENC")
+        self.assertEqual(encounter.class_fhir.display, "pre-admission")
+        self.assertIsNone(encounter.period)
+
+    def test_tocomein_identifier_and_ig_header(self) -> None:
+        bundle = build(TOCOMEIN_MESSAGE)
+        header, encounter = resource_at(bundle, 0), resource_at(bundle, 2)
+        self.assertEqual(encounter.identifier[0].system, fc.ENCOUNTER_IDENTIFIER_SYSTEM)
+        self.assertEqual(encounter.identifier[0].value, "ANK-7A22867975")
+        self.assertEqual(header.eventCoding.system, fc.WPAS_IG_EVENT_SYSTEM)
+        self.assertEqual(header.eventCoding.code, "encounter")
+        self.assertIsNone(header.definition)
+        focus = [ref.reference for ref in header.focus]
+        self.assertEqual(focus, [f"urn:uuid:{resource_at(bundle, i).id}" for i in (1, 2)])
+
+    def test_tocomein_without_activity_note_key_is_rejected(self) -> None:
+        message = TOCOMEIN_MESSAGE.replace("<activityNotekey>ANK-7A22867975</activityNotekey>", "")
+        with self.assertRaisesRegex(ValueError, "activityNotekey"):
+            build(message)
 
     def test_outpatient_visit_status_is_finished(self) -> None:
         encounter = resource_at(build(OUTPATIENT_MESSAGE), 2)
         self.assertEqual(encounter.status, "finished")
         self.assertEqual(encounter.class_fhir.code, fc.ENCOUNTER_CLASS_AMBULATORY_CODE)
 
-    def test_discharge_status_is_finished(self) -> None:
+    def test_discharge_profile_status_and_class(self) -> None:
         encounter = resource_at(build(DISCHARGE_MESSAGE), 2)
+        self.assertEqual(encounter.meta.profile, [fc.WPAS_IG_ENCOUNTER_PROFILE])
         self.assertEqual(encounter.status, "finished")
-        self.assertEqual(encounter.class_fhir.code, fc.ENCOUNTER_CLASS_DISCHARGE_CODE)
+        self.assertEqual(encounter.class_fhir.system, fc.ENCOUNTER_CLASS_SYSTEM)
+        self.assertEqual(encounter.class_fhir.code, "IMP")
+        self.assertEqual(encounter.class_fhir.display, "inpatient encounter")
+        self.assertEqual(encounter.identifier[0].system, fc.ENCOUNTER_IDENTIFIER_SYSTEM)
+        self.assertEqual(encounter.identifier[0].value, "ANK-7A22867982")
+        self.assertIsNone(encounter.period)
+        self.assertIsNone(encounter.hospitalization)
+
+    def test_discharge_without_activity_note_key_is_rejected(self) -> None:
+        message = DISCHARGE_MESSAGE.replace("<activityNotekey>ANK-7A22867982</activityNotekey>", "")
+        with self.assertRaisesRegex(ValueError, "activityNotekey"):
+            build(message)
 
     def test_subject_references_patient(self) -> None:
         bundle = build(INPATIENT_MESSAGE)
         encounter = resource_at(bundle, 2)
         patient = resource_at(bundle, 1)
         self.assertEqual(encounter.subject.reference, f"urn:uuid:{patient.id}")
+
+
+class TestBasedOn(unittest.TestCase):
+    # Every IG event bundle links back to its referral by the WPAS pathway ID
+    # (Promptly, 17 and 22 December 2026). The resource sits at entry 2 in each.
+    IG_EVENTS = {
+        "SURGERY": (SURGERY_MESSAGE, "7A22867971"),
+        "INPATIENT": (INPATIENT_MESSAGE, "7A22867973"),
+        "CANCELLED": (CANCELLED_MESSAGE, "7A22867974"),
+        "TOCOMEIN": (TOCOMEIN_MESSAGE, "7A22867975"),
+        "DISCHARGE": (DISCHARGE_MESSAGE, "7A22867982"),
+    }
+
+    def test_ig_events_are_based_on_the_referral_pathway(self) -> None:
+        for code, (message, pathway) in self.IG_EVENTS.items():
+            with self.subTest(code=code):
+                based_on = resource_at(build(message), 2).basedOn
+                self.assertEqual(len(based_on), 1)
+                self.assertIsNone(based_on[0].reference)
+                self.assertEqual(
+                    (based_on[0].identifier.system, based_on[0].identifier.value),
+                    (fc.WPAS_IG_SERVICE_REQUEST_IDENTIFIER_SYSTEM, pathway),
+                )
+
+    def test_based_on_matches_the_referral_service_request_identifier(self) -> None:
+        referral = resource_at(build(REFERRAL_MESSAGE), 2)
+        event = SURGERY_MESSAGE.replace("<pathway>7A22867971</pathway>", "<pathway>7A22867970</pathway>")
+        based_on = resource_at(build(event), 2).basedOn[0].identifier
+        self.assertEqual(
+            (based_on.system, based_on.value), (referral.identifier[0].system, referral.identifier[0].value)
+        )
+
+    def test_based_on_omitted_when_pathway_missing_or_blank(self) -> None:
+        # basedOn is 0..* in the IG, so the bundle is still built without it.
+        for code, (message, pathway) in self.IG_EVENTS.items():
+            for replacement in ("", "<pathway>   </pathway>"):
+                with self.subTest(code=code, replacement=replacement):
+                    bundle = build(message.replace(f"<pathway>{pathway}</pathway>", replacement))
+                    self.assertIsNone(resource_at(bundle, 2).basedOn)
+
+    def test_non_ig_events_have_no_based_on(self) -> None:
+        for message in (PREOP_AS_MESSAGE, OUTPATIENT_MESSAGE):
+            with self.subTest(message=message[:80]):
+                self.assertIsNone(resource_at(build(message), 2).basedOn)
 
 
 class TestParsingRobustness(unittest.TestCase):

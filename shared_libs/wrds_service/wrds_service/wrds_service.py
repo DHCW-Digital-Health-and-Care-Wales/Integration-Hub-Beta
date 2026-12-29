@@ -162,12 +162,16 @@ class WRDSService:
 
         Returns:
             The ToCode value for the row matching FromCode == from_code and type == reference_type
-            (attribute names compared case-insensitively), or "" if no such row exists — the same
-            outcome as a matching row with an empty ToCode value.
+            (attribute names and type values compared case-insensitively), or "" if no such row
+            exists — the same outcome as a matching row with an empty ToCode value.
         """
+        reference_type_ci = reference_type.casefold()
         for row in rows:
             row_ci = {name.casefold(): value for name, value in row.items()}
-            if row_ci.get("fromcode") == from_code and row_ci.get("type") == reference_type:
+            if (
+                row_ci.get("fromcode") == from_code
+                and (row_ci.get("type") or "").casefold() == reference_type_ci
+            ):
                 return row_ci.get("tocode") or ""
         return ""
 

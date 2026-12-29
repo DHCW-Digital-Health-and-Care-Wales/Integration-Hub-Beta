@@ -18,7 +18,6 @@ PRACTITIONER_PROFILE = "https://fhir.nhs.wales/StructureDefinition/DataStandards
 ORGANIZATION_PROFILE = "https://fhir.nhs.wales/StructureDefinition/DataStandardsWales-Organization"
 LOCATION_PROFILE = "https://fhir.nhs.wales/StructureDefinition/DataStandardsWales-Location"
 ENCOUNTER_PROFILE = "https://fhir.hl7.org.uk/StructureDefinition/UKCore-Encounter"
-PROCEDURE_PROFILE = "https://fhir.hl7.org.uk/StructureDefinition/UKCore-Procedure"
 APPOINTMENT_PROFILE = "https://fhir.hl7.org.uk/StructureDefinition/UKCore-Appointment"
 
 # --- Promptly WPAS Integration IG (REFERRAL bundles) ------------------------
@@ -30,12 +29,18 @@ WPAS_IG_SERVICE_REQUEST_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-serv
 WPAS_IG_PRACTITIONER_ROLE_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-practitionerrole"
 WPAS_IG_PRACTITIONER_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-practitioner"
 WPAS_IG_ORGANIZATION_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-organization"
+WPAS_IG_PROCEDURE_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-procedure"
+WPAS_IG_ENCOUNTER_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-encounter"
+WPAS_IG_APPOINTMENT_PROFILE = f"{WPAS_IG_BASE}/StructureDefinition/wpas-appointment"
 # Code system and identifier URLs use the published IG paths (/CodeSystem/..., /id/...).
 WPAS_IG_EVENT_SYSTEM = f"{WPAS_IG_BASE}/CodeSystem/wpas-event-codes"
 # Pathway, ethnicity and spoken-language URLs are the published paths confirmed by Promptly (28 Oct 2026).
 WPAS_IG_PATHWAY_SYSTEM = f"{WPAS_IG_BASE}/CodeSystem/wpas-proms-pathway"
 WPAS_IG_SERVICE_REQUEST_IDENTIFIER_SYSTEM = f"{WPAS_IG_BASE}/id/wpas-servicerequest"
 WPAS_IG_PRACTITIONER_ROLE_IDENTIFIER_SYSTEM = f"{WPAS_IG_BASE}/id/wpas-practitionerrole"
+WPAS_IG_PROCEDURE_IDENTIFIER_SYSTEM = f"{WPAS_IG_BASE}/id/wpas-procedure"
+# GP national code: the IG's Practitioner gmpNumber slice (Promptly, 22 Dec 2026).
+GMP_NUMBER_SYSTEM = "https://fhir.hl7.org.uk/Id/gmp-number"
 
 # National specialty list; PractitionerRole.specialty is sent only for codes in it.
 PRACTICE_SETTING_SYSTEM = "https://fhir.hl7.org.uk/CodeSystem/UKCore-PracticeSettingCode"
@@ -53,19 +58,24 @@ WPAS_EVENT_DEFINITION_BASE = "https://fhir.promptly.health/wpas/MessageDefinitio
 REFERRAL_EVENT_CODE = "REFERRAL"
 REFERRAL_EVENT_DISPLAY = "Patient Referral"
 
+# IG event code for Procedure Performed and Surgery Performed (both WPAS eventCode SURGERY).
+PROCEDURE_EVENT_CODE = "procedure"
+PROCEDURE_EVENT_DISPLAY = "Procedure"
+
+# IG event code for Pre-admission, Inpatient, Outpatient and Discharge; the
+# Encounter status and class convey which.
+ENCOUNTER_EVENT_CODE = "encounter"
+ENCOUNTER_EVENT_DISPLAY = "Encounter"
+
+# IG event code for Appointment Scheduled and Cancellation; Appointment.status
+# conveys which.
+APPOINTMENT_EVENT_CODE = "appointment"
+APPOINTMENT_EVENT_DISPLAY = "Appointment"
+
 # TEMP: placeholder eventCode values pending WPAS/spec owner confirmation.
-# SURGERY and PREOP were previously ambiguous (each covered 2-3 distinct
-# scenarios per the PROMS Scenarios / WPAS PROMS Mapping spreadsheets). These
-# suffixed codes disambiguate them; see PROMS Scenarios.xlsx "PROMS
-# Message-TEMP" column.
-PROCEDURE_CODE = "SURGERY-PROC"
-PROCEDURE_DISPLAY = "Procedure Performed"
-
-SURGERY_PERFORMED_CODE = "SURGERY-PERF"
-SURGERY_PERFORMED_DISPLAY = "Surgery Performed"
-
-DISCHARGE_CODE = "SURGERY-DN"
-DISCHARGE_DISPLAY = "Discharge Notification"
+# PREOP was previously ambiguous (it covered several distinct scenarios per the
+# PROMS Scenarios / WPAS PROMS Mapping spreadsheets). These suffixed codes
+# disambiguate them; see PROMS Scenarios.xlsx "PROMS Message-TEMP" column.
 
 APPOINTMENT_SCHEDULED_CODE = "PREOP-AS"
 APPOINTMENT_SCHEDULED_DISPLAY = "Appointment Scheduled"
@@ -75,15 +85,6 @@ OUTPATIENT_DISPLAY = "Outpatient Visit"
 
 APPOINTMENT_RESCHEDULE_CODE = "PREOP-AR"
 APPOINTMENT_RESCHEDULE_DISPLAY = "Appointment Reschedule"
-
-INPATIENT_CODE = "INPATIENT"
-INPATIENT_DISPLAY = "Inpatient Admission"
-
-APPOINTMENT_CANCELLED_CODE = "CANCELLED"
-APPOINTMENT_CANCELLED_DISPLAY = "Appointment Cancellation"
-
-PREADMISSION_CODE = "PREREAD"
-PREADMISSION_DISPLAY = "Pre-admission Notification"
 
 # --- MessageHeader destination (Promptly Collect) ---------------------------
 PROMPTLY_COLLECT_DESTINATION_NAME = "FHIR Promptly Collect"
@@ -107,6 +108,11 @@ ENCOUNTER_IDENTIFIER_SYSTEM = (
 APPOINTMENT_IDENTIFIER_SYSTEM = (
     "https://wpas-integration-ig.tools.labs.promptly.health/id/wpas-appointment"
 )
+# Appointment.appointmentType (UKCore-AppointmentReasonCode); hardcoded ROUTINE
+# in the Appointment sheet of WPAS PROMS Mapping - Amy_Questions 2.
+APPOINTMENT_TYPE_SYSTEM = "http://terminology.hl7.org/CodeSystem/v2-0276"
+APPOINTMENT_TYPE_ROUTINE_CODE = "ROUTINE"
+APPOINTMENT_TYPE_ROUTINE_DISPLAY = "Routine appointment - default if not valued"
 
 # --- NHS Number verification -------------------------------------------------
 NHS_NUMBER_VERIFICATION_EXTENSION = (
@@ -132,16 +138,6 @@ ENCOUNTER_CLASS_PREADMISSION_CODE = "PRENC"
 ENCOUNTER_CLASS_PREADMISSION_DISPLAY = "Pre-admission"
 ENCOUNTER_CLASS_AMBULATORY_CODE = "AMB"
 ENCOUNTER_CLASS_AMBULATORY_DISPLAY = "Ambulatory"
-# TEMP: placeholder pending WPAS/spec owner confirmation (WPAS PROMS Mapping -
-# Final.xlsx, Encounter sheet, red/bold additions). The v3 ActCode
-# EncounterClass value set has no dedicated "discharge" code — discharge is
-# not a distinct encounter class, it is the same (e.g. inpatient) encounter
-# reaching status="finished" (optionally with hospitalization.
-# dischargeDisposition, not yet mapped). Reusing the valid IMP code here keeps
-# the bundle terminology-valid; revisit once the spec owner confirms whether
-# discharges should also carry a dischargeDisposition or a different class.
-ENCOUNTER_CLASS_DISCHARGE_CODE = ENCOUNTER_CLASS_INPATIENT_CODE
-ENCOUNTER_CLASS_DISCHARGE_DISPLAY = ENCOUNTER_CLASS_INPATIENT_DISPLAY
 
 # --- Procedure --------------------------------------------------------------
 # Confirmed by the WPAS PROMS Mapping - FHIR Review (By Profile v1-0 - Final)

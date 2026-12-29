@@ -1,0 +1,46 @@
+[project]
+name = "promslens"
+version = "0.1.0"
+description = "Interactive FHIR JSON to WPAS XML reverse-mapping and inspection GUI for PROMS"
+requires-python = ">=3.13"
+dependencies = [
+    "defusedxml==0.7.1",
+    "proms-fhir-transformer",
+]
+
+[dependency-groups]
+dev = [
+    "ruff==0.14.9",
+    "bandit==1.9.2",
+    "mypy==1.18.2",
+    "coverage>=7.6.0",
+]
+bundle = [
+    "pyinstaller>=6.10.0",
+]
+
+[tool.uv.sources]
+proms-fhir-transformer = { path = "../../transformers/xml_fhir_proms_transformer", editable = true }
+
+[tool.bandit.assert_used]
+skips = ["*/test_*.py", "*/*_test.py"]
+
+[tool.coverage.run]
+branch = true
+omit = ["tests/*", ".venv/*"]
+
+[tool.coverage.report]
+skip_empty = true
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "A", "PLC", "PLE", "PLW", "I"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["promslens*"]

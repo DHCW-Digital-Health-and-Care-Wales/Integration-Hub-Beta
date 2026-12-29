@@ -2,7 +2,7 @@ import json
 import logging
 from types import TracebackType
 
-from .message_sender_client import MessageSenderClient
+from .message_sender_client import DEFAULT_WARMUP_TIMEOUT_SECONDS, MessageSenderClient
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +24,13 @@ class MessageStoreClient:
         self.sender_client = sender_client
         self.microservice_id = microservice_id
         self.peer_service = peer_service
+
+    def warmup(self, timeout: float = DEFAULT_WARMUP_TIMEOUT_SECONDS) -> bool:
+        """Eagerly open the underlying Service Bus sender when the message store is enabled."""
+        if self.sender_client is None:
+            logger.debug("Message store is disabled — skipping warm-up.")
+            return False
+        return self.sender_client.warmup(timeout=timeout)
 
     def send_to_store(
         self,

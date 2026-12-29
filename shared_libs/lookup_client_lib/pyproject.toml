@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=84.1.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lookup-client-lib"
+version = "0.1.0"
+description = "Shared HTTP client for NHS Wales Integration Hub lookup_service with optional Entra ID bearer authentication"
+authors = [{name = "DHCW"}]
+requires-python = ">=3.13"
+readme = "README.md"
+license = {text = "MIT"}
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "azure-core>=1.38.0",
+    "azure-identity==1.23.0",
+    "urllib3>=2.8.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["lookup_client_lib*"]
+
+[dependency-groups]
+dev = [
+    "ruff==0.14.9",
+    "bandit==1.9.2",
+    "mypy==1.18.2",
+    "coverage>=7.6.0",
+]
+
+[tool.coverage.run]
+branch = true
+omit = ["tests/*", ".venv/*"]
+
+[tool.coverage.report]
+skip_empty = true
+
+[tool.mypy]
+python_version = "3.13"
+disallow_untyped_defs = true
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E",    # Pycodestyle errors
+    "F",    # Pyflakes errors
+    "W",    # Pycodestyle warnings
+    "A",    # Shadowing of Python built-ins
+    "PLC",  # Pylint convention
+    "PLE",  # Pylint errors
+    "PLW",  # Pylint warnings
+    "I",    # Import sorting
+]
+
+[tool.bandit.assert_used]
+skips = ["*/test_*.py", "*/*_test.py"]

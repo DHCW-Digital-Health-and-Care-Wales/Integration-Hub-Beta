@@ -333,6 +333,7 @@ class TestFlowHealth:
             "chemocare-to-mpi",
             "pims-to-mpi",
             "wds-to-mpi",
+            "wds-to-cdr",
             "mpi-outbound",
             "risp-to-mpi",
         }

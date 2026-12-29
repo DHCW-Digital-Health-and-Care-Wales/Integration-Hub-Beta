@@ -12,6 +12,11 @@
 (function () {
   'use strict';
 
+  function t(key, fallback) {
+    var dict = window.DASHBOARD_I18N;
+    return (dict && typeof dict[key] === 'string' && dict[key]) ? dict[key] : fallback;
+  }
+
   function getThemeColors() {
     if (document.documentElement.getAttribute('data-theme') === 'light') {
       return {
@@ -200,17 +205,18 @@
     function fmtMs(v) { return (v === null || v === undefined) ? '—' : Math.round(v) + ' ms'; }
 
     function tooltipLines(sample) {
+      var locale = document.documentElement.lang === 'cy' ? 'cy-GB' : 'en-GB';
       var lines = [];
-      lines.push(sample.timestamp ? new Date(sample.timestamp * 1000).toLocaleTimeString() : '');
+      lines.push(sample.timestamp ? new Date(sample.timestamp * 1000).toLocaleTimeString(locale) : '');
       if (!sample.success) {
-        lines.push('Failed');
+        lines.push(t('chartFailed', 'Failed'));
       } else if (metric === 'minmax') {
-        lines.push('Min ' + fmtMs(sample.min_latency_ms));
-        lines.push('Max ' + fmtMs(sample.max_latency_ms));
+        lines.push(t('chartMin', 'Min') + ' ' + fmtMs(sample.min_latency_ms));
+        lines.push(t('chartMax', 'Max') + ' ' + fmtMs(sample.max_latency_ms));
       } else if (metric === 'loss') {
-        lines.push('Loss ' + (sample.loss_percent === null || sample.loss_percent === undefined ? '—' : sample.loss_percent + '%'));
+        lines.push(t('chartLoss', 'Loss') + ' ' + (sample.loss_percent === null || sample.loss_percent === undefined ? '—' : sample.loss_percent + '%'));
       } else {
-        lines.push('Avg ' + fmtMs(sample.avg_latency_ms));
+        lines.push(t('chartAvg', 'Avg') + ' ' + fmtMs(sample.avg_latency_ms));
       }
       return lines;
     }

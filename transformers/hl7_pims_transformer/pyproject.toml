@@ -13,6 +13,7 @@ dependencies = [
   "hl7apy==1.3.5",
   "urllib3>=2.8.0",
   "field-utils-lib",
+  "lookup-client-lib",
   "transformer-base-lib",
   "message-bus-lib",
   "health-check-lib",
@@ -38,6 +39,7 @@ skip_empty = true
 
 [tool.uv.sources]
 field-utils-lib = { path = "../../shared_libs/field_utils_lib" }
+lookup-client-lib = { path = "../../shared_libs/lookup_client_lib" }
 transformer-base-lib = { path = "../../shared_libs/transformer_base_lib" }
 message-bus-lib = { path = "../../shared_libs/message_bus_lib" }
 health-check-lib = { path = "../../shared_libs/health_check_lib" }

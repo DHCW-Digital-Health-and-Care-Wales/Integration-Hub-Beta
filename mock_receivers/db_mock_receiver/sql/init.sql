@@ -222,6 +222,9 @@ GO
 -- The mock distinguishes them by whether the 4th argument was supplied and writes to the matching table.
 -- Arguments may be blank when the source message did not map them; all are text and are stored exactly as
 -- received (leading zeroes retained).
+-- Per-call scenario, selected by the NewIdentifier value (@Param2 for NHS_ID_UPDATE, @Param3 for MERGE):
+--   MOCK_ERROR   -> THROW a SQL error, nothing stored                         (sender dead-letters)
+-- Any other value is stored.
 CREATE OR ALTER PROCEDURE dbo.spProcessIdUpdate
     @Param1 VARCHAR(100),
     @Param2 VARCHAR(100),
@@ -230,6 +233,11 @@ CREATE OR ALTER PROCEDURE dbo.spProcessIdUpdate
 AS
 BEGIN
     SET NOCOUNT ON;
+
+    IF (@Param4 IS NULL AND @Param2 = 'MOCK_ERROR') OR (@Param4 IS NOT NULL AND @Param3 = 'MOCK_ERROR')
+    BEGIN
+        THROW 50001, 'Mock SQL error requested by MOCK_ERROR', 1;
+    END;
 
     BEGIN TRY
         IF @Param4 IS NULL
@@ -278,6 +286,9 @@ GO
 -- The real procedure's full definition is not available, so this only stores its three inputs.
 -- Parameter order matches db_sender's execute_update_identifier. Arguments are text and are stored exactly
 -- as received (leading zeroes retained).
+-- Per-call scenario, selected by the NewIdentifier value:
+--   MOCK_ERROR   -> THROW a SQL error, nothing stored                         (sender dead-letters)
+-- Any other value is stored.
 CREATE OR ALTER PROCEDURE dbo.spUpdateIdentifier
     @OldIdentifier                   VARCHAR(100),
     @OldIdentifierAssigningAuthority VARCHAR(50),
@@ -285,6 +296,11 @@ CREATE OR ALTER PROCEDURE dbo.spUpdateIdentifier
 AS
 BEGIN
     SET NOCOUNT ON;
+
+    IF @NewIdentifier = 'MOCK_ERROR'
+    BEGIN
+        THROW 50001, 'Mock SQL error requested by MOCK_ERROR', 1;
+    END;
 
     BEGIN TRY
         INSERT INTO dbo.IdentifierUpdate (OldIdentifier, OldIdentifierAssigningAuthority, NewIdentifier)

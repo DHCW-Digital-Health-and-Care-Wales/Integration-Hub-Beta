@@ -83,12 +83,13 @@ def map_message_header(
     practitioner_uuid: Optional[str] = None,
 ) -> MessageHeader:
     """Build the MessageHeader for the given message type."""
-    is_referral = message_type.name == "REFERRAL"
+    uses_ig = message_type.wpas_ig
     # Same field-name aliases as proms_parser.get_message_type() (the routing
-    # lookup), so eventCoding.code preserves whichever raw routing field the
-    # payload actually supplied - including the legacy MESSAGE_TYPE/messageType
-    # aliases - instead of silently substituting the canonical MessageType
-    # code (e.g. SURGERY-PROC) for legacy payloads that never used <eventCode>.
+    # lookup), so for non-IG bundles eventCoding.code preserves whichever raw
+    # routing field the payload actually supplied - including the legacy
+    # MESSAGE_TYPE/messageType aliases - instead of silently substituting the
+    # canonical MessageType code (e.g. PREOP-AS) for legacy payloads that never
+    # used <eventCode>.
     event_code = message.get(
         "eventCode", "event_code", "EVENT_CODE",
         "MESSAGE_TYPE", "messageType", "MSG_TYPE", "msgType",
@@ -97,17 +98,17 @@ def map_message_header(
     # The WPAS IG defines lowercase event codes and has no MessageDefinition.
     message_header = MessageHeader(
         id=message_header_uuid,
-        meta=profile_meta(WPAS_IG_MESSAGE_HEADER_PROFILE if is_referral else MESSAGE_HEADER_PROFILE),
+        meta=profile_meta(WPAS_IG_MESSAGE_HEADER_PROFILE if uses_ig else MESSAGE_HEADER_PROFILE),
         eventCoding=Coding(
-            system=WPAS_IG_EVENT_SYSTEM if is_referral else WPAS_EVENT_SYSTEM,
-            code=message_type.event_code.lower() if is_referral else event_code,
+            system=WPAS_IG_EVENT_SYSTEM if uses_ig else WPAS_EVENT_SYSTEM,
+            code=message_type.event_code.lower() if uses_ig else event_code,
             display=message_type.event_display,
         ),
         source=_map_source(message),
         destination=[_map_destination()],
     )
 
-    if message_type.definition and not is_referral:
+    if message_type.definition and not uses_ig:
         message_header.definition = message_type.definition
 
     # sender — references the Organization entry to identify the sending HB.

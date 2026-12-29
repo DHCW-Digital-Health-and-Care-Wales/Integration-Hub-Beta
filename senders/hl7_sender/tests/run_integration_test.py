@@ -7,7 +7,7 @@ This script runs the throttling integration test against already-running docker 
 Assumes the following containers are already running:
 - sb-emulator (Azure Service Bus emulator)
 - mpi-hl7-sender (HL7 sender with throttling enabled)
-- mpi-hl7-mock-receiver (Mock HL7 receiver for ACKs)
+- mpi-hl7-topic-mock-receiver (Mock HL7 receiver for ACKs)
 
 Usage:
     python run_integration_test.py
@@ -24,7 +24,7 @@ from typing import Optional
 EXPECTED_SERVICES = [
     "sb-emulator",
     "mpi-hl7-sender",
-    "mpi-hl7-mock-receiver"
+    "mpi-hl7-topic-mock-receiver"
 ]
 
 
@@ -142,7 +142,7 @@ def main() -> int:
     if not check_containers_running(EXPECTED_SERVICES):
         print("Required containers are not running. Please start them first:")
         print("  cd local")
-        print("  docker compose --profile phw-to-mpi up -d sb-emulator mpi-hl7-sender mpi-hl7-mock-receiver")
+        print("  docker compose --profile phw-to-mpi up -d sb-emulator mpi-hl7-sender mpi-hl7-topic-mock-receiver")
         return 1
 
     print("Waiting for services to be ready...")

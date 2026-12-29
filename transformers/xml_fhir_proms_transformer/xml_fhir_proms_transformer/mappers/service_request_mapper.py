@@ -24,6 +24,29 @@ from ..proms_parser import PromsMessage
 from .mapping_utils import profile_meta, to_fhir_date
 
 
+def referral_identifier_value(message: PromsMessage) -> str:
+    """Return the WPAS pathway ID that identifies the referral, or "" when absent.
+
+    Promptly (17 and 22 December 2026) and the DHCW mapping spreadsheet (22 December
+    2026) confirm the pathway is the ServiceRequest identifier. Every later event
+    links back to the referral through the same value, so both must use this lookup.
+    """
+    return message.get("pathway", "unique_code", "uniqueCode", "UNIQUE_ID").strip()
+
+
+def referral_based_on(message: PromsMessage) -> Optional[list[Reference]]:
+    """Build the basedOn link from an event resource to its referral ServiceRequest.
+
+    A logical reference by identifier, as in the WPAS IG examples, because the
+    ServiceRequest is not in the event bundle. basedOn is 0..* in the IG, so None is
+    returned when the message has no pathway.
+    """
+    pathway = referral_identifier_value(message)
+    if not pathway:
+        return None
+    return [Reference(identifier=Identifier(system=WPAS_IG_SERVICE_REQUEST_IDENTIFIER_SYSTEM, value=pathway))]
+
+
 def map_service_request(
     message: PromsMessage,
     service_request_uuid: str,
@@ -33,12 +56,9 @@ def map_service_request(
 ) -> ServiceRequest:
     """Build the ServiceRequest resource for a Referral bundle.
 
-    SPEC GAP: identifier.value - no WPAS source field specified in the mapping
-    spreadsheet. Using the pathway field as the best available unique identifier
-    for the referral pathway. Confirm with spec owner.
+    - identifier: the WPAS pathway ID (see referral_identifier_value).
     """
-    # SPEC GAP: which WPAS field to use as the service request identifier?
-    identifier_value = message.get("pathway", "unique_code", "uniqueCode", "UNIQUE_ID")
+    identifier_value = referral_identifier_value(message)
 
     service_request = ServiceRequest(
         id=service_request_uuid,

@@ -107,44 +107,34 @@
   </div>
   <p class="flow-no-results" id="flow-no-results" style="display:none">{{ _("No flows match your search.") }}</p>
 
-  <!-- Grouped flow cards, one section per source system -->
-  {% for source, source_flows in status.flows | groupby('source') %}
-  {% set ns = namespace(group_active=0, group_dlq=0, group_health='healthy') %}
-  {% for f in source_flows %}
-    {% set f_post_topic = f.post_topic_summary or {} %}
-    {% set f_active = (f.pre_queue.active or 0) + (f.post_queue.active or 0) + (f.topic_summary.active or 0) + (f_post_topic.active or 0) + (f.subscriptions | sum(attribute='active') if f.subscriptions else 0) %}
-    {% set f_dlq    = (f.pre_queue.dlq   or 0) + (f.post_queue.dlq   or 0) + (f.topic_summary.dlq   or 0) + (f_post_topic.dlq   or 0) + (f.subscriptions | sum(attribute='dlq')    if f.subscriptions else 0) %}
-    {% set ns.group_active = ns.group_active + f_active %}
-    {% set ns.group_dlq    = ns.group_dlq    + f_dlq %}
-    {% if f.health == 'critical' %}{% set ns.group_health = 'critical' %}
-    {% elif f.health == 'warning' and ns.group_health != 'critical' %}{% set ns.group_health = 'warning' %}{% endif %}
-  {% endfor %}
-  {% set auto_open = ns.group_health != 'healthy' %}
+  <!-- Collapsible flow cards, one section per flow -->
+  {% for flow in status.flows | sort(attribute='label') %}
+  {% set pre  = flow.pre_queue %}
+  {% set post = flow.post_queue %}
+  {% set f_post_topic = flow.post_topic_summary or {} %}
+  {% set flow_active = (pre.active or 0) + (post.active or 0) + (flow.topic_summary.active or 0 if flow.topic_summary else 0) + (f_post_topic.active or 0) + (flow.subscriptions | sum(attribute='active') if flow.subscriptions else 0) %}
+  {% set flow_dlq    = (pre.dlq   or 0) + (post.dlq   or 0) + (flow.topic_summary.dlq   or 0 if flow.topic_summary else 0) + (f_post_topic.dlq   or 0) + (flow.subscriptions | sum(attribute='dlq')    if flow.subscriptions else 0) %}
+  {% set auto_open = flow.health in ('critical', 'warning') %}
 
-  <div class="flow-group animate-in" data-source="{{ source }}" id="group-{{ source | lower | replace(' ', '-') }}">
+  <div class="flow-group animate-in" data-group-id="{{ flow.id }}" id="group-{{ flow.id }}">
 
     <div class="flow-group-header" onclick="toggleFlowGroup(this)" role="button" tabindex="0"
          aria-expanded="{{ 'true' if auto_open else 'false' }}"
          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFlowGroup(this);}">
       <div class="d-flex align-items-center gap-2">
         <i class="bi bi-chevron-down flow-group-chevron" style="font-size:0.72rem; transition:transform 0.2s; {{ 'transform:rotate(-90deg)' if not auto_open else '' }}"></i>
-        <span class="flow-status-dot {{ ns.group_health }}"></span>
-        <span class="flow-group-name">{{ source }}</span>
-        <span class="status-badge {{ ns.group_health }}" style="font-size:0.65rem;">{{ ns.group_health | upper }}</span>
+        <span class="flow-status-dot {{ flow.health }}" data-group-health-dot></span>
+        <span class="flow-group-name">{{ flow.label }}</span>
+        <span class="status-badge {{ flow.health }}" data-group-health-badge style="font-size:0.65rem;">{{ flow.health | upper }}</span>
       </div>
       <div class="d-flex align-items-center gap-3" style="font-size:0.72rem; color:var(--text-muted);">
-        <span>{{ source_flows | list | length }} {{ _("flows") if source_flows | list | length != 1 else _("flow") }}</span>
-        <span>{{ _("Active:") }} <strong style="{{ 'color:var(--accent-amber)' if ns.group_active >= queue_warning_threshold else '' }}">{{ ns.group_active }}</strong></span>
-        {% if ns.group_dlq > 0 %}
-        <span class="dlq-badge-pill" style="font-size:0.65rem;"><i class="bi bi-exclamation-octagon-fill"></i> {{ _("DLQ:") }} {{ ns.group_dlq }}</span>
-        {% endif %}
+        {% if flow.source_port %}<span>Port {{ flow.source_port }}</span>{% endif %}
+        <span>{{ _("Active:") }} <strong data-group-active style="{{ 'color:var(--accent-red)' if flow_active >= queue_critical_threshold else ('color:var(--accent-amber)' if flow_active >= queue_warning_threshold else '') }}">{{ flow_active }}</strong></span>
+        <span class="dlq-badge-pill" data-group-dlq style="font-size:0.65rem;{% if flow_dlq <= 0 %} display:none;{% endif %}"><i class="bi bi-exclamation-octagon-fill"></i> {{ _("DLQ:") }} <span data-group-dlq-count>{{ flow_dlq }}</span></span>
       </div>
     </div>
 
     <div class="flow-group-body {{ 'expanded' if auto_open else '' }}">
-      {% for flow in source_flows %}
-      {% set pre  = flow.pre_queue %}
-      {% set post = flow.post_queue %}
       <div class="flow-detail-card animate-in"
            data-flow-id="{{ flow.id }}"
            data-label="{{ flow.label | lower }}"
@@ -165,7 +155,6 @@
         </div>
       </div>
       <div class="d-flex align-items-center gap-2">
-        {% set flow_dlq = (pre.dlq or 0) + (post.dlq or 0) + (flow.topic_summary.dlq or 0 if flow.topic_summary else 0) + (flow.post_topic_summary.dlq or 0 if flow.post_topic_summary else 0) + (flow.subscriptions | sum(attribute='dlq') if flow.subscriptions else 0) %}
         <span class="dlq-badge-pill" data-flow-header-dlq{% if flow_dlq <= 0 %} style="display:none"{% endif %}><i class="bi bi-exclamation-octagon-fill"></i> DLQ: <span data-flow-header-dlq-count>{{ flow_dlq }}</span></span>
         {# Flow-level pause state: any active or scheduled pause touching this flow's alarms. #}
         {% set fp = flow_pauses.get(flow.id) %}
@@ -845,12 +834,6 @@
       {% endif %}
 
     </div><!-- /flow-detail-card -->
-      {% else %}
-      <div class="no-data" style="padding:1.5rem;">
-        <i class="bi bi-cloud-slash"></i>
-        <span>{{ _("No flow data available \u2014 check Azure credentials") }}</span>
-      </div>
-      {% endfor %}
     </div><!-- /flow-group-body -->
   </div><!-- /flow-group -->
   {% else %}

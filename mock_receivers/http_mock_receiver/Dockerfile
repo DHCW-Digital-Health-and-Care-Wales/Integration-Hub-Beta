@@ -13,10 +13,10 @@ WORKDIR /app/mock_receivers/http_mock_receiver
 COPY --from=shared_libs . /app/shared_libs
 
 COPY pyproject.toml uv.lock ./
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 COPY http_mock_receiver/ /app/mock_receivers/http_mock_receiver/http_mock_receiver
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 ENV PATH="/app/mock_receivers/http_mock_receiver/.venv/bin:$PATH"
 

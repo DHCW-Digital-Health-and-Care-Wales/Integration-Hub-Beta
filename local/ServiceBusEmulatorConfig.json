@@ -426,6 +426,40 @@
                   "MaxDeliveryCount": 10,
                   "RequiresSession": true
                 }
+              },
+              {
+                "Name": "local-inthub-wds-cdr-transformer-sub",
+                "Properties": {
+                  "DefaultMessageTimeToLive": "PT1H",
+                  "LockDuration": "PT1M",
+                  "MaxDeliveryCount": 10,
+                  "RequiresSession": true
+                },
+                "Rules": [
+                  {
+                    "Name": "WDS_A31_A28_FILTER",
+                    "Properties": {
+                      "FilterType": "Sql",
+                      "SqlFilter": {
+                        "SqlExpression": "sys.SessionId = 'wds' AND user.MessageType IN ('A28', 'A31')"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "local-inthub-wds-cdr-output",
+            "Subscriptions": [
+              {
+                "Name": "local-inthub-wds-cdr-sender-sub",
+                "Properties": {
+                  "DefaultMessageTimeToLive": "PT1H",
+                  "LockDuration": "PT1M",
+                  "MaxDeliveryCount": 10,
+                  "RequiresSession": true
+                }
               }
             ]
           },

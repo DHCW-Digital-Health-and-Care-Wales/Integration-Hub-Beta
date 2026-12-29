@@ -334,7 +334,7 @@ class TestSendWorkerLabels(unittest.TestCase):
 
         controls = SendControls(
             self.root,
-            get_endpoint=lambda: Endpoint(),
+            get_endpoint=Endpoint,
             get_messages=lambda: [],
             get_selected_messages=lambda: [],
             on_result=lambda *_a: None,

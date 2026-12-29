@@ -23,10 +23,12 @@ import logging
 
 from field_utils_lib import get_hl7_field_value
 from hl7apy.core import Group, Message, Segment
-from wrds_service import WRDSService
+
+from hl7_core_reference_transformer.translators import CodeTranslator
 
 logger = logging.getLogger(__name__)
-# field_path (on the PID segment) -> confirmed WRDS "type" attribute value
+# field_path (on the PID segment) -> reference "type" / code_type value (matched case-insensitively
+# by both WRDSService.get_to_code and lookup_service's lower-case key_normalisation on code_type).
 FIELD_TYPE_MAP: dict[str, str] = {
     "pid_8": "Sex",
     "pid_5.pid_5_5": "Title",
@@ -43,16 +45,34 @@ _HL7_NULL_VALUE = '""'
 
 def apply_core_reference_mapping(
     hl7_msg: Message,
-    wrds_service: WRDSService,
-    lookup_table_name: str,
+    translator: CodeTranslator,
+    target_receiving_app: str | None = None,
+    target_receiving_facility: str | None = None,
+    override_from_system: str | None = None,
+    override_to_system: str | None = None,
+    supported_reference_types: frozenset[str] | None = None,
 ) -> Message:
-    """Translate the six coded PID fields on `hl7_msg` in place, and return the same object.
+    """Translate coded PID fields on `hl7_msg` in place, and return the same object.
+
+    By default all six coded PID fields in ``FIELD_TYPE_MAP`` (Sex, Title, Language, Marital Status,
+    Religion, Ethnicity) are translated. When ``supported_reference_types`` is provided (e.g.
+    ``frozenset({"Sex", "Title"})`` for WDS -> CDR), only those reference types are looked up and
+    replaced; all other PID fields are left untouched with their original message values.
+
+    Optionally rewrites MSH.5.1 (Receiving Application) and MSH.6.1 (Receiving Facility) after code
+    translation when `target_receiving_app` / `target_receiving_facility` are configured (e.g. "370"
+    for WDS -> CDR).
 
     Args:
-        hl7_msg: The parsed HL7 message. Only PID.8/5.5/15.1/16.1/17.1/22.1 are mutated; every other
-            segment/field is left untouched.
-        wrds_service: WRDSService instance used to perform the bulk GetResultSet lookup.
-        lookup_table_name: WRDS LookupTable name (e.g. "FioranoCodeTranslation").
+        hl7_msg: The parsed HL7 message. Only enabled fields from PID.8/5.5/15.1/16.1/17.1/22.1 (and
+            optionally MSH.5.1/MSH.6.1) are mutated; every other segment/field is left untouched.
+        translator: CodeTranslator backend (WRDS SOAP or lookup_service HTTP) used to resolve codes.
+        target_receiving_app: Optional replacement value for MSH.5.1 after code translation.
+        target_receiving_facility: Optional replacement value for MSH.6.1 after code translation.
+        override_from_system: Optional explicit FromSystem (defaults to MSH.3.1).
+        override_to_system: Optional explicit ToSystem (defaults to MSH.5.1).
+        supported_reference_types: Optional subset of reference type names from ``FIELD_TYPE_MAP``
+            to translate (matched case-insensitively). When ``None``, all six fields are translated.
 
     Returns:
         The same `hl7_msg` object, mutated in place.
@@ -60,42 +80,56 @@ def apply_core_reference_mapping(
     pid = _find_pid_segment(hl7_msg)
     if pid is None:
         logger.warning("PID segment not found, skipping mapping")
+        _apply_target_msh_headers(hl7_msg, target_receiving_app, target_receiving_facility)
         return hl7_msg
 
-    fields_needing_lookup = {
-        field_path: reference_type
-        for field_path, reference_type in FIELD_TYPE_MAP.items()
-        if not _is_empty_or_hl7_null(get_hl7_field_value(pid, field_path))
-    }
-    if not fields_needing_lookup:
-        return hl7_msg  # nothing populated — skip the WRDS call entirely
+    if supported_reference_types is not None:
+        allowed_types = {ref_type.lower() for ref_type in supported_reference_types}
+        active_field_map = {
+            field_path: reference_type
+            for field_path, reference_type in FIELD_TYPE_MAP.items()
+            if reference_type.lower() in allowed_types
+        }
+    else:
+        active_field_map = FIELD_TYPE_MAP
 
-    from_system = get_hl7_field_value(hl7_msg.msh, "msh_3.hd_1")
-    to_system = get_hl7_field_value(hl7_msg.msh, "msh_5.hd_1")
-
-    logger.info(
-        "Requesting WRDS mappings: from_system='%s' to_system='%s' lookup_table='%s'",
-        from_system,
-        to_system,
-        lookup_table_name,
-    )
-
-    # Single bulk call per message — filters on FromSystem/ToSystem only, retrieves
-    # FromCode/type/ToCode for every row; per-field lookups below are client-side (no further
-    # network calls).
-    rows = wrds_service.get_result_set(
-        lookup_table_name=lookup_table_name,
-        attributes=[("FromSystem", from_system), ("ToSystem", to_system)],
-        attributes_to_retrieve=["FromCode", "type", "ToCode"],
-        exact_match=True,
-    )
-
-    for field_path, reference_type in fields_needing_lookup.items():
+    fields_needing_lookup: dict[str, tuple[str, str]] = {}
+    for field_path, reference_type in active_field_map.items():
         raw_value = get_hl7_field_value(pid, field_path)
-        to_code = wrds_service.get_to_code(rows, from_code=raw_value, reference_type=reference_type)
+        if not _is_empty_or_hl7_null(raw_value):
+            fields_needing_lookup[field_path] = (reference_type, raw_value)
+
+    if not fields_needing_lookup:
+        _apply_target_msh_headers(hl7_msg, target_receiving_app, target_receiving_facility)
+        return hl7_msg  # nothing populated — skip the backend call entirely
+
+    from_system = override_from_system or get_hl7_field_value(hl7_msg.msh, "msh_3.hd_1")
+    to_system = override_to_system or get_hl7_field_value(hl7_msg.msh, "msh_5.hd_1")
+
+    translated_values = translator.translate_fields(
+        fields_needing_lookup,
+        from_system=from_system,
+        to_system=to_system,
+    )
+
+    for field_path, to_code in translated_values.items():
         _set_field_value(pid, field_path, to_code)  # "" allowed — no match / empty ToCode
 
+    _apply_target_msh_headers(hl7_msg, target_receiving_app, target_receiving_facility)
+
     return hl7_msg
+
+
+def _apply_target_msh_headers(
+    hl7_msg: Message,
+    target_receiving_app: str | None,
+    target_receiving_facility: str | None,
+) -> None:
+    """Rewrite MSH.5.1 and/or MSH.6.1 when flow-level target overrides are configured."""
+    if target_receiving_app:
+        hl7_msg.msh.msh_5.hd_1 = target_receiving_app
+    if target_receiving_facility:
+        hl7_msg.msh.msh_6.hd_1 = target_receiving_facility
 
 
 def _find_pid_segment(element: Message | Group) -> Segment | None:

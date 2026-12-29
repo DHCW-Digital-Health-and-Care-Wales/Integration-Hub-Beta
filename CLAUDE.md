@@ -72,7 +72,7 @@ just secrets
 just start phw-to-mpi
 
 # View logs for a specific service
-just logs mpi-hl7-mock-receiver
+just logs mpi-hl7-topic-mock-receiver
 
 # Send test HL7 message  
 just send ./sample_messages/phw-to-mpi.sample.hl7

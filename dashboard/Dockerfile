@@ -20,12 +20,12 @@ WORKDIR /app
 
 # Copy dependency files and install dependencies first (layer cache)
 COPY pyproject.toml uv.lock ./
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 # Copy application source and install the project
 COPY dashboard/ /app/dashboard/
 COPY translations/ /app/translations/
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 # Compile Babel translation catalogs (.po → .mo) using the synced venv directly
 # (avoid `uv run`, which would re-sync the dev dependency group into /app/.venv)

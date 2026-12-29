@@ -25,12 +25,12 @@ WORKDIR /app/lookup_service
 COPY pyproject.toml uv.lock ./
 
 # Install the project's dependencies using the lockfile and settings
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 # Copy the source code, then install the project. No seed data: deployed environments start with no
 # tables and are loaded through the GUI/API; local Compose mounts local/lookup-seed instead.
 COPY lookup_service/ /app/lookup_service/lookup_service
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 # Place executables in the environment at the front of the path
 ENV PATH="/app/lookup_service/.venv/bin:$PATH"

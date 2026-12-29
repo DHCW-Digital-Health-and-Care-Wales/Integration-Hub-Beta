@@ -23,31 +23,31 @@ cd "$TARGET_DIR"
 
 echo "=== PR Quality Gate: $APP_DIR (package: $PKG_DIR) ==="
 
-echo "[1/5] Ruff..."
+echo "[1/6] Ruff..."
 uv run ruff check .
 
-echo "[2/5] Bandit (medium+ severity)..."
+echo "[2/6] Bandit (medium+ severity)..."
 if [ -d "tests" ]; then
   uv run bandit -r "$PKG_DIR" tests --severity-level medium
 else
   uv run bandit -r "$PKG_DIR" --severity-level medium
 fi
 
-echo "[3/5] uv audit (--locked)..."
+echo "[3/6] uv audit (--locked)..."
 if [ -f "uv.lock" ]; then
   uv audit --locked --ignore GHSA-5239-wwwm-4pmq
 else
   echo "Skipping uv audit (no uv.lock)"
 fi
 
-echo "[4/5] MyPy (package + tests)..."
+echo "[4/6] MyPy (package + tests)..."
 if [ -d "tests" ]; then
   uv run mypy "$PKG_DIR" tests --ignore-missing-imports
 else
   uv run mypy "$PKG_DIR" --ignore-missing-imports
 fi
 
-echo "[5/5] Unit tests..."
+echo "[5/6] Unit tests..."
 if [ -d "tests" ]; then
   case "$APP_DIR" in
     dashboard|mock_receivers/http_mock_receiver)
@@ -59,6 +59,19 @@ if [ -d "tests" ]; then
   esac
 else
   echo "No tests/ directory, skipping unit tests."
+fi
+
+echo "[6/6] Security diff scan..."
+python3 "$REPO_ROOT/.agents/skills/pr-quality-gate/scripts/check-security-diff.py" --scope "$APP_DIR" --include-untracked
+
+if command -v gitleaks >/dev/null 2>&1; then
+  echo "[Optional] Running gitleaks on $APP_DIR..."
+  gitleaks detect --source "$TARGET_DIR" --no-git --redact
+fi
+
+if [ -f "$TARGET_DIR/Dockerfile" ] && command -v hadolint >/dev/null 2>&1; then
+  echo "[Optional] Running hadolint on $APP_DIR/Dockerfile..."
+  hadolint "$TARGET_DIR/Dockerfile"
 fi
 
 if command -v node >/dev/null 2>&1; then

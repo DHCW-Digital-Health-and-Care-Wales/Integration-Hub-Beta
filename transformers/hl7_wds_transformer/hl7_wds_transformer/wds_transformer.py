@@ -10,6 +10,7 @@ import os
 
 from hl7apy.core import Message
 from hl7apy.parser import parse_message
+from message_bus_lib.dead_letter import DeadLetterMessage
 from transformer_base_lib import BaseTransformer
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ class WdsTransformer(BaseTransformer):
     """Transforms WDS HL7 ER7 messages for delivery to WIS via soap_sender.
 
     Filtering: only A28 and A31 trigger events are forwarded; others raise
-    ValueError so the base message_processor dead-letters them.
+    DeadLetterMessage so MessageReceiverClient dead-letters them immediately.
 
     Output: the ER7 message is passed through unchanged — the soap_sender is
     responsible for converting ER7 to HL7 v2 XML and wrapping in the WIS
@@ -48,9 +49,12 @@ class WdsTransformer(BaseTransformer):
         trigger_event = _get_trigger_event(flat_msg)
 
         if trigger_event not in ALLOWED_TRIGGER_EVENTS:
-            raise ValueError(
-                f"WDS transformer: unsupported trigger event '{trigger_event}'. "
-                f"Allowed: {', '.join(sorted(ALLOWED_TRIGGER_EVENTS))}. Message will be dead-lettered."
+            raise DeadLetterMessage(
+                reason="UnsupportedTriggerEvent",
+                description=(
+                    f"WDS transformer: unsupported trigger event '{trigger_event}'. "
+                    f"Allowed: {', '.join(sorted(ALLOWED_TRIGGER_EVENTS))}."
+                ),
             )
 
         logger.info("WDS transformer: passing through %s message unchanged.", trigger_event)

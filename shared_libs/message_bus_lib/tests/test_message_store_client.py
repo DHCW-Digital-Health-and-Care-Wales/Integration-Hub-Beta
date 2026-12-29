@@ -164,6 +164,21 @@ class TestMessageStoreClient(unittest.TestCase):
         disabled_client = MessageStoreClient(None, "test-microservice", "test-peer")
         disabled_client.close()
 
+    def test_warmup_delegates_to_sender_when_enabled(self) -> None:
+        self.mock_sender.warmup.return_value = True
+
+        result = self.client.warmup(timeout=5.0)
+
+        self.assertTrue(result)
+        self.mock_sender.warmup.assert_called_once_with(timeout=5.0)
+
+    def test_warmup_when_disabled_returns_false(self) -> None:
+        disabled_client = MessageStoreClient(None, "test-microservice", "test-peer")
+
+        result = disabled_client.warmup(timeout=5.0)
+
+        self.assertFalse(result)
+
 
 if __name__ == "__main__":
     unittest.main()

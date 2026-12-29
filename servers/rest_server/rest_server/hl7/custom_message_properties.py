@@ -15,6 +15,9 @@ from rest_server.hl7.custom_validation.risp_validation import resolve_structure
 
 FlowPropertyBuilder = Callable[[Message], dict[str, str]]
 
+_HL7_NULL = '""'
+_RESURRECTED_SENTINEL = "RESURREC"
+
 
 def build_common_properties(workflow_id: str, msg_sending_app: str | None) -> dict[str, str]:
     return {
@@ -23,6 +26,22 @@ def build_common_properties(workflow_id: str, msg_sending_app: str | None) -> di
         WORKFLOW_ID_KEY: workflow_id,
         SOURCE_SYSTEM_KEY: msg_sending_app if msg_sending_app else "",
     }
+
+
+def _normalise_date_death(value: str) -> str:
+    """Strip whitespace and treat HL7 null ('""') or 'RESURREC' (any case) as empty."""
+    cleaned = value.strip()
+    if not cleaned or cleaned == _HL7_NULL or cleaned.upper() == _RESURRECTED_SENTINEL:
+        return ""
+    return cleaned
+
+
+def _normalise_reason_death(value: str) -> str:
+    """Strip whitespace and treat HL7 null ('""') as empty."""
+    cleaned = value.strip()
+    if not cleaned or cleaned == _HL7_NULL:
+        return ""
+    return cleaned
 
 
 def build_mpi_properties(msg: Message) -> dict[str, str]:
@@ -36,8 +55,8 @@ def build_mpi_properties(msg: Message) -> dict[str, str]:
         "MessageType": get_hl7_field_value(msg, "msh.msh_9.msh_9_2"),
         "UpdateSources": update_sources,
         "AssigningAuthorities": assigning_authorities,
-        "DateDeath": get_hl7_field_value(msg, "pid.pid_29.ts_1"),
-        "ReasonDeath": get_hl7_field_value(msg, "pid.pid_30"),
+        "DateDeath": _normalise_date_death(get_hl7_field_value(msg, "pid.pid_29.ts_1")),
+        "ReasonDeath": _normalise_reason_death(get_hl7_field_value(msg, "pid.pid_30")),
     }
 
 

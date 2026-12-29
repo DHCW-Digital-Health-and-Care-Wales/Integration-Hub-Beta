@@ -49,32 +49,39 @@ was replaced.
 ## Message type routing
 
 `message_types.py` encodes the whole routing table; `resolve_message_type()` is the
-single decision point. Ten scenarios are supported, covering the original six
-plus the four added by the "Include the additional WPAS PROMS event scenarios"
-user story:
+single decision point. `REFERRAL`, `SURGERY`, `INPATIENT`, `TOCOMEIN`, `DISCHARGE` and `CANCELLED` follow the Promptly WPAS
+Implementation Guide (IG profiles, lowercase IG event codes, no
+`MessageHeader.definition`); the remaining scenarios still use the earlier
+UK Core shape and are being migrated one bundle at a time:
 
 | `eventCode` | `MessageType.name` | Bundle entries | Notes |
 |---|---|---|---|
-| `REFERRAL` | `REFERRAL` | MessageHeader, Patient, ServiceRequest, PractitionerRole, Practitioner, Organization, Location | |
-| `SURGERY` *(legacy fallback)*, `SURGERY-PROC` | `PROCEDURE_PERFORMED` | MessageHeader, Patient, Procedure, Practitioner, Organization, Location | `Procedure.status = "completed"` |
-| `SURGERY-PERF` | `SURGERY_PERFORMED` | MessageHeader, Patient, Procedure, Practitioner, Organization, Location | Same shape as Procedure Performed |
-| `SURGERY-DN` | `DISCHARGE` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents a discharge event |
+| `REFERRAL` | `REFERRAL` | MessageHeader, Patient, ServiceRequest, Practitioner (referrer), PractitionerRole, Practitioner (consultant), Organization | IG event `referral` |
+| `SURGERY` | `SURGERY_PERFORMED` | MessageHeader, Patient, Procedure, Practitioner (consultant) | IG event `procedure`; `Procedure.status = "completed"`, `identifier` = `activityNotekey` (required — the transform fails without it), `code` = `eventPathway`, `performer` = consultant; no `performedDateTime` until WPAS supplies a surgery date |
 | `PREOP` *(legacy fallback)*, `PREOP-AS` | `APPOINTMENT_SCHEDULED` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | `Appointment.status = "booked"` |
 | `PREOP-VIS` | `OUTPATIENT_VISIT` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents an outpatient visit |
 | `PREOP-AR` | `APPOINTMENT_RESCHEDULE` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | Appointment carries the updated date/time |
-| `INPATIENT` | `INPATIENT_ADMISSION` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | |
-| `CANCELLED` | `APPOINTMENT_CANCELLED` | MessageHeader, Patient, Appointment, Practitioner, Organization, Location | `Appointment.status = "cancelled"` |
-| `PREREAD` | `PREADMISSION` | MessageHeader, Patient, Encounter, Practitioner, Organization, Location | Encounter represents a pre-admission event |
+| `INPATIENT` | `INPATIENT_ADMISSION` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "in-progress"`, `class` = v3 ActCode `IMP`, `identifier` = `activityNotekey` (required — the transform fails without it); no `period` (not mapped) |
+| `CANCELLED` | `APPOINTMENT_CANCELLED` | MessageHeader, Patient, Appointment, Practitioner (consultant) | IG event `appointment`; `Appointment.status = "cancelled"`, `identifier` = `activityNotekey` (required), `appointmentType` = v2-0276 `ROUTINE`, `start` = `appointmentDate` + `appointmentTime` (required; missing or unparseable raises an error), `end` = `start` + 30 minutes, participants Patient + consultant both `accepted` (`CONFIRM_APPT` is ignored); Practitioner omitted when there are no consultant details |
+| `TOCOMEIN` | `PREADMISSION` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "planned"`, `class` = v3 ActCode `PRENC`, `identifier` = `activityNotekey` (required); no `period`. Replaces the placeholder `PREREAD`, which is no longer routed |
+| `DISCHARGE` | `DISCHARGE` | MessageHeader, Patient, Encounter | IG event `encounter`; `Encounter.status = "finished"`, `class` = v3 ActCode `IMP`, `identifier` = `activityNotekey` (required); no `period` or `hospitalization.dischargeDisposition` (not mapped from WPAS). Replaces the placeholder `SURGERY-DN`, which is no longer routed |
+
+Every IG event bundle (`SURGERY`, `INPATIENT`, `TOCOMEIN`, `DISCHARGE`, `CANCELLED`)
+links its Procedure, Encounter or Appointment to the referral via `basedOn`. This
+is a logical reference by identifier: the `wpas-servicerequest` system with the
+`pathway` value, the same identifier the `REFERRAL` sends on its ServiceRequest.
+`basedOn` is omitted when `pathway` is blank (it is `0..*` in the IG).
 
 **TEMP / placeholder values — pending WPAS/spec owner confirmation:**
 
-- `SURGERY-PROC`, `SURGERY-PERF`, `SURGERY-DN`, `PREOP-AS`, `PREOP-VIS`,
+- `PREOP-AS`, `PREOP-VIS`,
   `PREOP-AR` are placeholder `eventCode` values, taken from the `PROMS
   Message-TEMP` column the user added to `PROMS Scenarios.xlsx` to
   disambiguate `SURGERY` (previously shared by 3 scenarios) and `PREOP`
-  (previously shared by 2 scenarios). Whether WPAS will actually emit these
-  literal values is unconfirmed. Bare `SURGERY`/`PREOP` are kept as a legacy
-  fallback so unmigrated payloads still route somewhere sensible.
+  (previously shared by 2 scenarios). WPAS has since confirmed the real codes
+  (Use Cases sheet of the mapping spreadsheet); these placeholders are replaced
+  as each bundle is migrated. Bare `PREOP` is kept as a legacy fallback so
+  unmigrated payloads still route somewhere sensible.
 - The Discharge `Encounter.status`/`Encounter.class` values are a placeholder
   red/bold addition the user made to the Encounter sheet of the "Final"
   mapping spreadsheet; not yet formally confirmed. `status="finished"` is
@@ -222,17 +229,12 @@ Service Bus, health check and logging configuration is inherited from
 These are annotated inline with `SPEC GAP`/`TEMP` comments and need confirmation
 from the specification owner:
 
-- **Placeholder eventCode scheme.** `SURGERY-PROC`/`SURGERY-PERF`/`SURGERY-DN`
-  and `PREOP-AS`/`PREOP-VIS`/`PREOP-AR` are TEMP values pending confirmation
-  that WPAS will emit distinct `eventCode` values per scenario (see
+- **Placeholder eventCode scheme.** `PREOP-AS`/`PREOP-VIS`/`PREOP-AR`
+  are TEMP values; the real WPAS codes (`PREAD`, …) are
+  now confirmed and will replace them as each bundle is migrated to the IG (see
   [Message type routing](#message-type-routing)).
-- **Discharge Encounter values are placeholders.** `status="finished"` is a
-  TEMP red/bold addition the user made to the Encounter sheet of the "Final"
-  mapping spreadsheet; not yet formally confirmed by WPAS/the spec owner.
-  `class.code`/`class.display` reuse the valid v3 ActCode `IMP` / "Inpatient
-  encounter" (not the originally-suggested `DIS`, which is not a valid
-  `EncounterClass` code — flagged by a Copilot PR review) since discharge is
-  represented by encounter status, not a distinct class.
+- **No surgery date.** `Procedure.performedDateTime` is omitted until WPAS adds
+  a surgery date to the payload.
 - **No real WPAS sample data for the four new scenarios** (Surgery Performed,
   Outpatient Visit, Discharge Notification, Appointment Reschedule) — the test
   fixtures for these are dummy/best-guess values modelled on the existing
@@ -256,14 +258,20 @@ from the specification owner:
 - `Organization` is the health board: `hb_code` (ODS code) and the health
   board name. `referrer_org` and `dhaCode` are not used; no `hb_code` means no
   Organization entry.
+- Referrer `Practitioner.identifier`: a GP national code (`G` + 7 digits) goes
+  under `https://fhir.hl7.org.uk/Id/gmp-number` (IG `gmpNumber` slice), even if
+  the board is unknown. Other codes (e.g. `P0000152`) stay under the board's
+  `wpas-referrer-code` system, which IG 0.3.0 does not allow yet, so Promptly may
+  reject them until Promptly and WPAS agree how they are sent.
 - `ServiceRequest.reasonCode` has no `display` yet (pending a WPAS ServicePoint
   lookup).
-- `ServiceRequest.identifier.value` uses `pathway`.
 - `Appointment`/`AppointmentParticipant.status` for the practitioner
   participant has no confirmed business rule (only the patient participant's
   `CONFIRM_APPT` rule is documented); defaults to `"accepted"`.
 - WPAS supplies a single appointment date/time with no duration or end time,
-  so `Appointment.end` is set equal to `Appointment.start` as a placeholder.
+  so `Appointment.end` is `Appointment.start` + 30 minutes. The IG requires
+  `start`, and FHIR `app-2` then requires `end`; 30 minutes matches the IG
+  examples but is not a WPAS value (to confirm with Promptly).
 - Date/time formats are unconfirmed, so parsing is tolerant of several
   formats. FHIR requires timezone-aware datetimes, so UTC is assumed.
 

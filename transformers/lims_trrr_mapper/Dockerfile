@@ -10,10 +10,10 @@ WORKDIR /app/transformers/lims_trrr_mapper
 
 COPY --from=shared_libs . /app/shared_libs
 COPY pyproject.toml uv.lock ./
-RUN uv --native-tls sync --locked --no-install-project --no-dev
+RUN uv --system-certs sync --locked --no-install-project --no-dev
 
 COPY lims_trrr_mapper/ /app/transformers/lims_trrr_mapper/lims_trrr_mapper
-RUN uv --native-tls sync --locked --no-dev
+RUN uv --system-certs sync --locked --no-dev
 
 ENV PATH="/app/transformers/lims_trrr_mapper/.venv/bin:$PATH"
 RUN adduser -u 5678 --disabled-password --gecos "" appuser && chown -R appuser /app

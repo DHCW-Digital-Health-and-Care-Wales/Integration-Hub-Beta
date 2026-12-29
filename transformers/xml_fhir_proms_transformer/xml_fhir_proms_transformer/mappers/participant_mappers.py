@@ -10,6 +10,7 @@ split_person_name() in mapping_utils.py handles both comma-first format
 
 from __future__ import annotations
 
+import re
 from typing import List, Optional
 
 from fhir.resources.R4B.humanname import HumanName
@@ -18,6 +19,7 @@ from fhir.resources.R4B.organization import Organization
 from fhir.resources.R4B.practitioner import Practitioner
 
 from ..fhir_constants import (
+    GMP_NUMBER_SYSTEM,
     ODS_ORGANISATION_CODE_SYSTEM,
     ORGANIZATION_PROFILE,
     PRACTITIONER_PROFILE,
@@ -28,6 +30,9 @@ from ..proms_parser import PromsMessage
 from ..reference_data import dha_code_name
 from ..source_systems import SourceSystem, get_source_system
 from .mapping_utils import profile_meta
+
+# GP national code: "G" followed by 7 digits (e.g. G3518931). Case-sensitive, as issued.
+_GP_NATIONAL_CODE = re.compile(r"G\d{7}")
 
 
 def _resolve_source_system(message: PromsMessage) -> Optional[SourceSystem]:
@@ -67,24 +72,40 @@ def map_practitioner(message: PromsMessage, practitioner_uuid: str) -> Optional[
     return practitioner
 
 
+def _referrer_identifier(code: str, source_system: Optional[SourceSystem]) -> Optional[Identifier]:
+    """Pick the identifier system for a WPAS referrer code.
+
+    - GP national code (G + 7 digits) -> gmpNumber. Promptly confirmed this on
+      22 Dec 2026; it needs no Health Board, so it is sent even when the board is unknown.
+    - Any other code (e.g. P0000152) -> the board's wpas-referrer-code system, as
+      before (DHCW decision, 23 Dec 2026). IG 0.3.0 has no slot for it yet, so
+      Promptly may reject it until they and WPAS agree how to send it.
+    - No code, or a non-GP code with an unknown board -> no identifier.
+    """
+    code = code.strip()
+    if _GP_NATIONAL_CODE.fullmatch(code):
+        return Identifier(system=GMP_NUMBER_SYSTEM, value=code)
+    if code and source_system:
+        return Identifier(system=source_system.referrer_code_system, value=code)
+    return None
+
+
 def map_referrer_practitioner(message: PromsMessage, practitioner_uuid: str) -> Optional[Practitioner]:
     """Build the referring GP Practitioner for a Referral bundle.
 
-    DHCW (Amy) decided the referrer_code goes under the sending health board's own
-    wpas-referrer-code system, as WPAS sends no GMC or GMP numbers. When the board is
-    unknown there is no valid system, so the identifier is omitted; the name is
-    referrer_name kept as free text.
+    The identifier is chosen by _referrer_identifier; the name is referrer_name
+    kept as free text.
     """
-    code = message.get("referrer_code", "referrerCode")
+    identifier = _referrer_identifier(
+        message.get("referrer_code", "referrerCode"), _resolve_source_system(message)
+    )
     name = message.get("referrer_name", "referrerName")
-    source_system = _resolve_source_system(message)
-    has_identifier = bool(code and source_system)
-    if not has_identifier and not name:
+    if not identifier and not name:
         return None
 
     practitioner = Practitioner(id=practitioner_uuid, meta=profile_meta(WPAS_IG_PRACTITIONER_PROFILE))
-    if has_identifier and source_system:
-        practitioner.identifier = [Identifier(system=source_system.referrer_code_system, value=code)]
+    if identifier:
+        practitioner.identifier = [identifier]
     if name:
         practitioner.name = [HumanName(text=name)]
     return practitioner

@@ -1386,7 +1386,134 @@ class TestUIQuickWins:
         # Healthy flow stays in the compact chip strip, not the issue feed
         assert 'data-flow-id="phw-to-mpi"' in html
 
-    def test_api_status_includes_triage_payload(self, client: FlaskClient) -> None:
+    def test_overview_renders_top_summary_strip_above_needs_attention(self, client: FlaskClient) -> None:
+        fake_status = {
+            "refreshed_at": "2026-12-16T09:00:00+00:00",
+            "system_health": "critical",
+            "kpis": {
+                "total_active_messages": 75,
+                "total_dlq_messages": 3,
+                "exception_count_1h": 0,
+                "flows_healthy": 1,
+                "flows_warning": 0,
+                "flows_critical": 1,
+            },
+            "flows": [
+                {"id": "phw-to-mpi", "label": "PHW", "health": "critical"},
+                {"id": "pims-to-mpi", "label": "PIMS", "health": "healthy"},
+            ],
+            "queues": [
+                {
+                    "name": "pre-phw-transform",
+                    "active_message_count": 62,
+                    "dead_letter_message_count": 2,
+                    "scheduled_message_count": 1,
+                },
+                {
+                    "name": "pre-pims-transform",
+                    "active_message_count": 13,
+                    "dead_letter_message_count": 1,
+                    "scheduled_message_count": 0,
+                },
+                {
+                    "name": "post-phw-transform",
+                    "active_message_count": 0,
+                    "dead_letter_message_count": 0,
+                    "scheduled_message_count": 0,
+                },
+            ],
+            "topics": [],
+            "recent_exceptions": [],
+            "retry_delays": [],
+            "retry_delay_kpis": {"flows_over_1m": 0, "flows_reporting": 0},
+        }
+        fake_alarm1 = [{"id": "r1", "status": "healthy"}, {"id": "r2", "status": "paused"}]
+        fake_alarm2 = [{"id": "r3", "status": "suppressed"}]
+        fake_alarm3 = [{"id": "r4", "status": "critical"}]
+
+        with (
+            patch("dashboard.routes.pages.get_cached_status", return_value=fake_status),
+            patch(
+                "dashboard.routes.pages.cache.multi_cached_nowait",
+                return_value=(fake_alarm1, fake_alarm2, fake_alarm3, {"health_boards": [], "services": []}),
+            ),
+            patch("dashboard.routes.pages.cache.has_cached", return_value=True),
+        ):
+            response = client.get("/")
+
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        # Compact 3-card summary strip appears above Needs Attention
+        assert 'id="overview-summary-strip"' in html
+        assert html.index('id="overview-summary-strip"') < html.index('id="triage-feed-section"')
+        # Flows, Queues, and Alarms summary cards with live-update IDs
+        assert 'id="overview-flows-summary"' in html
+        assert 'id="overview-queues-summary"' in html
+        assert 'id="overview-alarms-summary"' in html
+        assert 'id="ov-queues-active"' in html
+        assert 'data-kpi="total_active_messages"' not in html
+        assert 'id="ov-queues-alerts"' in html
+        assert 'id="ov-queues-total"' in html
+        assert 'id="ov-alarms-critical"' in html
+        assert 'id="ov-alarms-suppressed"' in html
+        assert 'id="ov-alarms-paused"' in html
+        assert 'id="ov-alarm1-pill"' in html
+        assert 'id="ov-alarm2-pill"' in html
+        assert 'id="ov-alarm3-pill"' in html
+        assert "aria-label=" in html
+
+    def test_overview_summary_strip_handles_unknown_paused_and_welsh(self, client: FlaskClient) -> None:
+        fake_status = {
+            "refreshed_at": "2026-12-16T09:00:00+00:00",
+            "system_health": "unknown",
+            "kpis": {
+                "total_active_messages": 2,
+                "total_dlq_messages": 0,
+                "exception_count_1h": 0,
+                "flows_healthy": 0,
+                "flows_warning": 0,
+                "flows_critical": 0,
+            },
+            "flows": [{"id": "phw-to-mpi", "label": "PHW", "health": "unknown"}],
+            "queues": [
+                {
+                    "name": "pre-phw-transform",
+                    "active_message_count": 2,
+                    "dead_letter_message_count": 0,
+                    "scheduled_message_count": 0,
+                },
+            ],
+            "topics": [],
+            "recent_exceptions": [],
+            "retry_delays": [],
+            "retry_delay_kpis": {"flows_over_1m": 0, "flows_reporting": 0},
+        }
+        fake_paused = [{"id": "r1", "status": "paused"}]
+        with client.session_transaction() as sess:
+            sess["lang"] = "cy"
+        with (
+            patch("dashboard.routes.pages.get_cached_status", return_value=fake_status),
+            patch(
+                "dashboard.routes.pages.cache.multi_cached_nowait",
+                return_value=(fake_paused, [], [], {"health_boards": [], "services": []}),
+            ),
+            patch("dashboard.routes.pages.cache.has_cached", return_value=True),
+        ):
+            response = client.get("/")
+
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        # Unknown flow stays unknown (never All Healthy); fully paused alarms show Paused in Welsh
+        assert "ov-sum-card--unknown" in html
+        assert "ov-sum-card--paused" in html
+        assert "ov-sum-card--healthy" in html
+        assert "Llifau" in html
+        assert "Ciwiau" in html
+        assert "Larymau" in html
+        assert "Wedi\u2019i Seibio" in html
+        assert "Tuag Allan" in html
+
+    def test_api_status_includes_triage_and_overview_summary_payload(self, client: FlaskClient) -> None:
         with (
             patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
             patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
@@ -1396,6 +1523,16 @@ class TestUIQuickWins:
         data = response.get_json()
         assert "triage" in data
         assert set(data["triage"].keys()) == {"overall_health", "counts", "issues", "healthy_flows"}
+        assert "overview_summary" in data
+        assert set(data["overview_summary"].keys()) == {"flows", "queues", "alarms"}
+
+    def test_dashboard_js_updates_queue_summary_counters_live(self) -> None:
+        js_path = Path(app_module.__file__).resolve().parent / "static" / "js" / "dashboard.js"
+        js = js_path.read_text(encoding="utf-8")
+        assert 'document.getElementById("ov-queues-active")' in js
+        assert 'document.getElementById("ov-queues-dlq")' in js
+        assert "setSummaryMetric(\n      document.getElementById(\"ov-queues-active\")" in js
+        assert "setSummaryMetric(\n      document.getElementById(\"ov-queues-dlq\")" in js
 
     def test_dashboard_js_preserves_keyboard_focus_during_triage_poll(self) -> None:
         js_path = Path(app_module.__file__).resolve().parent / "static" / "js" / "dashboard.js"
@@ -1668,6 +1805,118 @@ class TestUIQuickWins:
         assert "window.DLQ_WARN_THRESHOLD" in flows_html
         assert 'initSortableTable("queue-inventory-table")' in sb_html
 
+    def test_flows_page_renders_same_source_flows_as_separate_groups(self, client: FlaskClient) -> None:
+        wds_flows = {
+            "wds-to-mpi": {
+                "label": "WDS → MPI",
+                "source": "WDS",
+                "source_port": 2582,
+                "pre_queue": None,
+                "post_queue": None,
+                "transformer": None,
+                "topic": "sbt-wds-hl7-input",
+                "post_topic": None,
+                "subscriptions": [
+                    {
+                        "name": "sbs-wds-mpi-sender",
+                        "topic": "sbt-wds-hl7-input",
+                        "entity_name": "sbt-wds-hl7-input/sbs-wds-mpi-sender",
+                        "active_message_count": 0,
+                        "dead_letter_message_count": 0,
+                        "status": "Active",
+                        "consumer_apps": [],
+                    }
+                ],
+                "destination": "MPI",
+                "colour": "#f97316",
+                "icon": "bi-hospital",
+            },
+            "wds-to-wis": {
+                "label": "WDS → WIS",
+                "source": "WDS",
+                "source_port": 2582,
+                "pre_queue": None,
+                "post_queue": "sbq-wis-soap-sender",
+                "transformer": "WDS Transformer",
+                "topic": "sbt-wds-hl7-input",
+                "post_topic": None,
+                "subscriptions": [
+                    {
+                        "name": "sbs-wds-wis-transformer",
+                        "topic": "sbt-wds-hl7-input",
+                        "entity_name": "sbt-wds-hl7-input/sbs-wds-wis-transformer",
+                        "active_message_count": 0,
+                        "dead_letter_message_count": 0,
+                        "status": "Active",
+                        "consumer_apps": [],
+                    }
+                ],
+                "destination": "WIS",
+                "colour": "#0ea5e9",
+                "icon": "bi-send",
+            },
+        }
+        snapshot = {
+            **EMPTY_NAMESPACE_SNAPSHOT,
+            "queues": [
+                {
+                    "name": "sbq-wis-soap-sender",
+                    "active_message_count": 183,
+                    "dead_letter_message_count": 0,
+                    "status": "Active",
+                }
+            ],
+            "topics": [
+                {
+                    "name": "sbt-wds-hl7-input",
+                    "active_message_count": 0,
+                    "dead_letter_message_count": 0,
+                    "status": "Active",
+                    "subscriptions": [
+                        {
+                            "name": "sbs-wds-mpi-sender",
+                            "active_message_count": 0,
+                            "dead_letter_message_count": 0,
+                            "status": "Active",
+                        },
+                        {
+                            "name": "sbs-wds-wis-transformer",
+                            "active_message_count": 0,
+                            "dead_letter_message_count": 0,
+                            "status": "Active",
+                        },
+                    ],
+                }
+            ],
+        }
+        with (
+            patch("dashboard.services.status_builder.get_active_flows", return_value=wds_flows),
+            patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=snapshot),
+            patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
+            patch("dashboard.routes.pages.get_container_apps_metrics", return_value=EMPTY_CONTAINER_METRICS),
+        ):
+            from dashboard.services import cache as cache_mod  # noqa: PLC0415
+
+            with cache_mod.cache_lock:
+                cache_mod.cache_data.clear()
+            flows_html = client.get("/flows").get_data(as_text=True)
+
+        assert 'id="group-wds"' not in flows_html
+        assert 'id="group-wds-to-mpi"' in flows_html
+        assert 'id="group-wds-to-wis"' in flows_html
+
+        mpi_section = flows_html.split('id="group-wds-to-mpi"', 1)[1].split('id="group-wds-to-wis"', 1)[0]
+        wis_section = flows_html.split('id="group-wds-to-wis"', 1)[1]
+
+        assert '<span class="flow-group-name">WDS → MPI</span>' in mpi_section
+        assert 'class="status-badge healthy" data-group-health-badge' in mpi_section
+        assert 'aria-expanded="false"' in mpi_section
+
+        assert '<span class="flow-group-name">WDS → WIS</span>' in wis_section
+        assert 'class="status-badge critical" data-group-health-badge' in wis_section
+        assert 'aria-expanded="true"' in wis_section
+        assert ">183</strong>" in wis_section
+
 
 class TestPhase3HardeningAndHygiene:
     def test_put_unknown_contact_returns_404(self, client: FlaskClient) -> None:
@@ -1822,3 +2071,43 @@ class TestPhase3HardeningAndHygiene:
             assert "Minecraft Classic" not in po_text
             assert "Critical (Sev 4)" in po_text
             assert "Alarm 2 — Outgoing Inactivity" in po_text
+
+    def test_chart_i18n_labels_render_in_welsh_and_wire_into_chart_scripts(self, client: FlaskClient) -> None:
+        with client.session_transaction() as sess:
+            sess["lang"] = "cy"
+
+        with (
+            patch("dashboard.services.status_builder.get_namespace_snapshot", return_value=EMPTY_NAMESPACE_SNAPSHOT),
+            patch("dashboard.services.status_builder.get_exceptions", return_value=EMPTY_EXCEPTIONS),
+            patch("dashboard.routes.pages.get_container_apps_metrics", return_value=EMPTY_CONTAINER_METRICS),
+        ):
+            index_html = client.get("/").get_data(as_text=True)
+        with patch("dashboard.routes.pages.cache.cached_nowait", return_value=[]):
+            messages_html = client.get("/messages").get_data(as_text=True)
+
+        for html in (index_html, messages_html):
+            assert 'chartIncoming: "Tuag Mewn"' in html
+            assert 'chartOutgoing: "Tuag Allan"' in html
+            assert 'chartReceived: "Derbyniwyd"' in html
+            assert 'chartSent: "Anfonwyd"' in html
+            assert 'chartMessages: "Negeseuon"' in html
+            assert 'chartFailed: "Methodd"' in html
+            assert 'chartLoss: "Colled"' in html
+
+        js_dir = Path(app_module.__file__).resolve().parent / "static" / "js"
+        sb_js = (js_dir / "sb-chart.js").read_text(encoding="utf-8")
+        hl7_js = (js_dir / "hl7-throughput-chart.js").read_text(encoding="utf-8")
+        net_js = (js_dir / "network-test-chart.js").read_text(encoding="utf-8")
+        app_hist_js = (js_dir / "app-history.js").read_text(encoding="utf-8")
+
+        assert "t('chartIncoming', 'Incoming')" in sb_js
+        assert "t('chartOutgoing', 'Outgoing')" in sb_js
+        assert "t('chartReceived', 'Received')" in hl7_js
+        assert "t('chartSent', 'Sent')" in hl7_js
+        assert "t('chartMessages', 'Messages')" in hl7_js
+        assert "t('chartFailed', 'Failed')" in net_js
+        assert "t('chartNoData', 'No data')" in app_hist_js
+
+        css = (Path(app_module.__file__).resolve().parent / "static" / "css" / "style.css").read_text(encoding="utf-8")
+        assert 'html[lang="cy"] .navbar .navbar-nav .nav-link i' in css
+        assert "white-space: nowrap;" in css.split("\n.nav-health-badge {", 1)[1].split("}", 1)[0]

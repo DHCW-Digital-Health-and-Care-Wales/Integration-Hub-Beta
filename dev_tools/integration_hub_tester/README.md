@@ -128,7 +128,7 @@ inspect intermediate values at any point in the pipeline.
 | **Input** | WPAS XML (`PromsEventRequest`) |
 | **Output** | FHIR R4B JSON message Bundle |
 | **Underlying code** | `transformers/xml_fhir_proms_transformer/xml_fhir_proms_transformer/proms_transformer.py` · `transform_proms_xml_to_fhir_bundle()` |
-| **Supported eventCodes** | `REFERRAL` · `SURGERY` (legacy Procedure) / `SURGERY-PERF` (Surgery Performed) / `SURGERY-DN` (Discharge) · `PREOP` (legacy Appointment) / `PREOP-VIS` (Outpatient Visit) / `PREOP-AR` (Appointment Reschedule) · `INPATIENT` · `CANCELLED` · `PREREAD` |
+| **Supported eventCodes** | `REFERRAL` · `SURGERY` (Surgery Performed) / `DISCHARGE` (Discharge) · `PREOP` (legacy Appointment) / `PREOP-VIS` (Outpatient Visit) / `PREOP-AR` (Appointment Reschedule) · `INPATIENT` · `CANCELLED` · `TOCOMEIN` (Pre-admission) |
 | **Notes** | ⚠ `-PERF`/`-DN`/`-VIS`/`-AR` suffixed eventCodes are **TEMP placeholder values** (no confirmed WPAS codes yet for these scenarios) — see `transformers/xml_fhir_proms_transformer/README.md` for full detail and the `# TEMP` markers in the transformer source |
 | **Samples** | One per eventCode listed above (10 total) |
 
@@ -198,7 +198,7 @@ inspect intermediate values at any point in the pipeline.
 |---|---|
 | **Input** | FHIR message Bundle JSON |
 | **Output** | Each HTTP request/response (POST, status polls) and the resulting Service Bus outcome (complete / dead-letter / abandon) |
-| **Underlying code** | `services/fhir_sender_plugin.py` → the real `FhirSenderClient` from `senders/fhir_sender` |
+| **Underlying code** | `services/fhir_sender_plugin.py` → the real `RestSenderClient` from `senders/rest_sender` |
 | **Notes** | Needs the **SOAP Mock Receiver (port 8080)** running — it also serves the Promptly `$process-message` mock (override the URL with `FHIR_MOCK_URL`). `Bundle.id` selects the mock scenario (`mock-400`, `mock-429-once`, …; see `mock_receivers/http_mock_receiver/README.md`). Uses short retry/poll timings so scenarios finish in seconds. |
 | **Samples** | Success, slow, error OperationOutcome, 400, status-poll 400, 401, 403, 409, 429 once, 500 once, 500 always |
 
