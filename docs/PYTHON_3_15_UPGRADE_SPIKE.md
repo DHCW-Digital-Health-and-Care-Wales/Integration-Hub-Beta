@@ -70,7 +70,7 @@ Bookworm variants are **still being built** for 3.15, so a like-for-like swap `p
 |---|---|---|---|---|---|
 | `shared_libs/*` (12 libs) | 12 | 6 (hl7_message_processor, hl7_validation, lookup_client_lib, message_bus_lib, otel_lib, wrds_service) | – | – | via `code-quality-template.yml` |
 | `servers/` (hl7_server, rest_server) | 2 | 2 | 2 | – | 2 + build-apps |
-| `senders/` (6) | 6 | 6 | 6 | db_sender (3.13) | 5 + build-apps |
+| `senders/` (7) | 7 | 7 | 7 | db_sender (3.13) | 6 + build-apps |
 | `transformers/` (7) | 7 | 7 | 7 | – | 7 + build-apps |
 | `mock_receivers/` (3 Python) | 3 | 3 | 3 | – | 3 + build-apps |
 | `message_processing/` (2) | 2 | 2 | 2 | – | 2 + build-apps |
