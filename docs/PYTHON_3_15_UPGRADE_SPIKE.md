@@ -4,7 +4,7 @@
 |---|---|
 | **Date** | 2026-12-30 |
 | **Status** | Research complete. No code changed. |
-| **Scope** | All 39 `pyproject.toml` projects, 24 Python Dockerfiles, 39 `uv.lock` files, `pipeline-ado/`, docs and agent instructions |
+| **Scope** | All 39 `pyproject.toml` projects, 24 Python Dockerfiles, 39 `uv.lock` files, `pipeline-ado/`, docs and agent instructions. Companion repos `Integration-Hub-tests` and `Integration-Hub-Terraform` are covered in §7. |
 | **Current baseline** | Python 3.13 (`requires-python = ">=3.13"`, `python:3.13-slim-bookworm`, ADO `pythonVersion: '3.13'`). `dashboard`, `promslens` and `ultra7` use 3.14 locally through `.python-version`. |
 
 ## TL;DR
@@ -17,6 +17,7 @@
   - 🔴 **Blocker in the slim Docker images: required compiled runtime deps locked at versions with no `cp315` wheels** (`cffi 2.0.0`, `pyodbc 5.3.0`, `pydantic-core 2.41–2.46`). These have no pure-Python fallback, and the slim images have no gcc or Rust, so the builds would fail. Newer releases of each ship `cp315` wheels, so a `uv lock --upgrade` fixes this. `pydantic-core 2.41.5` (buswatch) cannot be built for 3.15 at all (PyO3 0.26 caps at 3.14). `markupsafe 3.0.3` is **not** a blocker (it falls back to pure Python without its optional C speedup), and `pyyaml`/`librt` are dev-only, so the Dockerfiles' `--no-dev` installs never include them. See §4.3.
   - 🟠 **Tooling pins are too old for py315 targets:** ruff `0.14.9`/`0.15.x` (py315 needs ≥ 0.17.0) and mypy `1.18.2`/`1.19.1` (official 3.15 support needs ≥ 2.4). Both still *run* on 3.15.
 - **No hard external blocker.** Every third-party dependency now either has `cp315`/abi3 wheels or is pure Python. **Estimate: about 6–9 dev-days**, plus a DEV/TEST soak.
+- **Companion repos (§7): no blockers.** `Integration-Hub-tests` installs and collects all 320 tests on 3.15. However, its E2E pipeline and lint CI still run on **Python 3.10, which is already EOL (2026-10-01)**, so fix that regardless. `Integration-Hub-Terraform` references Beta images by environment tag only, so it needs **no change** for the service upgrade. Its two helper scripts pass their tests on 3.15. These add about 1–1.5 days, for **7–10.5 dev-days total**.
 
 ---
 
@@ -256,7 +257,7 @@ All data comes from `https://pypi.org/pypi/<name>/json`. **pymssql is not used**
 3. Is any SoW or assurance (DSPT/CAB) needed for a runtime change on clinical-message services?
 4. Do we want a long-term replacement or ownership plan for **hl7apy** (unmaintained since 2024)?
 5. Should CI enforce wheel-only third-party runtime deps (the §6.4 check) to catch future sdist regressions early?
-6. Is there a Terraform-side image or tag pin in `Integration-Hub-Terraform` that also needs updating? (Not checked; outside this repo.)
+6. ~~Is there a Terraform-side image or tag pin in `Integration-Hub-Terraform` that also needs updating?~~ **Answered in §7.2:** no. Images are referenced by environment tag only.
 
 ### 6.4 Proposed wheel-availability check (CI or local)
 
@@ -273,6 +274,47 @@ uv pip compile /tmp/req.txt --no-deps \
 `manylinux_2_36` matches bookworm's glibc 2.36. Verified 2026-12-30 on `servers/hl7_server` with uv 0.12.17. With the current lock it fails as expected: *"cffi==2.0.0 has no usable wheels … building from source is disabled"*. With `cffi==2.1.1` substituted, it passes.
 
 Caveat: this flags **all** sdist-only packages, including optional-speedup ones such as `markupsafe 3.0.3` (§4.2), which would actually still install. Treat those as warnings, or upgrade them anyway.
+
+---
+
+## 7. Companion repositories
+
+Neither repo blocks the Beta upgrade. Both were checked on 2026-12-30 with CPython 3.15.3 (Windows) plus a wheel-only resolve for Linux, using the §6.4 method.
+
+### 7.1 Integration-Hub-tests
+
+| Item | Finding |
+|---|---|
+| Python pins | **Inconsistent.** `3.10` in `ado-pipelines/templates/run-e2e-flow-tests.yml:18` (E2E default) and `.github/workflows/lint.yml:15`. `3.13` in `integration-hub-load-tests-pipeline.yml:63` and `integration-hub-performance-tests-pipeline.yml:51`. Floating `3.x` in `integration-hub-test-plan-sync-pipeline.yml:25`. |
+| ⚠️ Python 3.10 | **Already end-of-life (2026-10-01)** per the [devguide versions](https://devguide.python.org/versions/) page. The E2E suite and lint CI run on an unsupported interpreter today, regardless of 3.15. |
+| Dependencies | `requirements.txt:1-12`: mostly unpinned (`>=` or none), **no lockfile**. Includes compiled transitive deps through `locust` (`gevent`, `greenlet`, `pyzmq`, `psutil`, `msgpack`, `brotli`) and `pandas` (`numpy`). |
+| Wheel availability | ✅ `uv pip compile --only-binary :all: --python-version 3.15` resolves for **both** `x86_64-manylinux_2_36` and `x86_64-pc-windows-msvc`, e.g. locust 2.49.0, gevent 26.9.0, greenlet 3.5.6, pandas 3.1.2, numpy 2.6.0, pyzmq 27.3.0, hl7apy 1.3.5, azure-servicebus 7.15.0. |
+| Smoke test | ✅ Installed into a fresh 3.15.3 venv. `import locust, gevent, pandas, hl7apy, azure.servicebus` succeeded, and `pytest --collect-only` collected **320 tests**, with no errors. The tests were not *executed*, because they need deployed DEV/TEST endpoints. |
+| Coupling to Beta | None at the interpreter level. The tests talk to deployed services over MLLP/HTTP/Service Bus, so their Python version is independent. They are the tooling for the Phase 5 DEV/TEST soak, though, so they must stay runnable. |
+
+**Recommended actions (~0.5–1 day):**
+1. Replace `3.10` with the target version in the E2E template and lint workflow. This is worth doing now, separately from 3.15, because 3.10 is EOL.
+2. Align all pipelines on one version, and replace floating `3.x` with an explicit version.
+3. Pin or lock dependencies (e.g. migrate to `pyproject.toml` + `uv.lock` like Beta). Unpinned `>=` means the resolved set changes over time. That is why it resolves cleanly on 3.15 today, but it is also not reproducible.
+4. Run a full E2E pass on 3.15 against DEV during Phase 5.
+
+### 7.2 Integration-Hub-Terraform
+
+| Item | Finding |
+|---|---|
+| Service images | **No Python coupling.** `.tf` files reference Beta images by **environment tag** only, e.g. `flow_chemocare_to_mpi.tf:9` → `${local.image_name_hl7_server}:chemo-${local.image_environment}`. No Python version or base-image pin exists in `.tf`/`.tfvars`. Beta's 3.15 images roll out through the normal release pipeline with **no Terraform change**. This answers open question 6. |
+| Helper scripts | `scripts/generate-flows` (stdlib + optional `watchdog`), Dockerfile `FROM python:3.12-slim` (line 1). `scripts/terraform-explorer` (`python-hcl2==8.1.4` → `lark`, `regex`), Dockerfile `FROM python:3.13-slim` (line 1). |
+| Pipeline pins | Explicit `3.13`: `pipeline-ado/pr-validation.yml:240`, `pipeline-ado/generate-flows-diagram.yml:19`. Floating `3.x`: `pr-validation.yml:130,211`, `templates/terraform-job-template.yml:100`, `templates/terraform-plan-template.yml:100`. These will silently move to 3.15 once the agent image provides it. |
+| Agent skills/docs | `uv run --python 3.13` in `.agents/skills/terraform-flow-audit/SKILL.md:22,71` and in Beta's `.agents/skills/pr-quality-gate/SKILL.md:68` |
+| Wheel availability | ✅ `terraform-explorer` deps resolve wheel-only for 3.15 on Linux (`python-hcl2` 8.1.4, `lark` 1.3.1, `regex` 2026.12.32). `python-hcl2` declares classifiers only up to 3.13 but is pure Python. |
+| Smoke test | ✅ On 3.15.3: `generate-flows` unittest **25/25 OK**, `terraform-explorer` unittest **28/28 OK**. |
+
+**Recommended actions (~0.5 day, optional):**
+1. Bump both helper Dockerfiles and the explicit `3.13` pipeline pins to the agreed version. `generate-flows` on 3.12 is also inconsistent with the rest.
+2. Decide whether floating `3.x` is acceptable. Pinning it avoids an unplanned interpreter change when the managed pool image updates.
+3. Update the `uv run --python 3.13` references in both repos' agent skills.
+
+**Revised total effort (all three repos): about 7–10.5 dev-days** plus DEV/TEST soak.
 
 ---
 
