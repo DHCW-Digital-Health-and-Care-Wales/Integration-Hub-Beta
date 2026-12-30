@@ -352,6 +352,32 @@ class TestSizeLimitedMLLPRequestHandler(unittest.TestCase):
         handler.request.close.assert_called_once()
 
     @patch('hl7_server.size_limited_mllp_request_handler.logger')
+    def test_idle_persistent_connection_exits_promptly_when_shutdown_event_set(self, mock_logger: Mock) -> None:
+        handler = self._create_handler_instance(max_size=1000)
+        shutdown_event = threading.Event()
+        handler.server.timeout = 30
+        handler.server.shutdown_event = shutdown_event
+
+        msg = "MSH|^~\\&|APP|FAC|||20250101||ADT^A28|SHUT01|P|2.5"
+        framed = self.start_block + msg.encode('utf-8') + self.end_block + self.carriage_return
+
+        def recv_side_effect(_size: int) -> bytes:
+            if handler.request.recv.call_count == 1:
+                return framed
+            shutdown_event.set()
+            raise socket.timeout("poll timed out")
+
+        handler.request.recv.side_effect = recv_side_effect
+        handler._extract_hl7_message = Mock(return_value=msg)
+        handler._route_message = Mock(return_value="ACK|SHUT01|P|2.5")
+
+        handler.handle()
+
+        self.assertEqual(handler._route_message.call_count, 1)
+        self.assertEqual(handler.request.recv.call_count, 2)
+        handler.request.close.assert_called_once()
+
+    @patch('hl7_server.size_limited_mllp_request_handler.logger')
     def test_client_disconnect_during_message_body_terminates_cleanly(self, mock_logger: Mock) -> None:
         handler = self._create_handler_instance(max_size=1000)
 

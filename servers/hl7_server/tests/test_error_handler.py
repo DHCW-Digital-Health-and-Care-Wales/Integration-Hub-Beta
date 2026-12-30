@@ -85,6 +85,23 @@ class TestErrorHandler(unittest.TestCase):
         self.assertIn("MSA|AR|0123456789", reply)
 
     @patch("hl7_server.error_handler.logger")
+    def test_reply_with_xml_validation_error_propagates_correlation_id(self, mock_logger: MagicMock) -> None:
+        exception = XmlValidationError("Schema validation failed")
+        setattr(exception, "correlation_id", "corr-123")
+        mock_event_logger = MagicMock()
+
+        handler = ErrorHandler(exception, VALID_MESSAGE, mock_event_logger)
+        reply = handler.reply()
+
+        self.assertIn("MSA|AR|0123456789", reply)
+        mock_event_logger.log_message_failed.assert_called_once_with(
+            VALID_MESSAGE,
+            "HL7 validation error: Schema validation failed (CorrelationId: corr-123)",
+            "HL7 validation failed",
+            correlation_id="corr-123",
+        )
+
+    @patch("hl7_server.error_handler.logger")
     def test_reply_with_unexpected_exception_returns_ae_nack(self, mock_logger: MagicMock) -> None:
         exception = RuntimeError("Service Bus send failed")
         mock_event_logger = MagicMock()

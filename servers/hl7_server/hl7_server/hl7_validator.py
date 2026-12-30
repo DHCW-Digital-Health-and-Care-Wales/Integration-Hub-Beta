@@ -1,3 +1,4 @@
+from field_utils_lib import get_hl7_field_value
 from hl7apy.core import Message
 
 from hl7_server.custom_validation.mpi_outbound_validation import _validate_mpi_outbound_specific_fields
@@ -32,7 +33,12 @@ class HL7Validator:
 
     def _validate_sending_app(self, message: Message) -> None:
         if self.sending_app:
-            message_sending_app: str = message.msh.msh_3.value
+            message_sending_app: str = (
+                get_hl7_field_value(message.msh, "msh_3.msh_3_1")
+                or get_hl7_field_value(message.msh, "msh_3.hd_1")
+                or get_hl7_field_value(message.msh, "msh_3")
+                or message.msh.msh_3.value
+            )
             allowed_sending_apps = [app.strip() for app in self.sending_app.split(",")]
             if message_sending_app not in allowed_sending_apps:
                 raise ValidationException(

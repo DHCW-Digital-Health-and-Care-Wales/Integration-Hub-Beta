@@ -365,8 +365,8 @@ class SizeLimitedMLLPRequestHandler(MLLPRequestHandler):
                     error_msg,
                     "Message size limit exceeded"
                 )
-            except Exception:
-                pass
+            except Exception as log_err:
+                logger.debug(f"Failed to log message size limit event: {log_err}")
 
         # The buffer is deliberately never parsed here (that's the point of the size guard), so
         # there's no original message to echo - always build a generic AE NACK with a fresh control ID.

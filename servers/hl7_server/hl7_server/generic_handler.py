@@ -114,14 +114,13 @@ class GenericHandler(AbstractHandler):
                     self.event_logger.log_validation_result(
                         self.incoming_message, error_msg, is_success=False, correlation_id=correlation_id
                     )
-                    self.event_logger.log_message_failed(
-                        self.incoming_message, error_msg, "XML schema validation failed", correlation_id=correlation_id
-                    )
                     self._send_to_message_store(tracking_metadata_properties, xml_payload=None)
+                    # Attach correlation_id so ErrorHandler logs log_message_failed() exactly once with it.
+                    setattr(e, "correlation_id", correlation_id)
                     raise
 
-            # For flows without schema-aware XML (e.g. MPI) or no flow, try and generate basic XML
-            if xml_payload is None:
+            # For flows without schema-aware XML (e.g. no flow), only build basic XML when the store is enabled.
+            if xml_payload is None and self._is_message_store_enabled():
                 try:
                     xml_payload = convert_er7_to_xml(self.incoming_message)
                 except Exception as e:
@@ -150,12 +149,8 @@ class GenericHandler(AbstractHandler):
                     self.event_logger.log_validation_result(
                         self.incoming_message, error_msg, is_success=False, correlation_id=correlation_id
                     )
-                    self.event_logger.log_message_failed(
-                        self.incoming_message,
-                        error_msg,
-                        "Standard HL7 validation failed",
-                        correlation_id=correlation_id,
-                    )
+                    # Attach correlation_id so ErrorHandler logs log_message_failed() exactly once with it.
+                    setattr(e, "correlation_id", correlation_id)
                     raise
 
             # Mosaiq uses its own flow-specific builder for SendingApplication/TriggerEvent only;
@@ -200,6 +195,10 @@ class GenericHandler(AbstractHandler):
 
             self.event_logger.log_validation_result(self.incoming_message, error_msg, is_success=False)
             raise e
+        except XmlValidationError:
+            # Already logged with correlation_id in the flow/standard validation blocks above;
+            # ErrorHandler logs log_message_failed() exactly once and returns an AR NACK.
+            raise
         except Exception as e:
             error_msg = f"Unexpected error while processing message: {e}"
             logger.exception(error_msg)
@@ -209,6 +208,9 @@ class GenericHandler(AbstractHandler):
         ack_builder = HL7AckBuilder()
         ack_msg = ack_builder.build_ack(message_control_id, msg)
         return ack_msg.to_mllp()
+
+    def _is_message_store_enabled(self) -> bool:
+        return getattr(self.message_store_client, "sender_client", True) is not None
 
     def _send_to_message_store(self, tracking_metadata_properties: dict[str, str], xml_payload: str | None) -> None:
         """

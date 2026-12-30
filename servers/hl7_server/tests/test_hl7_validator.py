@@ -163,3 +163,12 @@ class TestHL7Validator(unittest.TestCase):
 
         with self.assertRaises(ValidationException):
             validator.validate(msg)
+
+    def test_composite_msh3_matches_first_component_sending_app(self) -> None:
+        composite_msg = VALID_A31_MESSAGE.replace("|192|192|", "|192^CHEMO|192|")
+        msg = parse_message(composite_msg)
+
+        HL7Validator("2.4", "192").validate(msg)
+
+        with self.assertRaises(ValidationException):
+            HL7Validator("2.4", "999").validate(msg)

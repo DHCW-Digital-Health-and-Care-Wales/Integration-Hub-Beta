@@ -37,12 +37,24 @@ class ErrorHandler(AbstractErrorHandler):
 
     def reply(self) -> str:
         error_msg, category, ack_code = self._classify_failure()
+        raw_correlation_id = getattr(self.exc, "correlation_id", None)
+        correlation_id = raw_correlation_id if isinstance(raw_correlation_id, str) and raw_correlation_id else None
+        log_msg = (
+            f"{error_msg} (CorrelationId: {correlation_id})"
+            if correlation_id and "CorrelationId:" not in error_msg
+            else error_msg
+        )
 
-        logger.error(error_msg)
+        logger.error(log_msg)
         # Telemetry failures must not prevent the NACK from being sent: EventLogger re-raises on
         # send failure, so keep this best-effort and always proceed to build/return the NACK.
         try:
-            self.event_logger.log_message_failed(self.incoming_message, error_msg, category)
+            if correlation_id is not None:
+                self.event_logger.log_message_failed(
+                    self.incoming_message, log_msg, category, correlation_id=correlation_id
+                )
+            else:
+                self.event_logger.log_message_failed(self.incoming_message, log_msg, category)
         except Exception as e:
             logger.error("Failed to log message failure before sending NACK: %s", e)
 
