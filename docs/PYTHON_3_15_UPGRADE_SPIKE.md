@@ -14,7 +14,7 @@
 - **Code changes needed: close to none.** No repo code uses any API that 3.15 removed. UTF-8-by-default (PEP 686) changes nothing inside our containers, because the images already set `LANG=C.UTF-8`. It only affects Windows dev machines, and there it fixes more than it breaks.
 - **The real work is dependencies and lockfiles.** An empirical smoke test (`uv sync --locked` on CPython 3.15.3, then every test suite) found:
   - 🔴 **Blocker: `xmlschema==3.4.3` (hard pin) → `elementpath 4.8.0` fails to import on 3.15** with `TypeError: can't get version 17.0.0 from module` (Unicode 17 data). This breaks **hl7_validation, hl7_message_processor, hl7_server, hl7_sender, soap_sender and rest_server**, which are the core HL7 ingest path. Fix: **xmlschema ≥ 4.3 / elementpath ≥ 5.1**. When tested, all affected suites passed.
-  - 🔴 **Blocker in the slim Docker images: compiled deps locked at versions with no `cp315` wheels** (`cffi 2.0.0`, `pyodbc 5.3.0`, `pydantic-core 2.41–2.46`, `markupsafe 3.0.3`). The slim images have no gcc or Rust, so the builds would fail. Newer releases of every one of them ship `cp315` wheels, so a `uv lock --upgrade` fixes this. `pydantic-core 2.41.5` (buswatch) cannot be built for 3.15 at all (PyO3 0.26 caps at 3.14).
+  - 🔴 **Blocker in the slim Docker images: required compiled runtime deps locked at versions with no `cp315` wheels** (`cffi 2.0.0`, `pyodbc 5.3.0`, `pydantic-core 2.41–2.46`). These have no pure-Python fallback, and the slim images have no gcc or Rust, so the builds would fail. Newer releases of each ship `cp315` wheels, so a `uv lock --upgrade` fixes this. `pydantic-core 2.41.5` (buswatch) cannot be built for 3.15 at all (PyO3 0.26 caps at 3.14). `markupsafe 3.0.3` is **not** a blocker (it falls back to pure Python without its optional C speedup), and `pyyaml`/`librt` are dev-only, so the Dockerfiles' `--no-dev` installs never include them. See §4.3.
   - 🟠 **Tooling pins are too old for py315 targets:** ruff `0.14.9`/`0.15.x` (py315 needs ≥ 0.17.0) and mypy `1.18.2`/`1.19.1` (official 3.15 support needs ≥ 2.4). Both still *run* on 3.15.
 - **No hard external blocker.** Every third-party dependency now either has `cp315`/abi3 wheels or is pure Python. **Estimate: about 6–9 dev-days**, plus a DEV/TEST soak.
 
@@ -153,9 +153,13 @@ A DeprecationWarning sweep (`PYTHONWARNINGS=always::DeprecationWarning`) over 11
 | 🔴 sync fails | buswatch: `pydantic-core 2.41.5` sdist build fails (PyO3 0.26 "newer than maximum supported 3.14") |
 | ⚪ pre-existing, not 3.15 | integration_hub_tester (`uv.lock` out of date vs `pyproject.toml`, fails `--locked` on any Python); dashboard (2 fails), promslens (5 fails), health_check_lib (2 Windows socket timeouts), ultra7 `test_endpoint_connection` (missing fixture). All reproduce identically on 3.13. |
 
-⚠️ On the dev machine (MSVC + Rust installed) `cffi 2.0.0`, `markupsafe 3.0.3`, `pyodbc 5.3.0`, `pydantic-core 2.46.x`, `pyyaml 6.0.x` and `librt 0.8.1` **compiled from sdist**. In `python:*-slim-bookworm`, none of our Dockerfiles install gcc, Rust or `libffi-dev` (verified by grep), so **these builds would fail during `docker build`**. They must be upgraded to versions with `cp315` wheels.
+⚠️ On the dev machine (MSVC + Rust installed) `cffi 2.0.0`, `markupsafe 3.0.3`, `pyodbc 5.3.0`, `pydantic-core 2.46.x`, `pyyaml 6.0.x` and `librt 0.8.1` **compiled from sdist**. In `python:*-slim-bookworm`, none of our Dockerfiles install gcc, Rust or `libffi-dev` (verified by grep). The impact differs by package:
 
-### 4.3 Locked packages without cp315 wheels (blockers in Docker), by runtime vs dev
+- **Required native runtime extensions** (`cffi`, `pyodbc`, `pydantic-core`): no pure-Python fallback, so **`docker build` would fail**. These must be upgraded to versions with `cp315` wheels.
+- **Optional speedups** (`markupsafe 3.0.3`): its `setup.py` catches the failed C build and retries without the extension ([markupsafe 3.0.3 setup.py](https://github.com/pallets/markupsafe/blob/3.0.3/setup.py)). The build succeeds, just without the speedup. Upgrade to 3.0.4 for the faster wheel, but it is not a blocker.
+- **Dev-only** (`pyyaml` via bandit, `librt` via mypy): all 24 Dockerfiles run `uv sync --locked --no-dev`, so images never install these. They only affect CI and dev machines, which install dev groups.
+
+### 4.3 Locked packages without cp315 wheels, by impact
 
 | Package (locked) | Fixed in (has cp315 wheels) | Runtime in | Notes / source |
 |---|---|---|---|
@@ -163,9 +167,9 @@ A DeprecationWarning sweep (`PYTHONWARNINGS=always::DeprecationWarning`) over 11
 | **cffi 2.0.0** | 2.1.0+ (latest 2.1.1) | 17 locks (via `cryptography`/`azure-identity`), e.g. hl7_server, hl7_sender, transformers, message_store | [PyPI cffi](https://pypi.org/project/cffi/) |
 | **pyodbc 5.3.0** | 5.4.0+ (latest 5.5.0) | db_sender, message_store_service, message_replay_job | [PyPI pyodbc](https://pypi.org/project/pyodbc/). The constraint `pyodbc>=5.2.0` already allows it. |
 | **pydantic-core 2.41.5 / 2.46.4 / 2.46.5** | 2.50.x via **pydantic 2.14.0+** | lookup_service, rest_server, http_mock_receiver, xml_fhir_proms_transformer, buswatch | [pydantic HISTORY v2.14.0](https://github.com/pydantic/pydantic/blob/main/HISTORY.md): "adds support for Python 3.15". [PyO3 0.29/0.30 changelog](https://github.com/PyO3/pyo3/blob/main/CHANGELOG.md): 3.15 support. buswatch also pins `fastapi==0.136.3` and the others pin `fastapi==0.136.3`/`starlette==1.3.1`/`uvicorn==0.37.0`, which may need to move with pydantic. |
-| **markupsafe 3.0.3** | 3.0.4 | dashboard, buswatch | [PyPI markupsafe](https://pypi.org/project/MarkupSafe/) |
-| pyyaml 6.0.2/6.0.3 | 6.0.4+ (latest 6.0.5) | dev only (bandit) | [PyPI PyYAML](https://pypi.org/project/PyYAML/) |
-| librt 0.8.1 | 0.15+ | dev only (mypy 1.19) | [PyPI librt](https://pypi.org/project/librt/) |
+| markupsafe 3.0.3 *(not a blocker)* | 3.0.4 | dashboard, buswatch | Optional C speedup; falls back to pure Python if the build fails ([setup.py](https://github.com/pallets/markupsafe/blob/3.0.3/setup.py)). Upgrade recommended for performance only. [PyPI markupsafe](https://pypi.org/project/MarkupSafe/) |
+| pyyaml 6.0.2/6.0.3 *(not a Docker blocker)* | 6.0.4+ (latest 6.0.5) | dev only (bandit) | Excluded from images by `--no-dev`. Affects CI/dev installs only. [PyPI PyYAML](https://pypi.org/project/PyYAML/) |
+| librt 0.8.1 *(not a Docker blocker)* | 0.15+ | dev only (mypy 1.19) | Excluded from images by `--no-dev`. Goes away with the mypy bump in Phase 1. [PyPI librt](https://pypi.org/project/librt/) |
 | wrapt 1.17.3, charset-normalizer ≤3.4.9, frozenlist 1.8.0, mypy 1.18/1.19, coverage 7.13.5 | – | various | Have a `py3-none-any` pure-Python fallback, so they install fine (slower). Upgrade anyway. |
 | backports-zstd 1.8.0 | n/a | dashboard | Marker `<3.14`, so not installed on 3.15. |
 
@@ -209,7 +213,7 @@ All data comes from `https://pypi.org/pypi/<name>/json`. **pymssql is not used**
 | **mypy** | 1.18.2 / 1.19.1 | 1.18.2 runs on 3.15 through its pure-Python wheel and passed on hl7_server (observed). Official 3.15 support is **mypy 2.4** ([mypy CHANGELOG](https://github.com/python/mypy/blob/master/CHANGELOG.md)). Latest is 2.5.0 with cp315 wheels. | Bump to ≥ 2.4. mypy 2.x is a major version, so budget for new type errors. |
 | **bandit** | 1.9.2–1.9.3 | Runs on 3.15 (observed, same findings as 3.13). Latest 1.9.4 ([PyPI](https://pypi.org/project/bandit/)). | Optional bump |
 | **pytest / unittest** | pytest ≥ 8.3 | pytest 9.2.0 declares 3.15 ([PyPI](https://pypi.org/project/pytest/)) | None required |
-| **ADO hosted agent** | `vmImage: 'ubuntu-latest'` (`pipeline-ado/templates/code-quality-template.yml:34`) + `UsePythonVersion@0` | Ubuntu 24.04 image preinstalls **3.15.2** ([runner-images Ubuntu2404-Readme](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)). The tool-cache manifest has **3.15.3** for 22.04/24.04/26.04 ([actions/python-versions manifest](https://github.com/actions/python-versions/blob/main/versions-manifest.json)). | `versionSpec: '3.15'` resolves today. The uv cache key includes the version, so the first run is a cold cache. |
+| **ADO agents** | ⚠️ **Unverified.** Our pipelines don't use Microsoft-hosted agents. `pr-validation.yml:39,48` and `code-coverage.yml:23,32` select the managed pool `UKS-DHCW-IH-DEV-ADOManagedPool`, and every component build pipeline (e.g. `hl7server-build.yml:25,52`) passes `POOL_NAME`, so the template's `vmImage: 'ubuntu-latest'` branch (`pipeline-ado/templates/code-quality-template.yml:33-36`) is never taken. Python runs through `UsePythonVersion@0`. | Microsoft-hosted Ubuntu 24.04 preinstalls **3.15.2** ([runner-images Ubuntu2404-Readme](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)), and the tool-cache manifest has **3.15.3** ([actions/python-versions manifest](https://github.com/actions/python-versions/blob/main/versions-manifest.json)). **This does not establish availability in our managed pool**, which depends on the pool's configured image and tool cache. | Before Phase 4, run a throwaway pipeline on the managed pool with `UsePythonVersion@0` / `versionSpec: '3.15'`. If it fails, either update the pool image or install the interpreter with `uv python install 3.15`. The uv cache key includes the version, so the first run is a cold cache. |
 
 ---
 
@@ -220,7 +224,8 @@ All data comes from `https://pypi.org/pypi/<name>/json`. **pymssql is not used**
 | # | Risk | Severity | Mitigation |
 |---|---|---|---|
 | R1 | xmlschema 3 → 4 major bump on the HL7 validation path (hl7_server, rest_server, senders) | **High** | Upgrade first, on 3.13 (xmlschema 4.3.x still supports 3.10+). Run the full hl7_validation XSD suite and replay real DEV traffic. `shared_libs/hl7_message_processor/hl7_message_processor/validator.py:3-5` deliberately surfaces only the xmlschema error `reason`/`path` so that PII stays out of NACKs. Re-verify that this **PII-safety guarantee** and the NACK text are unchanged under xmlschema 4. |
-| R2 | Docker build fails on sdist-only deps (no compiler in slim images) | High (but certain to be found by CI) | `uv lock --upgrade` per project. Add a CI check that `uv sync --locked --no-dev --only-binary :all:` succeeds on 3.15. |
+| R2 | Docker build fails on required native runtime deps without `cp315` wheels (no compiler in slim images) | High (but certain to be found by CI) | `uv lock --upgrade` per project. Add a wheel-availability check (see §6.4). Note that `uv sync` has no `--only-binary` option (that is a `uv pip` option), so the check uses `uv export` + `uv pip compile`. |
+| R2a | Managed ADO pool may not have Python 3.15 in its tool cache | Medium | Verify on `UKS-DHCW-IH-DEV-ADOManagedPool` before Phase 4 (see §5). |
 | R3 | pydantic 2.14 / fastapi 0.17x / starlette / uvicorn bumps (rest_server, lookup_service, http_mock_receiver, proms transformer, buswatch) | Medium | Bump together. FastAPI/Starlette changes can alter error responses, so re-run API contract tests. |
 | R4 | mypy 2.x and ruff 0.17 produce new findings in 39 projects | Medium (effort) | Bump tools in a separate PR from the runtime bump. Use `dev_tools/scripts/run-all-*.sh`. |
 | R5 | hl7apy unmaintained, no declared 3.15 support | Medium (long-term) | Works today. Add to the dependency watch list and consider vendoring or an alternative before 3.16. |
@@ -238,7 +243,7 @@ All data comes from `https://pypi.org/pypi/<name>/json`. **pymssql is not used**
 2. **Phase 1 – tooling, ~1–2 days**: ruff ≥ 0.17, mypy ≥ 2.4, bandit 1.9.4 across all `pyproject.toml` dev groups. Fix new findings. Add `encoding="utf-8"` where §3.2 lists it.
 3. **Phase 2 – shared_libs on 3.15, ~1 day**: set `[tool.mypy] python_version = "3.15"`, run each lib's `check.sh` / `uv run python -m unittest discover tests` under `uv run --python 3.15`, and regenerate locks.
 4. **Phase 3 – services and images, ~1–2 days**: 24 Dockerfiles → `python:3.15-slim-bookworm` (pin the digest or `3.15.3-…` for reproducibility). Update `.python-version` ×4. `uv lock` every project. Build every image locally and run the `local/` compose profiles end-to-end (phw/paris/chemo/pims-to-mpi, risp-to-wrrs, replay).
-5. **Phase 4 – pipelines, ~0.5 day**: 44 `pythonVersion: '3.15'` + the template default. Update `run-all-mypy.sh` and the pr-quality-gate skill.
+5. **Phase 4 – pipelines, ~0.5 day**: first confirm Python 3.15 is available on the managed pool `UKS-DHCW-IH-DEV-ADOManagedPool` (§5). Then set the 44 `pythonVersion: '3.15'` entries + the template default. Update `run-all-mypy.sh` and the pr-quality-gate skill.
 6. **Phase 5 – deploy and soak**: DEV → TEST with replayed real traffic for MLLP ingress, SQL senders (pyodbc + msodbcsql18) and outbound TLS, then PROD. Container image tags make rollback straightforward.
 7. **Phase 6 – docs and cleanup, ~0.5 day**: the §2.3 files. Optionally raise `requires-python` to `>=3.15` once all environments run 3.15. Optional later: move bookworm → trixie (change the msodbcsql18 apt line to `debian/13`).
 
@@ -250,8 +255,24 @@ All data comes from `https://pypi.org/pypi/<name>/json`. **pymssql is not used**
 2. Bookworm vs trixie: do it in the same change or separately? Recommendation: separately. Bookworm 3.15 images are still published, and trixie changes the msodbcsql18 apt source.
 3. Is any SoW or assurance (DSPT/CAB) needed for a runtime change on clinical-message services?
 4. Do we want a long-term replacement or ownership plan for **hl7apy** (unmaintained since 2024)?
-5. Should CI enforce wheel-only installs (`--only-binary :all:`) to catch future sdist regressions early?
+5. Should CI enforce wheel-only third-party runtime deps (the §6.4 check) to catch future sdist regressions early?
 6. Is there a Terraform-side image or tag pin in `Integration-Hub-Terraform` that also needs updating? (Not checked; outside this repo.)
+
+### 6.4 Proposed wheel-availability check (CI or local)
+
+`--only-binary` is a `uv pip` option, not a `uv sync` option, and `uv sync --no-build` would also refuse to build our own local projects and `shared_libs` path dependencies. Instead, export only the **third-party runtime** requirements and resolve them wheel-only against the Linux image's platform. This runs on any OS, with no Docker or Linux needed:
+
+```bash
+cd <component>
+uv export --locked --no-dev --no-emit-project --no-emit-local --no-hashes -o /tmp/req.txt
+uv pip compile /tmp/req.txt --no-deps \
+  --python-version 3.15 --python-platform x86_64-manylinux_2_36 \
+  --only-binary :all: -o /dev/null
+```
+
+`manylinux_2_36` matches bookworm's glibc 2.36. Verified 2026-12-30 on `servers/hl7_server` with uv 0.12.17. With the current lock it fails as expected: *"cffi==2.0.0 has no usable wheels … building from source is disabled"*. With `cffi==2.1.1` substituted, it passes.
+
+Caveat: this flags **all** sdist-only packages, including optional-speedup ones such as `markupsafe 3.0.3` (§4.2), which would actually still install. Treat those as warnings, or upgrade them anyway.
 
 ---
 
